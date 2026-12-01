@@ -9,7 +9,7 @@
 // Yang disimpan HANYA keputusan yang diklik admin di dialog ini (`ubahan`); foto yang masuk sesudah dialog dibuka (muat ulang
 // latar) mengikuti bawaan (tidak keluar_word) - tidak pernah ikut tersimpan sebagai "dikeluarkan" tanpa diklik.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Modal } from './ui/Primitives'
 import { ThumbMedia } from './ui/ThumbMedia'
@@ -42,7 +42,7 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
     for (const f of b.lainnya) { if (!nomorDok.has(f.url)) nomorDok.set(f.url, no); no++ }
   }
   const toggleRec = (r: RecordPL) => setPilihRec((s) => { const n = new Set(s); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n })
-  const toggleFoto = (f: FotoPL) => setUbahan((m) => { const n = new Map(m); n.set(f.url, !ikut(f)); return n })
+  const toggleFoto = (f: FotoPL) => setUbahan((m) => { const n = new Map(m); n.set(f.url, !(m.has(f.url) ? !!m.get(f.url) : ikutWordAwal(f))); return n })
 
   // simpan pilihan foto (keluar_word) entri yang berubah; kembalikan daftar galat (kosong = semua tersimpan)
   const simpanPilihan = async (): Promise<string[]> => {
@@ -64,8 +64,13 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
     return galat
   }
 
+  const unduhRef = useRef(false)   // penjaga klik ganda
   const unduh = async () => {
-    if (!dipilih.length) return
+    if (!dipilih.length || unduhRef.current) return
+    unduhRef.current = true
+    try { await unduhSekali() } finally { unduhRef.current = false }
+  }
+  const unduhSekali = async () => {
     let galatSimpan: string[] = []
     if (bolehSimpan && jmlBerubah > 0) {
       setProses('Menyimpan pilihan foto…')
@@ -96,7 +101,7 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
             title={on ? 'Ikut dokumen - klik untuk lepas' : 'Tidak ikut - klik untuk pilih'} aria-label={on ? `Foto ${no ?? ''}, ikut dokumen` : 'Foto tidak ikut dokumen'}
             style={{ position: 'relative', aspectRatio: '1', padding: 0, border: on ? '2px solid #2563eb' : '2px solid transparent', borderRadius: 8, overflow: 'hidden', opacity: on ? 1 : 0.35, cursor: 'pointer', background: '#f1f5f9' }}>
             <ThumbMedia url={f.url} thumb={f.thumb || undefined} video={false} />
-            <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 10, fontWeight: 800, color: '#fff', textShadow: '0 1px 2px #000' }}>{on ? `✓ ${no ?? ''}` : ''}</span>
+            {on && <span style={{ position: 'absolute', top: 3, left: 3, fontSize: 11, fontWeight: 800, color: '#fff', background: 'rgba(15,23,42,.78)', borderRadius: 4, padding: '0 4px' }}>✓ {no ?? ''}</span>}
           </button>
         )
       })}
@@ -107,15 +112,17 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
     const semuaFoto = new Set(urutFoto(r.foto).map((f) => f.url))
     const b = susunTanggalPL([r], semuaFoto)
     const pl = b.pelapor[0]
-    const gabung = dipilih.filter((x) => x.tanggal === r.tanggal).length > 1
+    const sejadi = dipilih.filter((x) => x.tanggal === r.tanggal)
+    const gabung = sejadi.length > 1
+    const judulDok = (sejadi.length ? susunTanggalPL(sejadi, new Set()) : b).judulLainnya   // judul sama dgn dokumen (tanggal gabungan)
     return (
       <div style={{ marginTop: 6 }}>
         {pl.kalimat.map((k, i) => k.foto.length ? <div key={i} style={{ marginTop: 6 }}>
-            <div style={{ fontSize: 12, color: '#334155', overflowWrap: 'anywhere' }}><b>{i + 1}.</b> {k.teks}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary,#334155)', overflowWrap: 'anywhere' }}><b>{i + 1}.</b> {k.teks}</div>
             {kotakFoto(k.foto)}
           </div> : null)}
         {b.lainnya.length > 0 && <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>{b.judulLainnya}{gabung ? ' (di dokumen digabung di akhir tanggal)' : ''}</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary,#334155)' }}>{judulDok}{gabung ? ' (di dokumen digabung di akhir tanggal)' : ''}</div>
           {kotakFoto(b.lainnya)}
         </div>}
       </div>
@@ -125,12 +132,12 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
   const daftar = tampilSemua ? kandidat : kandidat.filter((r) => pilihRec.has(r.id) || sekelompok(r))
   return (
     <Modal title="Unduh Word – Laporan Proyek Luar" onClose={() => { if (!proses) onClose() }} width={720}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'left' }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+      <div className="plx" style={{ display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'left' }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--pl-redup)', fontWeight: 600 }}>
           Judul proyek di dokumen
-          <input value={judul} onChange={(e) => setJudul(e.target.value)} style={{ height: 34, padding: '0 10px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 14, color: '#1e293b' }} />
+          <input value={judul} onChange={(e) => setJudul(e.target.value)} style={{ minHeight: 40, padding: '0 10px', border: '1px solid var(--border-color,#e2e8f0)', borderRadius: 8, fontSize: 16, color: 'var(--text-primary,#1e293b)', background: 'var(--card-bg,#fff)' }} />
         </label>
-        <div style={{ fontSize: 12, color: '#64748b' }}>
+        <div style={{ fontSize: 12, color: 'var(--pl-redup)' }}>
           Centang laporan (tanggal kerja) yang digabung jadi satu dokumen. Di dokumen, tiap kalimat langsung diikuti fotonya; foto yang belum dikaitkan ke kalimat masuk "Foto lainnya" di akhir tanggal. Klik foto untuk melepas / memasukkan. Video tidak dimasukkan.
           {bolehSimpan ? ' Pilihan foto disimpan untuk unduhan berikutnya.' : ' (Pilihan foto hanya untuk unduhan ini - hanya admin yang bisa menyimpannya.)'}
         </div>
@@ -139,24 +146,24 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
             const on = pilihRec.has(r.id), fs = urutFoto(r.foto)
             const nIkut = fs.filter(ikut).length
             return (
-              <div key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, background: on ? '#f8fafc' : '#fff' }}>
+              <div key={r.id} style={{ border: '1px solid var(--border-color,#e2e8f0)', borderRadius: 10, padding: 10, background: on ? 'var(--bg-secondary,#f8fafc)' : 'var(--card-bg,#fff)' }}>
                 <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
                   <input type="checkbox" checked={on} onChange={() => toggleRec(r)} style={{ marginTop: 3 }} />
-                  <span style={{ fontSize: 13, color: '#1e293b' }}><b>{tglPanjang(r.tanggal)}</b> · {r.nama_lokasi}{r.lokasi && r.lokasi !== r.nama_lokasi ? ` (${r.lokasi})` : ''}
-                    <br /><span style={{ fontSize: 12, color: '#64748b' }}>{r.operator_nama} ({labelDivisiPL(r.divisi)}) · {(r.kalimat || []).length} kalimat · {on ? `${nIkut} dari ${fs.length}` : fs.length} foto{r.status === 'berlangsung' ? ' · Berlangsung' : ''}</span></span>
+                  <span style={{ fontSize: 13, color: 'var(--text-primary,#1e293b)', minWidth: 0, overflowWrap: 'anywhere' }}><b>{tglPanjang(r.tanggal)}</b> · {r.nama_lokasi}{r.lokasi && r.lokasi !== r.nama_lokasi ? ` (${r.lokasi})` : ''}
+                    <br /><span style={{ fontSize: 12, color: 'var(--pl-redup)' }}>{r.operator_nama} ({labelDivisiPL(r.divisi)}) · {(r.kalimat || []).length} kalimat · {on ? `${nIkut} dari ${fs.length}` : fs.length} foto{r.status === 'berlangsung' ? ' · Berlangsung' : ''}</span></span>
                 </label>
                 {on && fs.length > 0 && pratinjau(r)}
               </div>
             )
           })}
         </div>
-        <button type="button" onClick={() => setTampilSemua((x) => !x)} style={{ alignSelf: 'flex-start', background: 'none', border: 0, padding: 0, color: '#2563eb', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+        <button type="button" onClick={() => setTampilSemua((x) => !x)} style={{ alignSelf: 'flex-start', background: 'none', border: 0, padding: '10px 0', color: 'var(--pl-aksi)', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
           {tampilSemua ? 'Tampilkan hanya laporan bernama mirip' : `Tampilkan semua laporan (${kandidat.length}) untuk digabung`}
         </button>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', borderTop: '1px solid #f1f5f9', paddingTop: 12 }}>
-          <span style={{ fontSize: 12, color: '#64748b' }}>{dipilih.length} tanggal kerja · {jmlFoto} foto{bolehSimpan && jmlBerubah ? ` · ${jmlBerubah} pilihan foto berubah (disimpan)` : ''}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', borderTop: '1px solid var(--border-color,#e2e8f0)', paddingTop: 12 }}>
+          <span style={{ fontSize: 12, color: 'var(--pl-redup)' }}>{dipilih.length} tanggal kerja · {jmlFoto} foto{bolehSimpan && jmlBerubah ? ` · ${jmlBerubah} pilihan foto berubah (disimpan)` : ''}</span>
           <button type="button" onClick={unduh} disabled={!dipilih.length || !!proses}
-            style={{ height: 36, padding: '0 16px', border: 0, borderRadius: 8, background: '#1d4ed8', color: '#fff', fontWeight: 700, fontSize: 13, cursor: proses ? 'wait' : 'pointer', opacity: !dipilih.length ? 0.5 : 1 }}>
+            style={{ minHeight: 40, padding: '0 16px', border: 0, borderRadius: 8, background: '#1d4ed8', color: '#fff', fontWeight: 700, fontSize: 13, cursor: proses ? 'wait' : 'pointer', opacity: !dipilih.length ? 0.5 : 1 }}>
             {proses || 'Buat & unduh Word'}
           </button>
         </div>
