@@ -355,7 +355,7 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
       setAjukanKomponenLoading(true)
       try {
         const rows = await fetchAllPaged((from, to) =>
-          supabase.from('komponen_master').select('id,nama,satuan_utama,satuan_list').eq('kategori', ajukanJenis).order('nama', { ascending: true }).range(from, to))
+          supabase.from('komponen_master').select('id,nama,merk,satuan_utama,satuan_list').eq('kategori', ajukanJenis).order('nama', { ascending: true }).order('merk', { ascending: true, nullsFirst: true }).order('id', { ascending: true }).range(from, to))
         if (!cancelled) setAjukanKomponenList(rows)
       } catch (e: any) {
         if (!cancelled) alert('Gagal memuat daftar komponen: ' + e.message)
@@ -374,10 +374,20 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
   const updateAjukanItem = (idx: number, patch: Partial<AjukanItemRow>) => {
     setAjukanItems(prev => prev.map((it, i) => i === idx ? { ...it, ...patch } : it))
   }
+  // Merk (1 Des 2026): tiap baris pilihan = satu barang master (nama + merk), merk di sisi kanan; nama yang punya beberapa
+  // merk tampil sebagai beberapa baris. Teks cari (nama + merk) dihitung SEKALI per daftar, bukan tiap ketikan.
+  type KomponenAjukan = { id: number; nama: string; merk?: string | null }
+  const merkBersih = (m: KomponenAjukan): string => String(m?.merk ?? '').trim()
+  const teksKomponenAjukan = (m: KomponenAjukan) => merkBersih(m) ? `${m.nama} · ${merkBersih(m)}` : m.nama
+  const indeksKomponenAjukan = useMemo(() => (ajukanKomponenList as KomponenAjukan[]).map(m => {
+    const t = `${m.nama} ${merkBersih(m)}`.toLowerCase()
+    return { m, t, tTampil: teksKomponenAjukan(m).toLowerCase() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [ajukanKomponenList])
   const pilihKomponenAjukan = (idx: number, m: any) => {
     const satuanList: string[] = m.satuan_list || []
     const satuanDefault = m.satuan_utama && satuanList.includes(m.satuan_utama) ? m.satuan_utama : (satuanList[0] || '')
-    updateAjukanItem(idx, { komponenId: String(m.id), namaKomponen: m.nama, searchText: m.nama, satuanList, satuanDipilih: satuanDefault })
+    updateAjukanItem(idx, { komponenId: String(m.id), namaKomponen: m.nama, searchText: teksKomponenAjukan(m), satuanList, satuanDipilih: satuanDefault })
   }
 
   const submitAjukanAdmin = async () => {
@@ -424,6 +434,7 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
       status: 'pending', // admin = otomatis disetujui (disetujui_admin_oleh/at diisi di bawah), TAPI TETAP lewat Gudang buat pemenuhan fisik seperti permintaan operator
       disetujui_admin_oleh: adminUsername, disetujui_admin_at: nowIso,
       dilihat_operator: true,
+      merk_belum_dipilih: false, // (1 Des 2026) dipilih dari daftar ber-merk; merk diisi trigger isi_merk_permintaan_item
     }))
     const { error: itemErr } = await supabase.from('permintaan_item').insert(rows)
     if (itemErr) {
@@ -1647,19 +1658,22 @@ ${kop.body}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 10 }}>
             {ajukanItems.map((it, idx) => {
               const q = it.searchText.trim().toLowerCase()
-              const matches = q && !it.komponenId ? ajukanKomponenList.filter((m: any) => m.nama.toLowerCase().includes(q)).slice(0, 50) : []
+              const matches = q && !it.komponenId ? indeksKomponenAjukan.filter(x => x.t.includes(q) || x.tTampil.includes(q)).slice(0, 50).map(x => x.m) : []
               return (
                 <div key={idx} style={{ border: '1px solid var(--border-color,#e2e8f0)', borderRadius: 8, padding: 10 }}>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <div style={{ flex: 1, position: 'relative' }}>
-                      <Inp placeholder="Cari nama komponen..." value={it.searchText}
+                      <Inp placeholder="Cari nama atau merk komponen..." value={it.searchText}
                         onChange={(e: any) => updateAjukanItem(idx, { searchText: e.target.value, komponenId: '', namaKomponen: '', satuanList: [], satuanDipilih: '' })} />
                       {matches.length > 0 && (
                         <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 20, background: '#fff', border: '1px solid var(--border-color,#e2e8f0)', borderRadius: 8, marginTop: 2, maxHeight: 180, overflowY: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
                           {matches.map((m: any) => (
                             <button key={m.id} onClick={() => pilihKomponenAjukan(idx, m)}
-                              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 10px', border: 'none', borderBottom: '1px solid #f1f5f9', background: '#fff', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>
-                              {m.nama}
+                              style={{ display: 'flex', alignItems: 'baseline', gap: 10, width: '100%', textAlign: 'left', padding: '7px 10px', border: 'none', borderBottom: '1px solid #f1f5f9', background: '#fff', color: '#1e293b', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>
+                              <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{m.nama}</span>
+                              {merkBersih(m)
+                                ? <span style={{ flexShrink: 0, maxWidth: '45%', textAlign: 'right', overflowWrap: 'anywhere', fontWeight: 800, color: '#1e293b' }}>{merkBersih(m)}</span>
+                                : <span style={{ flexShrink: 0, color: '#64748b' }}>-</span>}
                             </button>
                           ))}
                         </div>
