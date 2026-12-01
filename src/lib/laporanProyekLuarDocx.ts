@@ -1,18 +1,22 @@
 // LAPORAN PROYEK LUAR -> WORD (.docx) (24 Okt 2026, keputusan user). Dibuat di browser (pustaka `docx`, dimuat hanya saat
 // tombol "Unduh Word" ditekan - lewat import() di bawah, tidak memperbesar bundle utama). Tanpa kop & logo.
 // Isi: judul "Laporan Proyek Luar" -> tabel informasi (proyek/lokasi, rentang tanggal kerja, status, pelapor/divisi) ->
-// bagian PER TANGGAL KERJA (proyek_luar.tanggal; satu record = satu tanggal kerja): judul tanggal, "Catatan Pekerjaan"
-// (teks Word asli, satu paragraf per baris catatan) per record/pelapor, lalu foto record-record tanggal itu dalam grid
-// 2 kolom berketerangan "Foto N" (N mulai 1 lagi di tiap tanggal). Baris foto tidak terpotong antar halaman (cantSplit).
-// Foto: urut waktu unggah, dikecilkan (sisi terpanjang 1280 px, JPEG 0,8) satu per satu; gagal dimuat -> tulisan
+// bagian PER TANGGAL KERJA. Baris foto tidak terpotong antar halaman (cantSplit).
+// Foto: urut waktu unggah, dikecilkan (sisi terpanjang 1280 px, JPEG 0,8) paralel 3; gagal dimuat -> tulisan
 // "Foto N tidak dapat dimuat" (dokumen tetap jadi). Video tidak dimasukkan. Hanya membaca data (tanpa tulis DB).
 // (25 Okt 2026, multi-hari) satu record = satu ENTRI hari (proyek_luar_entri); baris "Lokasi" dari proyek_luar.lokasi.
+// (2 Des 2026, kalimat berfoto Tahap 4, keputusan user) per tanggal: "Catatan Pekerjaan" per pelapor = kalimat bernomor, TIAP
+// kalimat langsung diikuti fotonya (2 per baris); foto yang belum dikaitkan ke kalimat = "Foto lainnya" di akhir tanggal.
+// Nomor "Foto N" berlanjut sepanjang tanggal (mulai 1 di tiap tanggal). Entri tanpa kalimat (data lama tak terduga) -> baris
+// catatan seperti dulu + semua fotonya di "Foto Dokumentasi". Foto ikut = fotoDipilih (awal: yang tidak keluar_word).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { poinCatatanPL } from './proyekLuarPantau'
+import { kalimatEntriPL, kelompokFotoPL, teksKalimatTampil, type KalimatPL, type FotoKalimatPL } from './proyekLuarKalimat'
 
-export type FotoPL = { url: string; uploaded_at?: string; mime?: string; name?: string }
+export type FotoPL = FotoKalimatPL
 // Satu RecordPL = satu ENTRI hari (multi-hari, 25 Okt 2026): nama/lokasi/status dari proyeknya, sisanya dari entri.
-export type RecordPL = { id: number; proyek_id?: number; nama_lokasi: string; lokasi?: string | null; tanggal: string; catatan: string | null; status: string; operator_nama: string; divisi: string; foto: FotoPL[] }
+// kalimat = kalimat aktif entri itu (proyek_luar_kalimat); kosong/undefined = pakai catatan (data lama).
+export type RecordPL = { id: number; proyek_id?: number; nama_lokasi: string; lokasi?: string | null; tanggal: string; catatan: string | null; status: string; operator_nama: string; divisi: string; foto: FotoPL[]; kalimat?: KalimatPL[] }
 
 const SISI_MAKS = 1280
 const LEBAR_FOTO_PX = 300 // lebar gambar di sel tabel (2 kolom A4 berbatas 2 cm)
@@ -21,7 +25,9 @@ const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Ag
 export const tglPanjang = (iso: string) => { const d = new Date(`${iso}T00:00:00Z`); return Number.isNaN(d.getTime()) ? iso : `${HARI[d.getUTCDay()]}, ${d.getUTCDate()} ${BLN[d.getUTCMonth()]} ${d.getUTCFullYear()}` }
 const tglPendek = (iso: string) => { const d = new Date(`${iso}T00:00:00Z`); return Number.isNaN(d.getTime()) ? iso : `${d.getUTCDate()} ${BLN[d.getUTCMonth()]} ${d.getUTCFullYear()}` }
 export const isVideo = (f: FotoPL) => String(f?.mime || '').startsWith('video/') || /\.(mp4|mov|webm|m4v)(\?|$)/i.test(String(f?.url || ''))
-export const urutFoto = (fs: FotoPL[]) => [...(fs || [])].filter((f) => f?.url && !isVideo(f)).sort((a, b) => String(a.uploaded_at || '').localeCompare(String(b.uploaded_at || '')))
+export const urutFoto = (fs: FotoPL[] | null | undefined) => [...(Array.isArray(fs) ? fs : [])].filter((f) => f?.url && !isVideo(f)).sort((a, b) => String(a.uploaded_at || '').localeCompare(String(b.uploaded_at || '')))
+/** Foto yang ikut Word secara bawaan = tidak dikeluarkan admin (keluar_word tersimpan). */
+export const ikutWordAwal = (f: FotoPL) => !f.keluar_word
 
 // Nama mirip utk pilihan awal record yang digabung (admin tetap bisa mencentang/melepas): huruf kecil, hanya huruf+angka.
 export const kunciNama = (s: string) => String(s || '').toLowerCase().replace(/tenis/g, 'tennis').replace(/[^a-z0-9]/g, '')
@@ -46,17 +52,42 @@ async function siapkanFoto(url: string): Promise<{ data: ArrayBuffer; w: number;
   } finally { bmp.close?.() }
 }
 
+/** Susunan satu tanggal (tanpa docx - bisa diuji): bagian per pelapor berisi kalimat + fotonya, lalu foto lainnya. */
+export type BagianTanggalPL = {
+  tanggal: string
+  pelapor: { record: RecordPL; kalimat: { teks: string; foto: FotoPL[] }[]; barisLama: string[] | null }[]
+  lainnya: FotoPL[]
+  judulLainnya: 'Foto lainnya' | 'Foto Dokumentasi'
+}
+export function susunTanggalPL(recTgl: RecordPL[], fotoDipilih: Set<string>): BagianTanggalPL {
+  const ikut = (fs: FotoPL[] | undefined) => urutFoto(fs).filter((f) => fotoDipilih.has(f.url))
+  const lainnya: FotoPL[] = []
+  let adaKalimat = false
+  const pelapor = recTgl.map((r) => {
+    const ks = kalimatEntriPL(r.kalimat, r.id)
+    if (!ks.length) { lainnya.push(...ikut(r.foto)); return { record: r, kalimat: [], barisLama: poinCatatanPL(r.catatan) } }
+    adaKalimat = true
+    const { perKalimat, lainnya: lain } = kelompokFotoPL(r.foto, ks)
+    lainnya.push(...ikut(lain))
+    return { record: r, kalimat: ks.map((k) => ({ teks: teksKalimatTampil(k.teks), foto: ikut(perKalimat.get(k.id)) })), barisLama: null }
+  })
+  lainnya.sort((a, b) => String(a.uploaded_at || '').localeCompare(String(b.uploaded_at || '')))
+  return { tanggal: recTgl[0]?.tanggal || '', pelapor, lainnya, judulLainnya: adaKalimat ? 'Foto lainnya' : 'Foto Dokumentasi' }
+}
+
 export async function buatDocxProyekLuar(o: {
   judulProyek: string
   records: RecordPL[]
   fotoDipilih: Set<string> // url foto yang ikut
   onProgres?: (selesai: number, total: number) => void
+  siapkan?: (url: string) => Promise<{ data: ArrayBuffer; w: number; h: number }> // (uji) pengganti pemuat foto browser
 }): Promise<Blob> {
   const D = await import('docx')
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, ImageRun, AlignmentType, HeadingLevel, BorderStyle } = D
+  const muatFoto = o.siapkan || siapkanFoto
   const recs = [...o.records].sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.id - b.id)
   const tglList = [...new Set(recs.map((r) => r.tanggal))]
-  const pelapor = [...new Set(recs.map((r) => `${r.operator_nama} (${labelDivisiPL(r.divisi)})`))]
+  const pelaporSemua = [...new Set(recs.map((r) => `${r.operator_nama} (${labelDivisiPL(r.divisi)})`))]
   const namaProyek = [...new Set(recs.map((r) => r.nama_lokasi.trim()))]
   const lokasi = [...new Set(recs.map((r) => String(r.lokasi || r.nama_lokasi).trim()))]
   const status = recs.some((r) => r.status === 'berlangsung') ? 'Berlangsung' : 'Selesai'
@@ -82,55 +113,68 @@ export async function buatDocxProyekLuar(o: {
         ...(namaProyek.length > 1 ? [infoBaris('Nama di laporan', namaProyek.join('\n'))] : []),
         infoBaris('Tanggal kerja', `${rentang} (${tglList.length} hari)`),
         infoBaris('Status', status),
-        infoBaris('Pelapor / divisi', pelapor.join('\n')),
+        infoBaris('Pelapor / divisi', pelaporSemua.join('\n')),
       ],
     }),
   ]
 
-  for (const tgl of tglList) {
-    const recTgl = recs.filter((r) => r.tanggal === tgl)
-    isi.push(new Paragraph({ heading: HeadingLevel.HEADING_1, spacing: { before: 360 }, keepNext: true, children: [new TextRun({ text: tglPanjang(tgl) })] }))
-    for (const r of recTgl) {
-      isi.push(new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, children: [new TextRun({ text: recTgl.length > 1 ? `Catatan Pekerjaan – ${r.operator_nama} (${labelDivisiPL(r.divisi)})` : 'Catatan Pekerjaan' })] }))
-      if (recTgl.length === 1) isi.push(new Paragraph({ keepNext: true, children: [new TextRun({ text: `Pelapor: ${r.operator_nama} (${labelDivisiPL(r.divisi)})`, italics: true, color: '64748B', size: 18 })] }))
-      const baris = poinCatatanPL(r.catatan)  // nomor yang diketik operator dibuang (lib/proyekLuarPantau)
-      if (!baris.length) isi.push(new Paragraph({ children: [new TextRun({ text: '(tidak ada catatan)', italics: true, color: '94A3B8' })] }))
-      else baris.forEach((b) => isi.push(new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: b })] })))
-    }
-    // foto tanggal ini (semua record tanggal itu), urut waktu unggah, nomor mulai 1
-    const fotos = recTgl.flatMap((r) => urutFoto(r.foto)).filter((f) => o.fotoDipilih.has(f.url))
-      .sort((a, b) => String(a.uploaded_at || '').localeCompare(String(b.uploaded_at || '')))
-    if (!fotos.length) continue
-    isi.push(new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, children: [new TextRun({ text: 'Foto Dokumentasi' })] }))
-    // unduh + kecilkan PARALEL terbatas (3 sekaligus - cepat tapi memori tetap rendah), urutan hasil tetap
+  // grid 2 kolom; nomor Foto N berlanjut (mulai = nomor foto pertama grup ini). Unduh + kecilkan PARALEL terbatas (3).
+  const gridFoto = async (fotos: FotoPL[], mulai: number, tgl: string) => {
     const siap: ({ data: ArrayBuffer; w: number; h: number } | Error)[] = new Array(fotos.length)
     let berikut = 0
     await Promise.all(Array.from({ length: Math.min(3, fotos.length) }, async () => {
       while (berikut < fotos.length) {
         const i = berikut++
-        try { siap[i] = await siapkanFoto(fotos[i].url) } catch (e: any) { siap[i] = e instanceof Error ? e : new Error(String(e)) }
+        try { siap[i] = await muatFoto(fotos[i].url) } catch (e: any) { siap[i] = e instanceof Error ? e : new Error(String(e)) }
         selesai++; o.onProgres?.(selesai, totalFoto)
       }
     }))
     const selFoto: any[] = []
     for (let i = 0; i < fotos.length; i++) {
+      const no = mulai + i
       let anak: any[]
       try {
         const g = siap[i]; if (g instanceof Error) throw g
         const tinggi = Math.round((LEBAR_FOTO_PX * g.h) / g.w)
         anak = [new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ type: 'jpg', data: g.data, transformation: { width: LEBAR_FOTO_PX, height: tinggi } })] })]
       } catch (e) {
-        console.error(`[Word Proyek Luar] foto ${i + 1} (${tgl}) gagal dimuat:`, e)
-        anak = [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `Foto ${i + 1} tidak dapat dimuat`, italics: true, color: 'B91C1C' })] })]
+        console.error(`[Word Proyek Luar] foto ${no} (${tgl}) gagal dimuat:`, e)
+        anak = [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `Foto ${no} tidak dapat dimuat`, italics: true, color: 'B91C1C' })] })]
       }
-      anak.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: `Foto ${i + 1}`, size: 18, color: '475569' })] }))
+      anak.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: `Foto ${no}`, size: 18, color: '475569' })] }))
       selFoto.push(new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, borders: { top: tanpaGaris, bottom: tanpaGaris, left: tanpaGaris, right: tanpaGaris }, margins: { top: 80, bottom: 80, left: 80, right: 80 }, children: anak }))
-      // (progres dihitung saat foto selesai disiapkan di atas)
     }
     if (selFoto.length % 2) selFoto.push(new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, borders: { top: tanpaGaris, bottom: tanpaGaris, left: tanpaGaris, right: tanpaGaris }, children: [new Paragraph('')] }))
     const rows: any[] = []
     for (let i = 0; i < selFoto.length; i += 2) rows.push(new TableRow({ cantSplit: true, children: [selFoto[i], selFoto[i + 1]] }))
-    isi.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows }))
+    return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows })
+  }
+
+  for (const tgl of tglList) {
+    const recTgl = recs.filter((r) => r.tanggal === tgl)
+    const b = susunTanggalPL(recTgl, o.fotoDipilih)
+    let noFoto = 1
+    isi.push(new Paragraph({ heading: HeadingLevel.HEADING_1, spacing: { before: 360 }, keepNext: true, children: [new TextRun({ text: tglPanjang(tgl) })] }))
+    for (const pl of b.pelapor) {
+      const r = pl.record
+      isi.push(new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, children: [new TextRun({ text: recTgl.length > 1 ? `Catatan Pekerjaan – ${r.operator_nama} (${labelDivisiPL(r.divisi)})` : 'Catatan Pekerjaan' })] }))
+      if (recTgl.length === 1) isi.push(new Paragraph({ keepNext: true, children: [new TextRun({ text: `Pelapor: ${r.operator_nama} (${labelDivisiPL(r.divisi)})`, italics: true, color: '64748B', size: 18 })] }))
+      if (pl.barisLama) {   // entri tanpa kalimat: baris catatan seperti dulu (nomor ketikan operator dibuang)
+        if (!pl.barisLama.length) isi.push(new Paragraph({ children: [new TextRun({ text: '(tidak ada catatan)', italics: true, color: '94A3B8' })] }))
+        else pl.barisLama.forEach((t) => isi.push(new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: t })] })))
+        continue
+      }
+      for (let i = 0; i < pl.kalimat.length; i++) {
+        const k = pl.kalimat[i]
+        isi.push(new Paragraph({ spacing: { before: 120, after: 60 }, keepNext: k.foto.length > 0, indent: { left: 360, hanging: 360 },
+          children: [new TextRun({ text: `${i + 1}.\t`, bold: true }), new TextRun({ text: k.teks })] }))
+        if (k.foto.length) { isi.push(await gridFoto(k.foto, noFoto, tgl)); noFoto += k.foto.length }
+      }
+    }
+    if (b.lainnya.length) {
+      isi.push(new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, children: [new TextRun({ text: b.judulLainnya })] }))
+      isi.push(await gridFoto(b.lainnya, noFoto, tgl))
+    }
   }
 
   const doc = new Document({

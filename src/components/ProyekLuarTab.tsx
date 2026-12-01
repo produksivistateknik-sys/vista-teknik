@@ -133,10 +133,15 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
     return true;
   }),[dalamMode,filterDivisi,filterStatus,q,hanyaHariIni,entriPer]);
   const adaFilter=filterDivisi!=="ALL"||filterStatus!=="ALL"||!!q||hanyaHariIni;
-  // Word: satu record = satu entri hari (proyek tidak dihapus). (Tahap 4 menyusun kalimat lalu foto.)
+  // Word: satu record = satu entri hari (proyek tidak dihapus) + kalimat aktifnya (Tahap 4: kalimat lalu fotonya).
+  const kalimatEntri=useMemo(()=>{
+    const m=new Map<number,KalimatPL[]>();
+    for(const k of kalimatSemua){if(k.dihapus_pada)continue;const id=Number(k.entri_id);if(!m.has(id))m.set(id,[]);m.get(id)!.push(k);}
+    return m;
+  },[kalimatSemua]);
   const recordWord=useMemo(()=>list.filter(p=>!p.dihapus_pada).flatMap(p=>entriAktifPL(entriPer.get(Number(p.id))).map((e):RecordPL=>({
     id:Number(e.id),proyek_id:Number(p.id),nama_lokasi:p.nama_lokasi,lokasi:p.lokasi,tanggal:e.tanggal,catatan:e.catatan,status:p.status,
-    operator_nama:e.operator_nama,divisi:e.divisi,foto:Array.isArray(e.foto)?e.foto:[]}))),[list,entriPer]);
+    operator_nama:e.operator_nama,divisi:e.divisi,foto:Array.isArray(e.foto)?e.foto:[],kalimat:kalimatEntri.get(Number(e.id))||[]}))),[list,entriPer,kalimatEntri]);
 
   // ── buka / tutup rincian ──
   const bukaRincian=(l:any)=>{
@@ -311,7 +316,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
       )}
 
       </section>
-      {wordAwal&&<UnduhWordProyekLuar awal={wordAwal} semua={recordWord} onClose={()=>setWordAwal(null)}/>}
+      {wordAwal&&<UnduhWordProyekLuar awal={wordAwal} semua={recordWord} onClose={()=>setWordAwal(null)} bolehSimpan={bolehUbah} oleh={oleh} onTersimpan={()=>{fetchList(true);}}/>}
       {fotoViewer&&<FotoZoomViewer fotos={fotoViewer.fotos} startIndex={fotoViewer.startIndex} label={fotoViewer.label} onClose={()=>setFotoViewer(null)}/>}
     </div>
   );
