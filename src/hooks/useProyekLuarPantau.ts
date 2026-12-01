@@ -27,7 +27,11 @@ export function useProyekLuarPantau(admin: string, bolehLihat: boolean, penanda:
           : Promise.resolve([]),
       ])
       setRingkas(rows)
-      if (penanda) setDilihat(new Map(lihat.map((r: any) => [Number(r.proyek_luar_id), r.dilihat_pada])))
+      if (penanda) { // nama beda huruf -> ambil dilihat_pada TERBARU per proyek (sama dgn max() di RPC lencana)
+        const m = new Map<number, string>()
+        for (const r of lihat as any[]) { const id = Number(r.proyek_luar_id); const lama = m.get(id); if (!lama || Date.parse(r.dilihat_pada) > Date.parse(lama)) m.set(id, r.dilihat_pada) }
+        setDilihat(m)
+      }
       if (penanda && admin) {
         const [lc, pg] = await Promise.all([
           supabase.rpc('ringkasan_pembaruan_proyek_luar' as any, { p_admin: admin } as any),

@@ -52,8 +52,9 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
   const hk = hariKerjaWib()
   const [editInfo, setEditInfo] = useState<{ nama: string; lokasi: string } | null>(null)
   const [edit, setEdit] = useState<{ id: number; entriId: number; teks: string; dasar: string } | null>(null)
-  const [yatim, setYatim] = useState<{ entriId: number; teks: string } | null>(null) // tulisan admin utk kalimat yang dihapus orang lain
-  const [tambah, setTambah] = useState<{ entriId: number; teks: string } | null>(null)
+  // kunci kirim dibuat saat kotak dibuka / teks berubah & dipakai ulang saat kirim ulang (sinyal putus) -> tidak dobel
+  const [yatim, setYatim] = useState<{ entriId: number; teks: string; kunci: string } | null>(null) // tulisan admin utk kalimat yang dihapus orang lain
+  const [tambah, setTambah] = useState<{ entriId: number; teks: string; kunci: string } | null>(null)
   const [hapus, setHapus] = useState<{ k: KalimatPL; nFoto: number } | null>(null)
   const [proses, setProses] = useState(false)
   const [lihatDihapus, setLihatDihapus] = useState(false)
@@ -62,9 +63,16 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
   useEffect(() => {
     // disengaja: data kalimat dari luar (muat ulang/realtime) baru saja membuang kalimat yang sedang diedit -> pindahkan tulisan
     // ke kotak "yatim" sekali; tidak berputar karena edit dikosongkan.
+    if (!edit) return
+    const entriAda = entriAktif.some((e) => Number(e.id) === edit.entriId)
+    if (kalimat.some((k) => k.id === edit.id) && entriAda) return
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (edit && !kalimat.some((k) => k.id === edit.id)) { setYatim({ entriId: edit.entriId, teks: edit.teks }); setEdit(null) }
-  }, [kalimat, edit])
+    setEdit(null)
+    if (!entriAda) aksi.toast('Entri tanggal ini sudah dihapus - kotak ubah ditutup.' + (edit.teks !== edit.dasar ? ` Tulisan Anda: "${edit.teks}"` : ''), true)
+    else if (edit.teks !== edit.dasar) setYatim({ entriId: edit.entriId, teks: edit.teks, kunci: kunciKirimBaru(edit.entriId) })
+    else aksi.toast('Kalimat yang sedang diubah sudah dihapus orang lain.', true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kalimat, entriAktif, edit])
   // Esc menutup dialog hapus
   useEffect(() => {
     if (!hapus) return
@@ -96,8 +104,11 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
         if (e2) throw e2
         const k: any = (baru as any[])?.[0]
         if (!k || k.dihapus_pada) {
-          setEdit(null); setYatim({ entriId: edit.entriId, teks })
-          aksi.toast(`Kalimat ini sudah dihapus ${k?.dihapus_oleh || 'orang lain'}. Tulisan Anda disimpan di bawah tanggal itu - bisa ditambahkan sebagai kalimat baru.`, true)
+          setEdit(null)
+          if (teks !== edit.dasar.replace(/[\r\n]+/g, ' ').trim()) {
+            setYatim({ entriId: edit.entriId, teks, kunci: kunciKirimBaru(edit.entriId) })
+            aksi.toast(`Kalimat ini sudah dihapus ${k?.dihapus_oleh || 'orang lain'}. Tulisan Anda disimpan di bawah tanggal itu - bisa ditambahkan sebagai kalimat baru.`, true)
+          } else aksi.toast(`Kalimat ini sudah dihapus ${k?.dihapus_oleh || 'orang lain'}.`, true)
         } else {
           setEdit((x) => (x && x.id === id ? { ...x, dasar: k.teks } : x))
           aksi.toast(`Kalimat ini baru saja diubah ${k.diubah_oleh || 'orang lain'} menjadi: "${teksKalimatTampil(k.teks)}". Tulisan Anda masih di kotak - tekan Simpan lagi untuk menimpa.`, true)
@@ -109,14 +120,14 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
       setEdit((x) => (x && x.id === id ? null : x)); aksi.toast('Kalimat tersimpan'); await aksi.onMuatUlang()
     } catch (err: any) { gagal('menyimpan kalimat', err) } finally { setProses(false) }
   }
-  const simpanTambah = async (entriId: number, teks: string, dariYatim = false) => {
+  const simpanTambah = async (entriId: number, teks: string, kunci: string, dariYatim = false) => {
     if (proses) return
     const baris = pecahKalimatPL(teks)
     if (!baris.length) { aksi.toast('Tulis kalimat dulu.', true); return }
     setProses(true)
     try {
       const { data, error } = await supabase.rpc('tambah_kalimat_proyek_luar' as any, { p_entri_id: entriId, p_teks: teks, p_oleh: oleh, p_pekerja_id: null, p_admin: true,
-        p_kunci_klien: kunciKirimBaru(entriId) } as any)
+        p_kunci_klien: kunci } as any)
       if (error) throw error
       const n = ((data as any)?.kalimat || []).length || baris.length
       if (dariYatim) setYatim(null); else setTambah(null)
@@ -173,7 +184,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
           </span>
           <span style={{ fontSize: 12, color: REDUP, display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap' }}>
             <span aria-hidden="true">👤&nbsp;</span>{e.operator_nama} ({dce?.label || e.divisi}) · Diperbarui {labelWaktuPL(e.aktivitas_pada)}
-            {bolehEdit && <button type="button" onClick={() => aksi.onHapusEntri(e)} disabled={terkunci} style={{ ...link(BAHAYA, terkunci), marginLeft: 4 }}>Hapus entri</button>}
+            {bolehEdit && <button type="button" onClick={() => aksi.onHapusEntri(e)} disabled={terkunci || !!edit || !!tambah} style={{ ...link(BAHAYA, terkunci || !!edit || !!tambah), marginLeft: 4 }}>Hapus entri</button>}
           </span>
         </div>
         {ks.length === 0 ? <div style={{ fontSize: 13, color: REDUP }}>Belum ada catatan.</div> : (
@@ -188,7 +199,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
                       color: 'var(--text-secondary,#334155)', fontSize: 11.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginTop: 9 }}>{i + 1}</span>
                     {sedangEdit ? (
                       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <textarea value={edit.teks} onChange={(ev) => setEdit({ ...edit, teks: ev.target.value })} rows={2} autoFocus aria-label={`Ubah kalimat ${i + 1}`} style={kotakTeks} />
+                        <textarea value={edit.teks} onChange={(ev) => setEdit({ ...edit, teks: ev.target.value })} disabled={proses} rows={2} autoFocus aria-label={`Ubah kalimat ${i + 1}`} style={kotakTeks} />
                         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                           <button type="button" onClick={() => setEdit(null)} disabled={proses} style={tombol(undefined, undefined, undefined, proses)}>Batal</button>
                           <button type="button" onClick={simpanKalimat} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>{proses ? 'Menyimpan...' : 'Simpan'}</button>
@@ -200,8 +211,8 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
                       </span>
                       {bolehEdit && (
                         <span style={{ flex: 'none', display: 'inline-flex', gap: 8 }}>
-                          <button type="button" disabled={terkunci || !!edit} onClick={() => setEdit({ id: k.id, entriId: e.id, teks: k.teks, dasar: k.teks })}
-                            aria-label={`Ubah kalimat ${i + 1}`} style={link(AKSI, terkunci || !!edit)}>Ubah</button>
+                          <button type="button" disabled={terkunci || !!edit || !!yatim} onClick={() => setEdit({ id: k.id, entriId: e.id, teks: k.teks, dasar: k.teks })}
+                            aria-label={`Ubah kalimat ${i + 1}`} style={link(AKSI, terkunci || !!edit || !!yatim)}>Ubah</button>
                           <button type="button" disabled={terkunci || !!edit} onClick={() => setHapus({ k, nFoto: fotos.length })}
                             aria-label={`Hapus kalimat ${i + 1}`} style={link(BAHAYA, terkunci || !!edit)}>Hapus</button>
                         </span>
@@ -222,21 +233,21 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
             <div style={{ fontSize: 13, margin: '6px 0', overflowWrap: 'anywhere' }}>{yatim.teks}</div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button type="button" onClick={() => setYatim(null)} disabled={proses} style={tombol(undefined, undefined, undefined, proses)}>Buang</button>
-              <button type="button" onClick={() => simpanTambah(e.id, yatim.teks, true)} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>Tambahkan sebagai kalimat baru</button>
+              <button type="button" onClick={() => simpanTambah(e.id, yatim.teks, yatim.kunci, true)} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>Tambahkan sebagai kalimat baru</button>
             </div>
           </div>
         )}
         {bolehEdit && (tambah?.entriId === e.id ? (
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <textarea value={tambah.teks} onChange={(ev) => setTambah({ entriId: e.id, teks: ev.target.value })} rows={2} autoFocus aria-label="Kalimat baru"
+            <textarea value={tambah.teks} onChange={(ev) => setTambah({ entriId: e.id, teks: ev.target.value, kunci: kunciKirimBaru(e.id) })} disabled={proses} rows={2} autoFocus aria-label="Kalimat baru"
               placeholder="Tulis kalimat baru (tempel banyak baris = beberapa kalimat)" style={kotakTeks} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button type="button" onClick={() => setTambah(null)} disabled={proses} style={tombol(undefined, undefined, undefined, proses)}>Batal</button>
-              <button type="button" onClick={() => simpanTambah(e.id, tambah.teks)} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>{proses ? 'Menyimpan...' : 'Tambah'}</button>
+              <button type="button" onClick={() => simpanTambah(e.id, tambah.teks, tambah.kunci)} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>{proses ? 'Menyimpan...' : 'Tambah'}</button>
             </div>
           </div>
         ) : (
-          <button type="button" disabled={terkunci || !!edit} onClick={() => setTambah({ entriId: e.id, teks: '' })} style={{ ...link(AKSI, terkunci || !!edit), marginTop: 6, paddingLeft: 0 }}>+ Tambah kalimat</button>
+          <button type="button" disabled={terkunci || !!edit || !!tambah} onClick={() => setTambah({ entriId: e.id, teks: '', kunci: kunciKirimBaru(e.id) })} style={{ ...link(AKSI, terkunci || !!edit || !!tambah), marginTop: 6, paddingLeft: 0 }}>+ Tambah kalimat</button>
         ))}
         {lainnya.length > 0 && (
           <div style={{ marginTop: 14, padding: '10px 12px', borderRadius: 10, background: 'var(--bg-secondary,#f8fafc)', border: '1px dashed var(--border-color,#cbd5e1)' }}>

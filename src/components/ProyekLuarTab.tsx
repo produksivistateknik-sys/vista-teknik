@@ -84,7 +84,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
       console.error("Gagal memuat proyek_luar / entri / kalimat:",err);
       laporError("supabase_error",err,{aksi:"muat proyek luar admin"});
       if(nomor===nomorMuat.current)setLoadError(err?.message||String(err));
-    }finally{if(!silent&&nomor===nomorMuat.current)setLoading(false);}
+    }finally{if(nomor===nomorMuat.current)setLoading(false);} // muat terakhir (silent atau tidak) yang mematikan loading
   };
   useEffect(()=>{
     fetchList();
@@ -261,7 +261,13 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
           style={{...tabBtn(hanyaHariIni),background:hanyaHariIni?"#15803d":"var(--bg-secondary,#f1f5f9)"}}>Aktif hari ini ({jmlHariIni})</button>
       </div>
 
-      {!loading&&!loadError&&(
+      {!loading&&loadError&&list.length>0&&(
+        <div role="alert" style={{marginBottom:10,padding:"8px 12px",borderRadius:8,background:"#fef2f2",border:"1px solid #fecaca",color:"#b91c1c",fontSize:12.5}}>
+          ⚠ Data terbaru gagal dimuat ({loadError}) - yang tampil mungkin belum terbaru.{" "}
+          <button onClick={()=>fetchList(true)} style={{border:"none",background:"none",color:"#b91c1c",fontWeight:700,textDecoration:"underline",cursor:"pointer",padding:0}}>Coba lagi</button>
+        </div>
+      )}
+      {!loading&&!(loadError&&list.length===0)&&(
         <div style={{fontSize:12.5,color:MUTED,marginBottom:12}}>
           <b style={{color:"var(--text-primary,#1e293b)"}}>{dalamMode.length}</b>{" "}
           {viewMode==="aktif"?"proyek outstanding — belum diarsipkan":viewMode==="arsip"?"proyek diarsipkan":"proyek dihapus (bisa dipulihkan)"}
@@ -271,7 +277,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
       )}
 
       {loading?kosong("Memuat data...")
-      :loadError?(
+      :loadError&&list.length===0?(
         <div style={{padding:"12px 14px",borderRadius:8,background:"#fef2f2",border:"1px solid #fecaca",color:"#b91c1c",fontSize:13}}>
           ⚠ Gagal memuat laporan Proyek Luar ({loadError}).{" "}
           <button onClick={()=>fetchList()} style={{border:"none",background:"none",color:"#b91c1c",fontWeight:700,textDecoration:"underline",cursor:"pointer",padding:0}}>Coba lagi</button>
