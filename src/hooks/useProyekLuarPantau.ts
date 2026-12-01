@@ -23,7 +23,7 @@ export function useProyekLuarPantau(admin: string, bolehLihat: boolean, penanda:
       const [rows, lihat] = await Promise.all([
         fetchAllPaged((a, z) => supabase.from('proyek_luar' as any).select('id,created_at,updated_at,aktivitas_pada,is_archived,dihapus_pada').order('id').range(a, z)),
         penanda && admin
-          ? fetchAllPaged((a, z) => supabase.from('proyek_luar_dilihat_admin' as any).select('proyek_luar_id,dilihat_pada').eq('admin_nama', admin).order('proyek_luar_id').range(a, z))
+          ? fetchAllPaged((a, z) => supabase.from('proyek_luar_dilihat_admin' as any).select('proyek_luar_id,dilihat_pada').ilike('admin_nama', admin.replace(/[%_\\]/g, (c) => '\\' + c)).order('proyek_luar_id').range(a, z))
           : Promise.resolve([]),
       ])
       setRingkas(rows)

@@ -26,9 +26,20 @@ import { ProyekLuarRincian } from './ProyekLuarRincian'
 // Aktif/Arsip/Dihapus, Aktif hari ini, ringkasan outstanding, Unduh Word, Buka kembali, Arsipkan, Hapus tetap.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const MUTED="var(--text-muted,#64748b)";
+const MUTED="var(--pl-redup)";
+// Token warna & gaya bersama kartu/rincian (terang/gelap, kontras AA), fokus keyboard (global CSS mematikan outline), teks utk
+// pembaca layar. Nama kelas tanpa "card"/"modal". Isi dibungkus <section> supaya aturan gelap global ".fi > div" (!important)
+// tidak menimpa garis status, scrim dialog & toast.
+const CSS_PLX=`
+.plx{--pl-redup:#5b6577;--pl-aksi:#1d4ed8;--pl-bahaya:#b91c1c;--pl-sukses:#15803d;--pl-kartu:var(--card-bg,#fff)}
+[data-theme="dark"] .plx{--pl-redup:#a3aec2;--pl-aksi:#93c5fd;--pl-bahaya:#fca5a5;--pl-sukses:#86efac;--pl-kartu:var(--bg-tertiary,#232739)}
+.plx button:focus-visible,.plx input:focus-visible,.plx textarea:focus-visible,.plx select:focus-visible{outline:2px solid #2563eb!important;outline-offset:2px}
+[data-theme="dark"] .plx button:focus-visible,[data-theme="dark"] .plx input:focus-visible,[data-theme="dark"] .plx textarea:focus-visible,[data-theme="dark"] .plx select:focus-visible{outline-color:#93c5fd!important}
+.plx .pl-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.plx .plx-kartu:hover{box-shadow:0 4px 14px rgba(15,23,42,.16)!important}
+`;
 
-export function ProyekLuarTab({pantau}:{pantau?:PantauProyekLuar}={}){
+export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaAdmin?:string}={}){
   const[loading,setLoading]=useState(true);
   const[loadError,setLoadError]=useState<string|null>(null);
   const[list,setList]=useState<any[]>([]);
@@ -46,7 +57,7 @@ export function ProyekLuarTab({pantau}:{pantau?:PantauProyekLuar}={}){
   const[buka,setBuka]=useState<{id:number;batasMs:number|null}|null>(null);
   const sesiAdmin=(()=>{try{return JSON.parse(localStorage.getItem("vista_admin_session")||"{}")}catch{return{}}})();
   const bolehUbah=sesiAdmin?.divisi==="admin";
-  const oleh=String(sesiAdmin?.nama||sesiAdmin?.name||"Admin").trim();
+  const oleh=String(namaAdmin||sesiAdmin?.nama||sesiAdmin?.name||"Admin").trim(); // sama dgn nama lencana (App namaAdminWo)
   const[toast,setToast]=useState<{msg:string;error?:boolean}|null>(null);
   const toastTimer=useRef<any>(null);
   const tampilToast=(msg:string,error=false)=>{
@@ -57,7 +68,9 @@ export function ProyekLuarTab({pantau}:{pantau?:PantauProyekLuar}={}){
 
   // silent: dipakai pemuat ulang (pantau) biar list gak "berkedip". Paginasi eksplisit (fetchAllPaged, .order + .range) - kalimat
   // akan lewat 1000 baris.
+  const nomorMuat=useRef(0);
   const fetchList=async(silent=false)=>{
+    const nomor=++nomorMuat.current;
     if(!silent)setLoading(true);
     try{
       const[p,e,k]=await Promise.all([
@@ -65,12 +78,13 @@ export function ProyekLuarTab({pantau}:{pantau?:PantauProyekLuar}={}){
         fetchAllPaged((a,z)=>supabase.from("proyek_luar_entri" as any).select("*").order("id").range(a,z)),
         fetchAllPaged((a,z)=>supabase.from("proyek_luar_kalimat" as any).select("id,entri_id,urutan,teks,dibuat_oleh,dibuat_pada,diubah_oleh,diubah_pada,dihapus_pada").is("dihapus_pada",null).order("id").range(a,z)),
       ]);
+      if(nomor!==nomorMuat.current)return; // sudah ada muat ulang yang lebih baru
       setList(p);setEntriSemua(e);setKalimatSemua(k as KalimatPL[]);setLoadError(null);
     }catch(err:any){
       console.error("Gagal memuat proyek_luar / entri / kalimat:",err);
       laporError("supabase_error",err,{aksi:"muat proyek luar admin"});
-      setLoadError(err?.message||String(err));
-    }finally{if(!silent)setLoading(false);}
+      if(nomor===nomorMuat.current)setLoadError(err?.message||String(err));
+    }finally{if(!silent&&nomor===nomorMuat.current)setLoading(false);}
   };
   useEffect(()=>{
     fetchList();
@@ -132,7 +146,7 @@ export function ProyekLuarTab({pantau}:{pantau?:PantauProyekLuar}={}){
     const batas=dilihat?Date.parse(dilihat):mulai?Date.parse(mulai):NaN;
     setBuka({id:Number(l.id),batasMs:pantau?.penanda&&Number.isFinite(batas)?batas:null});
     if(pantau?.penanda)pantau.tandai([Number(l.id)]);
-    window.scrollTo?.({top:0});
+    document.querySelector(".erp-body")?.scrollTo?.({top:0}); // scroller halaman = .erp-body, bukan window
   };
   const tutupRincian=()=>{
     if(buka&&pantau?.penanda)pantau.tandai([buka.id]); // pembaruan yang masuk selama rincian terbuka sudah terlihat
@@ -190,20 +204,28 @@ export function ProyekLuarTab({pantau}:{pantau?:PantauProyekLuar}={}){
 
   const selStyle=(extra:any={})=>({padding:"9px 12px",borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",fontSize:13,
     background:"var(--card-bg,#fff)",color:"var(--text-primary,#1e293b)",minWidth:0,...extra});
-  const tabBtn=(aktif:boolean)=>({padding:"9px 14px",borderRadius:8,border:"none",cursor:"pointer",fontSize:12.5,fontWeight:700,
-    background:aktif?"#1d4ed8":"var(--bg-secondary,#f1f5f9)",color:aktif?"#fff":"var(--text-muted,#64748b)"});
+  const tabBtn=(aktif:boolean)=>({padding:"9px 14px",minHeight:40,borderRadius:8,border:"none",cursor:"pointer",fontSize:12.5,fontWeight:700,
+    background:aktif?"#1d4ed8":"var(--bg-secondary,#f1f5f9)",color:aktif?"#fff":"var(--text-secondary,#334155)"});
   const kosong=(teks:string)=>(<div style={{padding:"28px 4px",color:MUTED,fontSize:13,textAlign:"left"}}>{teks}</div>);
 
+  // proyek yang dibuka hilang dari data (dihapus permanen) -> lBuka null -> grid tampil dengan sendirinya
   const lBuka=buka?list.find(x=>Number(x.id)===buka.id):null;
   const lihatFoto=(fotos:any[],idx:number,label:string)=>setFotoViewer({fotos:fotos.map(f=>({url:f.url,uploaded_at:f.uploaded_at,name:f.name,mime:f.mime})),startIndex:idx,label});
 
   return(
-    <div className="fi" style={{textAlign:"left"}}>
+    <div className="fi plx" style={{textAlign:"left"}}>
+      <style>{CSS_PLX}</style>
+      <section>
+      {pantau?.penanda&&pantau.galatPantau&&(
+        <div role="alert" style={{marginBottom:10,padding:"8px 12px",borderRadius:8,background:"#fffbeb",border:"1px solid #fde68a",color:"#92400e",fontSize:12.5}}>
+          ⚠ Angka pembaruan (lencana) gagal dimuat - bisa belum terbaru. Dicoba lagi otomatis.
+        </div>
+      )}
       {lBuka?(
         <ProyekLuarRincian l={lBuka} entriAktif={entriAktifPL(entriPer.get(Number(lBuka.id)))}
           entriDihapus={(entriPer.get(Number(lBuka.id))||[]).filter(e=>e.dihapus_pada)}
           kalimat={kalimatSemua.filter(k=>(entriPer.get(Number(lBuka.id))||[]).some(e=>Number(e.id)===Number(k.entri_id)))}
-          bolehUbah={bolehUbah} oleh={oleh} batasBaruMs={buka?.batasMs??null} sibuk={sibuk} savingArsip={savingId===lBuka.id}
+          bolehUbah={bolehUbah} oleh={oleh} batasBaruMs={buka?.batasMs??null} sibuk={sibuk} savingArsip={savingId===lBuka.id} galatMuat={loadError}
           aksi={{
             onKembali:tutupRincian,
             onWord:()=>{const r=recordWord.find(x=>x.proyek_id===lBuka.id);if(r)setWordAwal(r);},
@@ -282,6 +304,7 @@ export function ProyekLuarTab({pantau}:{pantau?:PantauProyekLuar}={}){
         </div>
       )}
 
+      </section>
       {wordAwal&&<UnduhWordProyekLuar awal={wordAwal} semua={recordWord} onClose={()=>setWordAwal(null)}/>}
       {fotoViewer&&<FotoZoomViewer fotos={fotoViewer.fotos} startIndex={fotoViewer.startIndex} label={fotoViewer.label} onClose={()=>setFotoViewer(null)}/>}
     </div>
