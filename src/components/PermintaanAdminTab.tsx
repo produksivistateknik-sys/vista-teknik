@@ -381,7 +381,8 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
   const teksKomponenAjukan = (m: KomponenAjukan) => merkBersih(m) ? `${m.nama} · ${merkBersih(m)}` : m.nama
   const indeksKomponenAjukan = useMemo(() => (ajukanKomponenList as KomponenAjukan[]).map(m => {
     const t = `${m.nama} ${merkBersih(m)}`.toLowerCase()
-    return { m, t, tTampil: teksKomponenAjukan(m).toLowerCase() }
+    // tNs: cocok tanpa spasi ("5x10jp"), sama dgn daftar pilihan HP operator (vista-pekerja SearchableSelect)
+    return { m, t, tNs: t.replace(/\s+/g, ''), tTampil: teksKomponenAjukan(m).toLowerCase() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [ajukanKomponenList])
   const pilihKomponenAjukan = (idx: number, m: any) => {
@@ -1658,21 +1659,25 @@ ${kop.body}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 10 }}>
             {ajukanItems.map((it, idx) => {
               const q = it.searchText.trim().toLowerCase()
-              const matches = q && !it.komponenId ? indeksKomponenAjukan.filter(x => x.t.includes(q) || x.tTampil.includes(q)).slice(0, 50).map(x => x.m) : []
+              const qNs = q.replace(/\s+/g, '')
+              const matches = q && !it.komponenId ? indeksKomponenAjukan.filter(x => x.t.includes(q) || x.tNs.includes(qNs) || x.tTampil.includes(q)).slice(0, 50).map(x => x.m) : []
+              const tidakKetemu = !!q && !it.komponenId && !ajukanKomponenLoading && matches.length === 0
               return (
                 <div key={idx} style={{ border: '1px solid var(--border-color,#e2e8f0)', borderRadius: 8, padding: 10 }}>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <div style={{ flex: 1, position: 'relative' }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {/* flexWrap + basis 220px: di layar sempit (HP admin 360px) kolom cari selebar penuh, Qty/Satuan turun ke baris 2 */}
+                    <div style={{ flex: '1 1 220px', minWidth: 0, position: 'relative' }}>
                       <Inp placeholder="Cari nama atau merk komponen..." value={it.searchText}
                         onChange={(e: any) => updateAjukanItem(idx, { searchText: e.target.value, komponenId: '', namaKomponen: '', satuanList: [], satuanDipilih: '' })} />
+                      {tidakKetemu && <div style={{ fontSize: 11, color: '#b45309', marginTop: 4 }}>Komponen tidak ditemukan di kategori {ajukanJenis}.</div>}
                       {matches.length > 0 && (
                         <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 20, background: '#fff', border: '1px solid var(--border-color,#e2e8f0)', borderRadius: 8, marginTop: 2, maxHeight: 180, overflowY: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
                           {matches.map((m: any) => (
                             <button key={m.id} onClick={() => pilihKomponenAjukan(idx, m)}
-                              style={{ display: 'flex', alignItems: 'baseline', gap: 10, width: '100%', textAlign: 'left', padding: '7px 10px', border: 'none', borderBottom: '1px solid #f1f5f9', background: '#fff', color: '#1e293b', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>
+                              style={{ display: 'flex', alignItems: 'baseline', gap: 10, width: '100%', minHeight: 40, textAlign: 'left', padding: '10px 10px', border: 'none', borderBottom: '1px solid #f1f5f9', background: '#fff', color: '#1e293b', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>
                               <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{m.nama}</span>
                               {merkBersih(m)
-                                ? <span style={{ flexShrink: 0, maxWidth: '45%', textAlign: 'right', overflowWrap: 'anywhere', fontWeight: 800, color: '#1e293b' }}>{merkBersih(m)}</span>
+                                ? <span style={{ flexShrink: 0, maxWidth: '45%', textAlign: 'right', overflowWrap: 'anywhere', fontWeight: 800, color: '#0f172a' }}>{merkBersih(m)}</span>
                                 : <span style={{ flexShrink: 0, color: '#64748b' }}>-</span>}
                             </button>
                           ))}

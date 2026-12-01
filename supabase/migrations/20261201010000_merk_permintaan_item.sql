@@ -236,8 +236,9 @@ select count(*) as item_total,
                and tgrelid = 'public.permintaan_item'::regclass) as trigger_ada
 from public.permintaan_item;
 
--- ROLLBACK (jalankan terpisah HANYA bila perlu). Bila bagian 2/3 sudah rilis, aplikasi berhenti menampilkan merk
--- (tidak error: kolom dibaca lewat select '*'), dan merk yang dipilih operator disimpan dulu di cadangan:
+-- ROLLBACK (jalankan terpisah HANYA bila perlu). PERHATIAN: sejak bagian 2 (form operator vista-pekerja & Ajukan admin)
+-- mengirim merk_belum_dipilih:false, rollback WAJIB DIDAHULUI revert kode bagian 2 di KEDUA repo - kalau tidak, insert item
+-- permintaan ditolak (kolom tak dikenal) dan tertinggal header permintaan tanpa item. Merk pilihan operator dicadangkan dulu:
 -- begin;
 --   create table public.cadangan_merk_permintaan_item_rollback as
 --     select id, merk, merk_belum_dipilih, now() as dicadangkan_pada from public.permintaan_item;
