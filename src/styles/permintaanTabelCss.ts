@@ -97,19 +97,33 @@ export const PERMINTAAN_TABEL_CSS = `
 [data-theme="dark"] .pbt-teks-bad{color:#fca5a5}
 .pbt .pbt-cek-area{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin:0}
 .pbt .pbt-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* (1 Des 2026) MERK - kolom tabel & baris "Merk: ..." di dialog. Kelas tanpa awalan .pbt supaya berlaku juga di dialog. */
+.pbt-merk{font-weight:800;overflow-wrap:anywhere}
+.pbt-merk-kosong{color:#64748b;font-weight:500}
+[data-theme="dark"] .pbt-merk-kosong{color:#9aa6bd}
+.pbt-merk-baris{display:block;font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+.pbt-merk-cek{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;background:#fef3c7;color:#92400e;white-space:normal;cursor:help}
+[data-theme="dark"] .pbt-merk-cek{background:#3b2c0e;color:#fcd34d}
+.pbt .pbt-tbl td.c-merk,.pbt .pbt-tbl td.m-merk{overflow-wrap:anywhere;min-width:90px;max-width:160px}
+.pbt .pbt-tbl td.c-merk .pbt-merk-cek,.pbt .pbt-tbl td.m-merk .pbt-merk-cek{display:block;margin:3px 0 0;width:fit-content}
+.pbt .pbt-menunggu th.m-merk-h{width:130px}
 /* Layar <=1200px: kolom Divisi disembunyikan (sudah tertera di baris judul kelompok) supaya tabel muat tanpa gulir di 1100px. */
 @media (max-width:1200px){.pbt .pbt-tbl th.c-divisi,.pbt .pbt-tbl td.c-divisi{display:none}}
 ${aturanHp(768, `
 .pbt .pbt-tw{max-height:none;overflow:visible}
 .pbt .pbt-tbl thead{display:none}
 .pbt .pbt-tbl,.pbt .pbt-tbl tbody{display:block}
-.pbt .pbt-tbl tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"barang qty status" "proyek proyek proyek" "diminta peminta peminta" "alur alur alur";column-gap:8px;row-gap:3px;padding:10px 12px;border-bottom:1px solid var(--pbt-line)}
+.pbt .pbt-tbl tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"barang qty status" "merk merk merk" "proyek proyek proyek" "diminta peminta peminta" "alur alur alur";column-gap:8px;row-gap:3px;padding:10px 12px;border-bottom:1px solid var(--pbt-line)}
 .pbt .pbt-tbl tbody:last-child tr:last-child{border-bottom:0}
 .pbt .pbt-tbl tr.pbt-grp{display:block;padding:7px 12px;background:var(--pbt-grp)}
 .pbt .pbt-tbl td{display:block;border:0;padding:0;background:transparent;min-width:0}
 .pbt .pbt-tbl tr.pbt-grp td{padding:0}
 .pbt .pbt-tbl td.c-barang{grid-area:barang}
 .pbt .pbt-tbl td.c-qty{grid-area:qty;text-align:right}
+.pbt .pbt-tbl td.c-merk,.pbt .pbt-menunggu td.m-merk{max-width:none;min-width:0;font-size:12.5px}
+.pbt .pbt-tbl td.c-merk{grid-area:merk}
+.pbt .pbt-tbl td.c-merk::before,.pbt .pbt-menunggu td.m-merk::before{content:"Merk: ";color:var(--pbt-mute);font-weight:500}
+.pbt .pbt-tbl td.c-merk .pbt-merk-cek,.pbt .pbt-menunggu td.m-merk .pbt-merk-cek{display:inline-block;margin:0 0 0 6px}
 .pbt .pbt-tbl td.c-status{grid-area:status}
 .pbt .pbt-tbl td.c-proyek{grid-area:proyek}
 .pbt .pbt-tbl td.c-diminta{grid-area:diminta}
@@ -121,7 +135,8 @@ ${aturanHp(768, `
 .pbt .pbt-wrap{min-width:0}
 .pbt .pbt-jam{display:inline;margin-left:4px}
 .pbt-pilih{height:40px}
-.pbt .pbt-menunggu tr{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"pilih barang tipe" ". qty qty" ". peminta diminta" "aksi aksi aksi"}
+.pbt .pbt-menunggu tr{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"pilih barang tipe" ". merk merk" ". qty qty" ". peminta diminta" "aksi aksi aksi"}
+.pbt .pbt-menunggu td.m-merk{grid-area:merk}
 .pbt .pbt-menunggu td.m-pilih{grid-area:pilih;width:auto}
 .pbt .pbt-menunggu td.m-barang{grid-area:barang}
 .pbt .pbt-menunggu td.m-tipe{grid-area:tipe}

@@ -10,6 +10,7 @@ import { bandingDivisiProduksi } from '../lib/urutanDivisi'
 import { fetchAllPaged, fetchAllPagedPerPotongan } from '../lib/fetchAllPaged'
 import { statusTampilPermintaan, LABEL_STATUS_TAMPIL, statusDitolak } from '../lib/statusPermintaanTampil'
 import { PERMINTAAN_TABEL_CSS } from '../styles/permintaanTabelCss'
+import { SelMerk, BarisMerk } from './MerkPermintaanTampil'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PERMINTAAN BARANG - APPROVAL ADMIN (7 Sep 2026) - fitur baru "wajib approval admin sebelum
@@ -63,6 +64,7 @@ const rekapThS: CSSProperties = {
 
 // Item Menunggu Persetujuan yang dipakai aksi massal (18 Nov 2026, Tahap 2).
 type ItemAksi = { id: number; permintaan_id?: number; nama_komponen?: string; qty?: number; satuan?: string | null
+  merk?: string | null; merk_belum_dipilih?: boolean | null
   perm: { jenis?: string; operator_nama?: string; divisi?: string; proyek?: string; panel_nama?: string; wo_number?: string; created_at?: string } }
 // qty = nilai qty yang DIKUNCI saat dialog konfirmasi dibuka (yang ditulis = yang tampil di dialog).
 // lewatiDiubah (26 Nov 2026): qty diubah dari permintaan operator -> wajib catatan, hanya lewat Setujui per baris.
@@ -77,6 +79,7 @@ const RIWAYAT_STATUS_OPTIONS: { key: 'ALL' | 'DISETUJUI' | 'DITOLAK', label: str
 
 // (26 Nov 2026) item yang dikoreksi Admin (Riwayat / Menunggu) - kolom yang dipakai dialog koreksi.
 type ItemKoreksiAdmin = { id: number; nama_komponen?: string; qty?: number; satuan?: string | null
+  merk?: string | null; merk_belum_dipilih?: boolean | null
   perm: { jenis?: string; operator_nama?: string; divisi?: string; proyek?: string; panel_nama?: string } }
 // RPC baru 26 Nov 2026 belum ada di supabase-generated.ts - pemanggil bertipe (tanpa any), `this` tetap supabase.
 const rpcBaru = (fn: string, args: Record<string, unknown>) =>
@@ -731,7 +734,7 @@ ${kop.body}
   // notifikasi, daftar dimuat ulang. Kolom/isi yang ditulis SAMA PERSIS dgn sebelumnya. Dipakai aksi per baris & massal.
   type HasilTulis = { hasil: 'ok' | 'sudah_diproses' | 'gagal'; pesan?: string }
   type PermRingkas = { jenis?: string; operator_nama?: string; divisi?: string; proyek?: string; panel_nama?: string }
-  type ItemRingkas = { id: number; nama_komponen?: string; qty?: number; satuan?: string | null; perm: PermRingkas }
+  type ItemRingkas = { id: number; nama_komponen?: string; qty?: number; satuan?: string | null; merk?: string | null; merk_belum_dipilih?: boolean | null; perm: PermRingkas }
   // (26 Nov 2026) Setujui TANPA mengubah qty: kolom qty TIDAK dikirim lagi (nilainya sama). Mengubah qty saat menyetujui WAJIB
   // catatan & tercatat di riwayat koreksi -> setujuiDenganKoreksi (RPC). Penjaga: qty beda = tolak di sini.
   const tulisSetujui = async (it: ItemRingkas, qtyBaru: number): Promise<HasilTulis> => {
@@ -1226,11 +1229,11 @@ ${kop.body}
               <div className="pbt-tw">
                 <table className="pbt-tbl">
                   <thead><tr>
-                    <th>Diminta</th><th>Status</th><th>Barang</th><th>Qty</th><th>Proyek / Panel</th><th className="c-divisi">Divisi</th><th>Peminta</th><th>Alur</th>
+                    <th>Diminta</th><th>Status</th><th>Barang</th><th className="c-merk">Merk</th><th>Qty</th><th>Proyek / Panel</th><th className="c-divisi">Divisi</th><th>Peminta</th><th>Alur</th>
                   </tr></thead>
                   {riwayatDivisiKeys.map(divisi => (
                     <tbody key={divisi}>
-                      <tr className="pbt-grp"><td colSpan={8}>{DIVISI_LABEL[divisi] || divisi} ({riwayatGrouped[divisi].length})</td></tr>
+                      <tr className="pbt-grp"><td colSpan={9}>{DIVISI_LABEL[divisi] || divisi} ({riwayatGrouped[divisi].length})</td></tr>
                       {riwayatGrouped[divisi].map((it: any, idx: number) => {
                         // `ditolak` = ditolak Admin ATAU Gudang (status 'reject'): updated_by/updated_at dipakai bersama oleh
                         // "disiapkan" (submit) & "ditolak Gudang" (reject) - BUG FIX 23 Sep 2026 tetap berlaku.
@@ -1241,6 +1244,7 @@ ${kop.body}
                             <td className="c-diminta pbt-nw">{fmtTgl(it.perm.created_at)}<span className="pbt-jam">{fmtJam(it.perm.created_at)}</span></td>
                             <td className="c-status"><span className={`pbt-st st-${st}`}>{LABEL_STATUS_TAMPIL[st]}</span></td>
                             <td className="c-barang pbt-wrap"><span className="pbt-nama">{it.nama_komponen}</span>{it.perm.jenis && <span className="pbt-jenis">{it.perm.jenis}</span>}</td>
+                            <td className="c-merk"><SelMerk it={it} /></td>
                             <td className="c-qty pbt-qty">{it.qty}{it.satuan ? ` ${it.satuan}` : ''}</td>
                             <td className="c-proyek pbt-wrap">
                               <div>{it.perm.proyek || '-'}</div>
@@ -1435,7 +1439,7 @@ ${kop.body}
                     </div>
                     <table className="pbt-tbl pbt-menunggu">
                       <thead><tr>
-                        <th className="m-pilih"><span className="pbt-sr">Pilih</span></th><th>Barang</th><th className="m-tipe-h">Tipe</th><th className="m-qty-h">Qty</th><th className="m-peminta-h">Peminta</th><th className="m-diminta-h">Diminta</th><th className="m-aksi-h">Aksi</th>
+                        <th className="m-pilih"><span className="pbt-sr">Pilih</span></th><th>Barang</th><th className="m-merk-h">Merk</th><th className="m-tipe-h">Tipe</th><th className="m-qty-h">Qty</th><th className="m-peminta-h">Peminta</th><th className="m-diminta-h">Diminta</th><th className="m-aksi-h">Aksi</th>
                       </tr></thead>
                       <tbody>
                         {b.items.map((it) => {
@@ -1446,6 +1450,7 @@ ${kop.body}
                               <td className="m-pilih"><label className="pbt-cek-area"><input type="checkbox" className="pbt-cek" aria-label={`Pilih ${it.nama_komponen}`} checked={dipilih.has(it.id)} disabled={sibuk}
                                 onChange={() => setDipilih(prev => { const n = new Set(prev); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n })} /></label></td>
                               <td className="m-barang pbt-wrap"><span className="pbt-nama">{it.nama_komponen}</span></td>
+                              <td className="m-merk"><SelMerk it={it} /></td>
                               <td className="m-tipe"><span className="pbt-jenis" style={{ marginLeft: 0 }}>{it.perm.jenis || '-'}</span></td>
                               <td className="m-qty">
                                 <span className="pbt-qty-baris">
@@ -1497,6 +1502,7 @@ ${kop.body}
                 {massal.daftar.map((it) => (
                   <div key={it.id} style={{ padding: '6px 10px', borderBottom: '1px solid var(--border-color,#e2e8f0)', fontSize: 12.5, color: 'var(--text-primary,#1e293b)' }}>
                     {it.nama_komponen} <span style={{ color: '#64748b' }}>×{massal.jenis === 'setujui' ? (massal.qty[it.id] ?? it.qty) : it.qty}{it.satuan ? ` ${it.satuan}` : ''}{massal.jenis === 'setujui' && massal.qty[it.id] !== it.qty ? ` (diubah dari ${it.qty})` : ''} · {it.perm?.operator_nama || '-'}</span>
+                    <BarisMerk it={it} />
                   </div>
                 ))}
               </div>
@@ -1523,6 +1529,7 @@ ${kop.body}
         <Modal title="Tolak Permintaan" onClose={() => { setRejectTarget(null); setRejectAlasan('') }} width={420}>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 12 }}>
             {rejectTarget.nama_komponen} ×{rejectTarget.qty}{rejectTarget.satuan ? ` ${rejectTarget.satuan}` : ''} - diminta oleh {rejectTarget.perm?.operator_nama || '-'}
+            <BarisMerk it={rejectTarget} />
           </div>
           <textarea autoFocus value={rejectAlasan} onChange={(e: any) => setRejectAlasan(e.target.value)} rows={3}
             placeholder="Alasan penolakan (wajib diisi)..."
@@ -1540,6 +1547,7 @@ ${kop.body}
         <Modal title="Setujui dengan qty diubah" onClose={() => { if (processingId === null) setSetujuiUbahQty(null) }} width={440}>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 10, lineHeight: 1.5 }}>
             <b style={{ color: 'var(--text-primary,#1e293b)' }}>{setujuiUbahQty.it.nama_komponen}</b> - diminta {setujuiUbahQty.it.perm?.operator_nama || '-'}
+            <BarisMerk it={setujuiUbahQty.it} />
             <div>Qty <b style={{ color: 'var(--text-primary,#1e293b)' }}>{setujuiUbahQty.it.qty}</b> → <b style={{ color: '#b45309' }}>{setujuiUbahQty.qtyBaru}</b>{setujuiUbahQty.it.satuan ? ` ${setujuiUbahQty.it.satuan}` : ''}</div>
           </div>
           <label htmlFor="catatan-setujui-koreksi" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Catatan alasan qty diubah (wajib)</label>
@@ -1560,6 +1568,7 @@ ${kop.body}
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 10, lineHeight: 1.5 }}>
             <b style={{ color: 'var(--text-primary,#1e293b)' }}>{koreksiAdminTarget.nama_komponen}</b> - diminta {koreksiAdminTarget.perm?.operator_nama || '-'}
             {koreksiAdminTarget.perm?.panel_nama ? ` · ${koreksiAdminTarget.perm.panel_nama}` : ''}
+            <BarisMerk it={koreksiAdminTarget} />
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
             <span style={{ fontSize: 12.5, color: '#64748b' }}>Qty sekarang <b style={{ color: 'var(--text-primary,#1e293b)' }}>{koreksiAdminTarget.qty}{koreksiAdminTarget.satuan ? ` ${koreksiAdminTarget.satuan}` : ''}</b> →</span>
