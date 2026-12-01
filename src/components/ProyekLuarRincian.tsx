@@ -5,8 +5,9 @@
 // bentrok PT409 - versi terbaru dibaca LANGSUNG dari server; kalimat yang sudah dihapus orang lain -> tulisan admin disimpan &
 // bisa ditambahkan sbg kalimat baru), hapus_kalimat_proyek_luar (Pindahkan foto [bawaan] / Hapus semua / Batal).
 // "Baru" = dibuat orang lain sesudah admin ini terakhir membuka proyek (batas ditangkap saat rincian dibuka; aturan sama dgn lencana).
-// Warna lewat token kelas .plx (ProyekLuarTab, terang/gelap). Menyusul (tahap lain): pindah foto lama ke kalimat (Tahap 5),
-// "+ Foto" admin (tahap terakhir), Word kalimat-lalu-foto (Tahap 4).
+// Warna lewat token kelas .plx (ProyekLuarTab, terang/gelap). Menyusul: "+ Foto" admin (tahap terakhir).
+// (2 Des 2026, Tahap 5) PINDAHKAN FOTO per tanggal: mode pilih banyak (klik foto = pilih), tujuan kalimat mana pun di tanggal itu
+// atau "Foto lainnya" -> RPC pindahkan_foto_proyek_luar (hanya foto entri itu sendiri; kalimat tujuan dihapus orang lain -> PT409).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
@@ -58,6 +59,8 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
   const [hapus, setHapus] = useState<{ k: KalimatPL; nFoto: number } | null>(null)
   const [proses, setProses] = useState(false)
   const [lihatDihapus, setLihatDihapus] = useState(false)
+  // mode pindah foto (satu tanggal sekaligus): url terpilih + tujuan ('' belum dipilih, 'lainnya', atau id kalimat)
+  const [pindah, setPindah] = useState<{ entriId: number; pilih: Set<string>; tujuan: string } | null>(null)
 
   // kotak edit menunjuk kalimat yang sudah tidak ada (dihapus/digabung lewat jalur lama) -> tulisan disimpan sbg "yatim", tidak hilang
   useEffect(() => {
@@ -73,6 +76,16 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
     else aksi.toast('Kalimat yang sedang diubah sudah dihapus orang lain.', true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kalimat, entriAktif, edit])
+  // entri mode pindah hilang (dihapus / muat ulang) -> tutup mode; foto terpilih yang sudah tidak ada dibuang dari pilihan
+  useEffect(() => {
+    if (!pindah) return
+    const e = entriAktif.find((x) => Number(x.id) === pindah.entriId)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data luar (muat ulang) membuang entri/foto yang sedang dipilih
+    if (!e) { setPindah(null); return }
+    const ada = new Set((Array.isArray(e.foto) ? e.foto : []).map((f: any) => f?.url))
+    if ([...pindah.pilih].some((u) => !ada.has(u))) setPindah({ ...pindah, pilih: new Set([...pindah.pilih].filter((u) => ada.has(u))) })
+    if (pindah.tujuan && pindah.tujuan !== 'lainnya' && !kalimat.some((k) => String(k.id) === pindah.tujuan && Number(k.entri_id) === pindah.entriId)) setPindah((x) => (x ? { ...x, tujuan: '' } : x))
+  }, [entriAktif, kalimat, pindah])
   // Esc menutup dialog hapus
   useEffect(() => {
     if (!hapus) return
@@ -83,7 +96,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
   const jmlKalimat = entriAktif.reduce((n, e) => n + kalimatEntriPL(kalimat, e.id).length, 0)
   const jmlFoto = entriAktif.reduce((n, e) => n + (Array.isArray(e.foto) ? e.foto.length : 0), 0)
   const bolehEdit = bolehUbah && !l.dihapus_pada
-  const terkunci = proses || sibuk
+  const terkunci = proses || sibuk || !!pindah
 
   const gagal = (apa: string, err: any, konteks: Record<string, any> = {}) => {
     console.error(`[Proyek Luar] ${apa} gagal:`, err); laporError('supabase_error', err, { aksi: apa, ...konteks })
@@ -147,6 +160,29 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
     } catch (err: any) { gagal('menghapus kalimat', err, { mode }) } finally { setProses(false) }
   }
 
+  const jalankanPindah = async () => {
+    if (!pindah || proses || !pindah.pilih.size || !pindah.tujuan) return
+    const kalimatId = pindah.tujuan === 'lainnya' ? null : Number(pindah.tujuan)
+    setProses(true)
+    try {
+      const { data, error } = await supabase.rpc('pindahkan_foto_proyek_luar' as any, { p_entri_id: pindah.entriId, p_urls: [...pindah.pilih], p_kalimat_id: kalimatId,
+        p_oleh: oleh, p_pekerja_id: null, p_admin: true } as any)
+      if (error) {
+        if (bentrokCatatanPL(error)) { aksi.toast('Kalimat tujuan sudah dihapus orang lain - pilih tujuan lain.', true); setPindah((x) => (x ? { ...x, tujuan: '' } : x)); await aksi.onMuatUlang(); return }
+        throw error
+      }
+      const n = Number((data as any)?.dipindah) || 0
+      setPindah(null)
+      aksi.toast(n ? `${n} foto dipindah ke ${kalimatId == null ? '"Foto lainnya"' : 'kalimat terpilih'}` : 'Foto sudah berada di tujuan itu - tidak ada yang berubah')
+      await aksi.onMuatUlang()
+    } catch (err: any) { gagal('memindah foto', err, { entri: pindah.entriId }) } finally { setProses(false) }
+  }
+  const togglePilih = (url: string) => setPindah((x) => {
+    if (!x) return x
+    const n = new Set(x.pilih); if (n.has(url)) n.delete(url); else n.add(url)
+    return { ...x, pilih: n }
+  })
+
   const tombol = (warna = 'var(--text-secondary,#475569)', latar = 'var(--card-bg,#fff)', garis = 'var(--border-color,#e2e8f0)', mati = false) => ({
     padding: '7px 11px', minHeight: 40, borderRadius: 8, border: `1px solid ${garis}`, background: latar, color: warna, whiteSpace: 'nowrap' as const,
     fontSize: 12.5, fontWeight: 700, cursor: mati ? 'not-allowed' : 'pointer', fontFamily: 'inherit', opacity: mati ? .55 : 1 })
@@ -155,17 +191,24 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
   const kotakTeks = { width: '100%', boxSizing: 'border-box' as const, padding: 8, borderRadius: 8, border: '1px solid var(--border-color,#e2e8f0)', fontSize: 16, lineHeight: 1.5,
     fontFamily: 'inherit', resize: 'vertical' as const, color: 'var(--text-primary,#1e293b)', background: 'var(--card-bg,#fff)' }
 
-  const barisFoto = (fotos: FotoKalimatPL[], label: string, operatorEntri: string) => (
+  const barisFoto = (fotos: FotoKalimatPL[], label: string, operatorEntri: string, entriId: number) => (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-      {fotos.map((f, i) => (
-        <button type="button" key={`${f.url}#${i}`} onClick={() => aksi.onLihatFoto(fotos, i, label)} aria-label={`Lihat foto ${i + 1} dari ${fotos.length}`}
+      {fotos.map((f, i) => {
+        const modePilih = pindah?.entriId === entriId
+        const dipilih = modePilih && pindah!.pilih.has(f.url)
+        return (
+        <button type="button" key={`${f.url}#${i}`} onClick={() => (modePilih ? togglePilih(f.url) : aksi.onLihatFoto(fotos, i, label))}
+          aria-label={modePilih ? `Foto ${i + 1}${dipilih ? ', terpilih' : ''} - klik untuk ${dipilih ? 'lepas' : 'pilih'}` : `Lihat foto ${i + 1} dari ${fotos.length}`} aria-pressed={modePilih ? dipilih : undefined}
           style={{ width: 64, height: 64, padding: 0, borderRadius: 8, overflow: 'hidden', cursor: 'pointer', position: 'relative',
-            background: 'var(--bg-secondary,#f1f5f9)', border: '1px solid var(--border-color,#e2e8f0)' }}>
+            background: 'var(--bg-secondary,#f1f5f9)', border: dipilih ? '3px solid #1d4ed8' : '1px solid var(--border-color,#e2e8f0)', opacity: modePilih && !dipilih ? .75 : 1 }}>
+          {modePilih && <span aria-hidden="true" style={{ position: 'absolute', top: 3, right: 3, width: 20, height: 20, borderRadius: 99, zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: dipilih ? '#1d4ed8' : 'rgba(255,255,255,.9)', border: '2px solid #1d4ed8', color: '#fff', fontSize: 12, fontWeight: 900 }}>{dipilih ? '✓' : ''}</span>}
           <ThumbMedia url={f.url} thumb={f.thumb} video={isVideoFoto(f as any)} />
           {baruPL(f.uploaded_at, f.oleh || operatorEntri, batasBaruMs, oleh) && <span aria-label="foto baru" style={{ position: 'absolute', top: 3, left: 3, background: '#dc2626', color: '#fff', borderRadius: 99, padding: '0 5px', fontSize: 10, fontWeight: 800 }}>Baru</span>}
           {f.keluar_word && <span title="Tidak ikut Word" aria-label="tidak ikut Word" style={{ position: 'absolute', bottom: 3, right: 3, background: '#0f172acc', color: '#fff', borderRadius: 4, padding: '0 4px', fontSize: 10, fontWeight: 700 }}>×W</span>}
         </button>
-      ))}
+        )
+      })}
     </div>
   )
 
@@ -184,9 +227,33 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
           </span>
           <span style={{ fontSize: 12, color: REDUP, display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap' }}>
             <span aria-hidden="true">👤&nbsp;</span>{e.operator_nama} ({dce?.label || e.divisi}) · Diperbarui {labelWaktuPL(e.aktivitas_pada)}
+            {bolehEdit && Array.isArray(e.foto) && e.foto.length > 0 && ks.length > 0 && (
+              <button type="button" onClick={() => setPindah({ entriId: Number(e.id), pilih: new Set(), tujuan: '' })} disabled={terkunci || !!edit || !!tambah}
+                style={{ ...link(AKSI, terkunci || !!edit || !!tambah), marginLeft: 4 }}>Pindahkan foto</button>
+            )}
             {bolehEdit && <button type="button" onClick={() => aksi.onHapusEntri(e)} disabled={terkunci || !!edit || !!tambah} style={{ ...link(BAHAYA, terkunci || !!edit || !!tambah), marginLeft: 4 }}>Hapus entri</button>}
           </span>
         </div>
+        {pindah?.entriId === e.id && (
+          <div role="region" aria-label="Pindahkan foto" style={{ position: 'sticky', top: 0, zIndex: 5, margin: '4px 0 10px', padding: '10px 12px', borderRadius: 10,
+            background: 'var(--card-bg,#fff)', border: '2px solid #1d4ed8', boxShadow: '0 4px 12px rgba(15,23,42,.12)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, flex: '1 1 100%' }}>Pindahkan foto: klik foto untuk memilih (bisa banyak) · {pindah.pilih.size} dipilih</span>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, flex: '1 1 240px', minWidth: 0 }}>
+              <span style={{ flex: 'none' }}>Ke</span>
+              <select value={pindah.tujuan} onChange={(ev) => setPindah({ ...pindah, tujuan: ev.target.value })} disabled={proses} aria-label="Tujuan foto"
+                style={{ flex: 1, minWidth: 0, minHeight: 40, padding: '6px 8px', borderRadius: 8, border: '1px solid var(--border-color,#e2e8f0)', fontSize: 13, background: 'var(--card-bg,#fff)', color: 'var(--text-primary,#1e293b)' }}>
+                <option value="">- pilih tujuan -</option>
+                {ks.map((k, i) => <option key={k.id} value={String(k.id)}>{`${i + 1}. ${teksKalimatTampil(k.teks).slice(0, 70)}${teksKalimatTampil(k.teks).length > 70 ? '…' : ''}`}</option>)}
+                <option value="lainnya">Foto lainnya (lepas dari kalimat)</option>
+              </select>
+            </label>
+            <span style={{ display: 'inline-flex', gap: 8, marginLeft: 'auto' }}>
+              <button type="button" onClick={() => setPindah(null)} disabled={proses} style={tombol(undefined, undefined, undefined, proses)}>Batal</button>
+              <button type="button" onClick={jalankanPindah} disabled={proses || !pindah.pilih.size || !pindah.tujuan}
+                style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses || !pindah.pilih.size || !pindah.tujuan)}>{proses ? 'Memindah...' : `Pindahkan ${pindah.pilih.size || ''} foto`}</button>
+            </span>
+          </div>
+        )}
         {ks.length === 0 ? <div style={{ fontSize: 13, color: REDUP }}>Belum ada catatan.</div> : (
           <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
             {ks.map((k, i) => {
@@ -220,7 +287,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
                     </>)}
                   </div>
                   <div style={{ paddingLeft: 31 }}>
-                    {fotos.length ? barisFoto(fotos, `${labelTgl} · kalimat ${i + 1}`, e.operator_nama) : <div style={{ fontSize: 12, color: REDUP, marginTop: 4 }}>Belum ada foto</div>}
+                    {fotos.length ? barisFoto(fotos, `${labelTgl} · kalimat ${i + 1}`, e.operator_nama, e.id) : <div style={{ fontSize: 12, color: REDUP, marginTop: 4 }}>Belum ada foto</div>}
                   </div>
                 </li>
               )
@@ -252,7 +319,11 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
         {lainnya.length > 0 && (
           <div style={{ marginTop: 14, padding: '10px 12px', borderRadius: 10, background: 'var(--bg-secondary,#f8fafc)', border: '1px dashed var(--border-color,#cbd5e1)' }}>
             <div style={{ fontSize: 12.5, fontWeight: 700 }}>Foto lainnya (belum dikaitkan ke kalimat) · {lainnya.length}</div>
-            {barisFoto(lainnya, `${labelTgl} · foto lainnya`, e.operator_nama)}
+            {barisFoto(lainnya, `${labelTgl} · foto lainnya`, e.operator_nama, e.id)}
+            {pindah?.entriId === e.id && (
+              <button type="button" onClick={() => setPindah({ ...pindah, pilih: new Set([...pindah.pilih, ...lainnya.map((f) => f.url)]) })} disabled={proses}
+                style={{ ...link(AKSI, proses), paddingLeft: 0, marginTop: 4 }}>Pilih semua foto lainnya ({lainnya.length})</button>
+            )}
           </div>
         )}
       </section>
