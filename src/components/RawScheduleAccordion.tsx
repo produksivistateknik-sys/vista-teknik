@@ -165,8 +165,8 @@ type PilihChip = { bisa: boolean; dipilih: boolean; dipotong: boolean; disalin: 
 const gayaPilih = (p?: PilihChip): any => !p ? {} : {
   cursor: p.bisa ? 'grab' : 'pointer',
   ...(p.dipilih ? { boxShadow: 'inset 0 0 0 1.5px #fff, 0 0 0 2px #1e3a8a' } : {}),
-  ...(p.disalin ? { outline: '2px dashed #1d4ed8', outlineOffset: 1 } : {}),
-  ...(p.dipotong ? { opacity: .4 } : {}),
+  ...(p.disalin ? { outline: '2px dashed #3b82f6', outlineOffset: 1 } : {}),
+  ...(p.dipotong ? { outline: '2px dashed #d97706', outlineOffset: 1, textDecoration: 'line-through' } : {}),
 }
 // peringatan (21 Okt 2026): teks pelanggaran urutan proses utk chip ini (lib/urutanProses) -> bingkai merah + tooltip.
 // progres (30 Okt 2026): ● berprogres = 0 < progres < 100 ATAU timer operator sedang berjalan (keputusan user) - dihitung pemanggil
@@ -423,6 +423,7 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
   // Konfirmasi yang TIDAK dilewati izin sesi (aksi hapus).
   const mintaIzinWajib = (pesan: string) => new Promise<boolean>(res => { setIzin({ pesan, jawab: res, wajib: true }) })
   const namaUser = () => user?.name || user?.nama || 'Admin'
+  // (1 Des 2026, tempel ala Excel Tahap 1) tujuan tempel = SEL "<kb>|<tanggal>" (baris tampilan + tanggal), bukan hanya tanggal.
   const [tujuanTempel, setTujuanTempel] = useState<string | null>(null)
   const [konfirmasi, setKonfirmasi] = useState<{ kunci: string[]; offset: number; header?: string } | null>(null)
   const blokById = useMemo(() => new Map(blokTampil.map(b => [b.panelId, b])), [blokTampil])
@@ -844,25 +845,49 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
     const isi = [...pilihan]
     if (isi.length === 0) { tampilToastAksi('Pilih chip dulu (Ctrl+klik / lasso), lalu Ctrl+C.', 'err'); return }
     setSalinan(isi); setPotongan([]); setTujuanTempel(null)
-    tampilToastAksi(`${isi.length} chip disalin. Klik hari tujuan, lalu Ctrl+V (atau tombol Tempel).`, 'ok')
+    tampilToastAksi(`${isi.length} chip disalin. Klik sel tujuan (baris yang sama), lalu Ctrl+V (atau tombol Tempel).`, 'ok')
   }
   const potong = () => {
     const isi = [...pilihan]
     if (isi.length === 0) { tampilToastAksi('Pilih chip dulu (Ctrl+klik / lasso), lalu Ctrl+X.', 'err'); return }
     setPotongan(isi); setSalinan([]); setTujuanTempel(null); muatTimerUntuk(isi)
-    tampilToastAksi(`${isi.length} chip dipotong. Klik hari tujuan, lalu Ctrl+V (atau tombol Tempel).`, 'ok')
+    tampilToastAksi(`${isi.length} chip dipotong. Klik sel tujuan (baris yang sama), lalu Ctrl+V (atau tombol Tempel).`, 'ok')
   }
-  // Tempel: potongan -> PINDAH; salinan -> SALIN (gabung). Sel PALING AWAL mendarat di hari tujuan.
-  const tempel = async (tujuan?: string) => {
+  // Tempel: potongan -> PINDAH; salinan -> SALIN (gabung). Sel PALING AWAL mendarat di tanggal sel tujuan.
+  // (1 Des 2026, Tahap 1 ala Excel) tujuan = sel (baris + tanggal). Baris tujuan WAJIB baris yang sama dgn chip asal
+  // (atau header/komponen grup WP yang sama) - tempel antar panel/proses menyusul (Tahap 2). Sesudah tempel: sel tujuan
+  // dilepas; Potong mengosongkan clipboard; Salin tetap bisa Ctrl+V lagi sampai Esc; tombol Tempel (sekaliPakai) mengosongkan.
+  const grupBaris = (kb: string) => { const x = pecahKunci(kb + '|-'); return x.jenis === 'p' ? kb : `${x.panelId}:${x.grup}` }
+  const barisTujuanSah = (kbTujuan: string, sumber: string[]) => {
+    const kbAsal = new Set(sumber.map(k => pecahKunci(k).kb))
+    if (kbAsal.has(kbTujuan)) return true
+    // header grup <-> komponen di grup itu (panel & WP sama): yang dipindah tetap chip asal, digeser per tanggal
+    const g = grupBaris(kbTujuan)
+    return [...kbAsal].some(kb => grupBaris(kb) === g && (kb.startsWith('g:') || kbTujuan.startsWith('g:')))
+  }
+  const sedangTempelRef = useRef(false)
+  const tempel = async (selTujuan?: string, sekaliPakai = false) => {
     const sumber = potongan.length ? potongan : salinan
-    if (sumber.length === 0) return
-    const t = tujuan || tujuanTempel
-    if (!t) { tampilToastAksi('Klik hari tujuan di jadwal dulu, lalu Ctrl+V.', 'err'); return }
-    const offset = tanggalKeIdx(t) - Math.min(...sumber.map(k => tanggalKeIdx(pecahKunci(k).tanggal)))
-    if (offset === 0) { tampilToastAksi('Hari tujuan sama dengan posisi sekarang - tidak ada yang berubah.', 'err'); return }
-    if (potongan.length) { const ok = await jalankanPindah(potongan, offset); if (ok) { setPotongan([]); setTujuanTempel(null) } }
-    else { const ok = await jalankanSalin(salinan, offset); if (ok) setTujuanTempel(null) } // salinan tetap bisa ditempel lagi
+    if (sumber.length === 0 || sedangTempelRef.current) return
+    const t = selTujuan || tujuanTempel
+    if (!t) { tampilToastAksi('Klik sel tujuan di baris yang sama dulu, lalu Ctrl+V.', 'err'); return }
+    const tt = pecahKunci(t)
+    if (!barisTujuanSah(tt.kb, sumber)) { setTujuanTempel(null); tampilToastAksi('Tempel antar panel/proses menyusul - pilih sel tujuan di baris yang sama dengan chip asal.', 'err'); return }
+    const offset = tanggalKeIdx(tt.tanggal) - Math.min(...sumber.map(k => tanggalKeIdx(pecahKunci(k).tanggal)))
+    if (offset === 0) { setTujuanTempel(null); tampilToastAksi('Sel tujuan sama dengan posisi sekarang - tidak ada yang berubah.', 'err'); return }
+    sedangTempelRef.current = true
+    try {
+      if (potongan.length) { const ok = await jalankanPindah(potongan, offset); if (ok) { setPotongan([]); setTujuanTempel(null) } }
+      else { const ok = await jalankanSalin(salinan, offset); if (ok) { setTujuanTempel(null); if (sekaliPakai) setSalinan([]) } }
+    } finally { sedangTempelRef.current = false }
   }
+  // Jumlah komponen di clipboard (chip header = komponen proses itu di WP itu pada tanggal itu)
+  const jumlahKomponenClipboard = (kunci: string[]) => kunci.reduce((n, k) => {
+    const x = pecahKunci(k)
+    if (x.jenis !== 'h') return n + 1
+    const g = blokById.get(x.panelId)?.grup.find(y => y.key === x.grup)
+    return n + (g ? g.komponen.filter(km => (km.sel[x.tanggal] || []).some(c => c.proses === x.proses && !c.jejakKe)).length : 1)
+  }, 0)
   const aksiRef = useRef<any>({}); aksiRef.current = { potong, salin, tempel, batalkan, undo: pindahMulti.batalkanPindahTerakhir, pilihan, potongan, salinan, hapus: () => hapusChipKunci([...pilihan]) }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -872,7 +897,7 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
       const mod = e.ctrlKey || e.metaKey; const k = e.key.toLowerCase()
       if (mod && k === 'x' && aksiRef.current.pilihan.size) { e.preventDefault(); aksiRef.current.potong() }
       else if (mod && k === 'c' && aksiRef.current.pilihan.size) { e.preventDefault(); aksiRef.current.salin() }
-      else if (mod && k === 'v' && (aksiRef.current.potongan.length || aksiRef.current.salinan.length)) { e.preventDefault(); aksiRef.current.tempel() }
+      else if (mod && k === 'v' && (aksiRef.current.potongan.length || aksiRef.current.salinan.length)) { e.preventDefault(); if (!e.repeat) aksiRef.current.tempel() }
       else if (mod && k === 'z' && !e.shiftKey && pindahMulti.undoMultiRef.current.length) { e.preventDefault(); aksiRef.current.undo() }
       else if (e.key === 'Escape') aksiRef.current.batalkan()
       else if (e.key === 'Delete' && !mod && aksiRef.current.pilihan.size) { e.preventDefault(); aksiRef.current.hapus() }
@@ -893,7 +918,8 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
   }
   // Klik AREA KOSONG sel (bukan chip): Ctrl/Alt = pilih/lepas semua chip sel itu; biasa = popup proses (penanda = toggle).
   const klikSel = (e: React.MouseEvent, r: Baris, d: string, i: number) => {
-    if ((potongan.length || salinan.length) && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) { setTujuanTempel(d); return }
+    // clipboard terisi: klik biasa HANYA memilih sel tujuan (klik ganda = edit, lihat dblSel)
+    if ((potongan.length || salinan.length) && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) { setTujuanTempel(kunciSel(r, d)); return }
     if (e.shiftKey && pilihRentang(i, d)) return
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) {
       const cs = chipSel(r, d).filter(c => c.bisa)
@@ -902,15 +928,23 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
       cs.forEach(c => { if (semua) s.delete(c.kunci); else s.add(c.kunci) })
       setPilihan(s); setJangkar({ i, d }); return
     }
+    editSel(e, r, d)
+  }
+  const editSel = (e: React.MouseEvent, r: Baris, d: string) => {
     if (pilihan.size) { setPilihan(new Set()); setJangkar(null) }
     if (r.t === 'penanda') { togglePenandaSel(r, d); return }
     klikEdit(e, r, d, true)
+  }
+  // Klik GANDA saat clipboard terisi = edit seperti klik biasa tanpa clipboard (tanpa clipboard klik tunggal sudah membuka edit).
+  const dblSel = (e: React.MouseEvent, r: Baris, d: string) => { if (potongan.length || salinan.length) editSel(e, r, d) }
+  const dblChip = (e: React.MouseEvent, r: Baris, d: string, proses: string, rawId: number | null) => {
+    e.stopPropagation(); if (potongan.length || salinan.length) editChip(r, d, proses, rawId)
   }
   // Klik CHIP: Ctrl/Alt/Shift = pilih/lepas chip itu; biasa = Edit Jadwal proses chip itu (penanda = toggle).
   // rawId: chip komponen = baris jadwal chip itu; chip header = baris proses itu di panel (opsiProsesSel).
   const klikChip = (e: React.MouseEvent, r: Baris, d: string, i: number, cs: ChipSel, proses: string, rawId: number | null) => {
     e.stopPropagation()
-    if ((potongan.length || salinan.length) && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) { setTujuanTempel(d); return }
+    if ((potongan.length || salinan.length) && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) { setTujuanTempel(kunciSel(r, d)); return }
     if (e.shiftKey && pilihRentang(i, d)) return
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) {
       const s = new Set(pilihan)
@@ -918,6 +952,9 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
       else { if (!cs.bisa) { tampilToastAksi('Chip ini sudah selesai / histori (sudah digeser) / hari lanjutan WIRING - tidak bisa dipilih.', 'err'); return } s.add(cs.kunci) }
       setPilihan(s); setJangkar({ i, d }); return
     }
+    editChip(r, d, proses, rawId)
+  }
+  const editChip = (r: Baris, d: string, proses: string, rawId: number | null) => {
     if (pilihan.size) { setPilihan(new Set()); setJangkar(null) }
     if (r.t === 'penanda') { togglePenandaSel(r, d); return }
     const o = rawId != null ? { proses, rawId, terisi: true } : opsiProsesSel(r, d).find(x => x.proses === proses)
@@ -1118,9 +1155,11 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
     const chips = chipSel(r, d)
     const adaPilih = chips.some(c => pilihan.has(c.kunci))
     const td: any = { borderTop: garisAtas, borderRight: '1px solid #f1f5f9', padding: '2px 4px', verticalAlign: 'middle', background: adaPilih ? '#eff6ff' : bgSel(d, bgDasar), width: LEBAR_TGL, minWidth: LEBAR_TGL, maxWidth: LEBAR_TGL, boxSizing: 'border-box', overflow: 'hidden',
-      cursor: (potongan.length || salinan.length) ? 'crosshair' : 'pointer' }
+      cursor: 'pointer', // (1 Des 2026) kursor SELALU normal, juga saat clipboard terisi
+      ...(tujuanTempel === kunciSel(r, d) && (potongan.length || salinan.length) ? { outline: '2px solid #16a34a', outlineOffset: -2 } : {}) }
     const ev = {
       onClick: (e: any) => klikSel(e, r, d, nomor),
+      onDoubleClick: (e: React.MouseEvent) => dblSel(e, r, d),
       onContextMenu: (e: any) => {
         e.preventDefault()
         if (!adaPilih) { const bs = chips.filter(c => c.bisa).map(c => c.kunci); if (bs.length) { setPilihan(new Set(bs)); setJangkar({ i: nomor, d }) } }
@@ -1133,6 +1172,7 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
       ev: {
         'data-chip': cs.kunci, 'data-bisa': cs.bisa ? '1' : '0',
         onClick: (e: any) => klikChip(e, r, d, nomor, cs, proses, rawId),
+        onDoubleClick: (e: React.MouseEvent) => dblChip(e, r, d, proses, rawId),
         onContextMenu: (e: any) => { e.preventDefault(); e.stopPropagation(); if (!pilihan.has(cs.kunci) && cs.bisa) { setPilihan(new Set([cs.kunci])); setJangkar({ i: nomor, d }) } setMenu({ x: e.clientX, y: e.clientY, r, d }) },
         draggable: cs.bisa && !potongan.length, onDragStart: (e: any) => onDragStart(e, cs.kunci, d), onDragEnd: () => bersihkanDrag(),
       },
@@ -1167,7 +1207,7 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
       <div style={{ background: '#eff6ff', border: '1.5px solid #bfdbfe', borderRadius: 10, padding: '9px 14px', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
         <span style={{ fontSize: 17 }}>🧪</span>
         <div style={{ fontSize: 11.5, color: '#1e3a8a', lineHeight: 1.5 }}>
-          <b>Raw Schedule tampilan per WP.</b> Dikelompokkan per WP. Satuan pilihan = <b>chip</b> (1 proses · 1 komponen · 1 hari; chip header = proses itu di WP itu). Klik chip = edit proses itu; Ctrl/Alt/Shift+klik chip = pilih; seret kotak (lasso) = pilih chip yang tersentuh; seret chip = pindah chip itu (atau seluruh pilihan); Ctrl+X → klik hari tujuan → Ctrl+V = pindah; Ctrl+C → Ctrl+V = salin (digabung); Ctrl+Z = batalkan pindah; klik area kosong sel = pilih proses (edit/tambah); Delete = hapus chip terpilih (komponen selesai / tujuan jejak / BUSBAR dilewati & disebut jumlahnya; bisa Ctrl+Z); klik kanan header = hapus WP semua proses; prioritas & urutan panel di kolom Panel (dropdown, ⋮, seret ⠿); klik kartu kapasitas = Atur Kapasitas; klik header tanggal = daftar pekerjaan; klik penanda QC/PACKING = tambah/hapus. Perubahan TERSIMPAN ke jadwal asli & Rencana Harian.
+          <b>Raw Schedule tampilan per WP.</b> Dikelompokkan per WP. Satuan pilihan = <b>chip</b> (1 proses · 1 komponen · 1 hari; chip header = proses itu di WP itu). Klik chip = edit proses itu; Ctrl/Alt/Shift+klik chip = pilih; seret kotak (lasso) = pilih chip yang tersentuh; seret chip = pindah chip itu (atau seluruh pilihan); Ctrl+X → klik sel tujuan (baris yang sama) → Ctrl+V = pindah; Ctrl+C → klik sel → Ctrl+V = salin (digabung, bisa diulang sampai Esc); selama clipboard terisi klik = pilih sel, klik ganda = edit; Ctrl+Z = batalkan pindah; klik area kosong sel = pilih proses (edit/tambah); Delete = hapus chip terpilih (komponen selesai / tujuan jejak / BUSBAR dilewati & disebut jumlahnya; bisa Ctrl+Z); klik kanan header = hapus WP semua proses; prioritas & urutan panel di kolom Panel (dropdown, ⋮, seret ⠿); klik kartu kapasitas = Atur Kapasitas; klik header tanggal = daftar pekerjaan; klik penanda QC/PACKING = tambah/hapus. Perubahan TERSIMPAN ke jadwal asli & Rencana Harian.
         </div>
       </div>
 
@@ -1245,11 +1285,12 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
       {(pilihan.size > 0 || potongan.length > 0 || salinan.length > 0 || pindahMulti.undoMultiRef.current.length > 0) && (
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8, background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8, padding: '6px 10px', fontSize: 11 }}>
           {pilihan.size > 0 && <b style={{ color: '#1d4ed8' }}>{pilihan.size} chip dipilih</b>}
-          {potongan.length > 0 && <span style={{ color: '#92400e', fontWeight: 700 }}>✂ {potongan.length} chip dipotong{tujuanTempel ? ` · tujuan ${getDayLabel(tujuanTempel)}` : ' · klik hari tujuan'}</span>}
-          {salinan.length > 0 && <span style={{ color: '#1d4ed8', fontWeight: 700 }}>📋 {salinan.length} chip disalin{tujuanTempel ? ` · tujuan ${getDayLabel(tujuanTempel)}` : ' · klik hari tujuan'}</span>}
+          {(potongan.length > 0 || salinan.length > 0) && <span style={{ color: potongan.length ? '#92400e' : '#1d4ed8', fontWeight: 700 }}>
+            {potongan.length ? '✂' : '📋'} Clipboard: {jumlahKomponenClipboard(potongan.length ? potongan : salinan)} komponen ({potongan.length ? 'potong' : 'salin'}), Esc untuk batal{tujuanTempel ? ` · tujuan ${getDayLabel(pecahKunci(tujuanTempel).tanggal)}` : ' · klik sel tujuan'}
+          </span>}
           {pilihan.size > 0 && <button onClick={salin} style={{ height: 24, padding: '0 9px', borderRadius: 5, border: '1px solid #93c5fd', background: '#fff', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>📋 Salin (Ctrl+C)</button>}
           {pilihan.size > 0 && <button onClick={potong} style={{ height: 24, padding: '0 9px', borderRadius: 5, border: '1px solid #93c5fd', background: '#fff', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>✂ Potong (Ctrl+X)</button>}
-          {(potongan.length > 0 || salinan.length > 0) && <button onClick={() => tempel()} style={{ height: 24, padding: '0 9px', borderRadius: 5, border: '1px solid #2563eb', background: '#2563eb', color: '#fff', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>Tempel (Ctrl+V)</button>}
+          {(potongan.length > 0 || salinan.length > 0) && <button onClick={() => tempel(undefined, true)} title="Tempel sekali di sel tujuan (clipboard dikosongkan)" style={{ height: 24, padding: '0 9px', borderRadius: 5, border: '1px solid #2563eb', background: '#2563eb', color: '#fff', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>Tempel (Ctrl+V)</button>}
           {pindahMulti.undoMultiRef.current.length > 0 && <button onClick={() => pindahMulti.batalkanPindahTerakhir()} style={{ height: 24, padding: '0 9px', borderRadius: 5, border: '1px solid #d1d5db', background: '#fff', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>↶ Batalkan terakhir: {pindahMulti.undoMultiRef.current[pindahMulti.undoMultiRef.current.length - 1]?.label} (Ctrl+Z)</button>}
           {(pilihan.size > 0 || potongan.length > 0 || salinan.length > 0) && <button onClick={batalkan} style={{ height: 24, padding: '0 9px', borderRadius: 5, border: '1px solid #d1d5db', background: '#fff', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>Bersihkan (Esc)</button>}
         </div>
@@ -1341,7 +1382,7 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
               return <>
                 {item(`📋 Salin ${pilihan.size} chip`, pilihan.size ? salin : null, '#1e293b', 'Ctrl+C')}
                 {item(`✂ Potong ${pilihan.size} chip`, pilihan.size ? potong : null, '#1e293b', 'Ctrl+X')}
-                {item(`📌 Tempel di ${getDayLabel(menu.d)}${potongan.length ? ' (pindah)' : salinan.length ? ' (salin)' : ''}`, adaSumber ? () => { setTujuanTempel(menu.d); tempel(menu.d) } : null, '#1d4ed8', 'Ctrl+V')}
+                {item(`📌 Tempel di ${getDayLabel(menu.d)}${potongan.length ? ' (pindah)' : salinan.length ? ' (salin)' : ''}`, adaSumber ? () => { const sel = kunciSel(menu.r, menu.d); setTujuanTempel(sel); tempel(sel) } : null, '#1d4ed8', 'Ctrl+V')}
                 {menu.r.t === 'penanda' && item(menu.r.p.sel[menu.d] ? `Hapus penanda ${menu.r.p.proses}` : `Tambah penanda ${menu.r.p.proses}`, () => togglePenandaSel(menu.r, menu.d))}
                 {menu.r.t !== 'penanda' && item('✏️ Edit jadwal…', () => klikEdit(null, menu.r, menu.d, true, { x: menu.x, y: menu.y }))}
                 {menu.r.t !== 'penanda' && menu.r.g.jenis === 'wp' && item('✏️ Edit jadwal (semua WP)…', () => klikEdit(null, menu.r, menu.d, true, { x: menu.x, y: menu.y }, true))}
@@ -1369,9 +1410,9 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
               {kolom.map(d => {
                 const dl = deadlinePerTanggal.get(d)
                 return (
-                  <th key={d} data-tgl={d} title={(potongan.length || salinan.length) ? 'Klik = hari tujuan tempel' : 'Klik = daftar pekerjaan hari ini'}
-                    onClick={() => { if (potongan.length || salinan.length) { setTujuanTempel(d); return } kartuHari.setSelDate(d === kartuHari.selDate ? null : d) }}
-                    style={{ ...thS, width: LEBAR_TGL, cursor: 'pointer', background: (potongan.length || salinan.length) && tujuanTempel === d ? '#15803d' : d === TODAY ? '#1e40af' : isMinggu(d) ? '#7f1d1d' : kartuHari.selDate === d ? '#1d4ed8' : '#1e3a8a', borderBottom: d === TODAY ? '2px solid #60a5fa' : kartuHari.selDate === d ? '2px solid #fde047' : 'none' }}>
+                  <th key={d} data-tgl={d} title="Klik = daftar pekerjaan hari ini"
+                    onClick={() => { kartuHari.setSelDate(d === kartuHari.selDate ? null : d) }}
+                    style={{ ...thS, width: LEBAR_TGL, cursor: 'pointer', background: d === TODAY ? '#1e40af' : isMinggu(d) ? '#7f1d1d' : kartuHari.selDate === d ? '#1d4ed8' : '#1e3a8a', borderBottom: d === TODAY ? '2px solid #60a5fa' : kartuHari.selDate === d ? '2px solid #fde047' : 'none' }}>
                     <div>{getDayLabel(d)}{d === TODAY && <span style={{ opacity: .8 }}> · hari ini</span>}</div>
                     {dl && <div title={'Deadline:\n' + dl.join('\n')} style={{ fontSize: 8.5, fontWeight: 800, color: '#fecaca' }}>🚩 {dl.length} deadline</div>}
                   </th>
