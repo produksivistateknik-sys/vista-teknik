@@ -1,5 +1,5 @@
 -- ============================================================================================
--- PROYEK LUAR - KALIMAT BERFOTO, TAHAP 1 (SQL) v2 (1 Des 2026, sesudah tinjauan data-migrasi-reviewer + security-reviewer).
+-- PROYEK LUAR - KALIMAT BERFOTO, TAHAP 1 (SQL) v3 (1 Des 2026, sesudah tinjauan data-migrasi-reviewer + security-reviewer).
 -- Dijalankan USER di Supabase SQL Editor, di luar jam kerja.
 -- Keputusan user (Tahap 0): kalimat = baris data sendiri; foto tetap di jsonb entri + kunci kalimat_id / oleh / keluar_word;
 -- data lama TIDAK dikaitkan otomatis (semua foto lama = "Foto lainnya"); hapus kalimat berfoto bawaan "pindahkan"; lencana
@@ -32,6 +32,7 @@
 --
 -- SYARAT JALAN: setelah 23.30 atau sebelum 06.00 WIB; Run SEKALI seluruh file. Satu transaksi: cek apa pun gagal -> raise ->
 --   tidak ada yang berubah (kirim pesan error ke Claude). Uji RPC di dalam sub-transaksi yang dibatalkan.
+-- BILA ERROR "could not obtain lock ... nowait": ada simpan catatan yang sedang berjalan - tunggu beberapa detik, Run ulang.
 -- HASIL YANG DIHARAPKAN: query terakhir 1 baris - kalimat_aktif = 365 (angka 1 Des; boleh lebih bila ada catatan baru sebelum
 --   Run - yang wajib adalah sama dgn hitungan baris catatan, dicek otomatis), tolak_catatan_lama = '0'.
 -- ROLLBACK: di bagian bawah (dikomentari), lengkap dgn definisi asli kedua fungsi catatan.
@@ -43,10 +44,12 @@ do $$ begin
   if to_regclass('public.proyek_luar_kalimat') is not null then raise exception 'proyek_luar_kalimat sudah ada (sudah pernah dijalankan?) - batal'; end if;
 end $$;
 
--- kunci dulu (urutan sama dgn RPC catatan: log lalu entri -> tidak deadlock dgn simpan operator yang sedang berjalan)
-lock table public.proyek_luar_catatan_log in access exclusive mode;
+-- kunci dulu: entri (EXCLUSIVE: SELECT biasa tetap jalan, tulis/FOR UPDATE baru tertahan; menunggu RPC yang sedang jalan selesai),
+-- lalu log NOWAIT -> migrasi tidak pernah menunggu sambil memegang kunci, jadi tidak bisa ikut siklus deadlock dgn RPC catatan
+-- (entri->log) maupun jalur 24 Okt (proyek->log->entri). Gagal NOWAIT = batal utuh; Run ulang beberapa detik kemudian.
+lock table public.proyek_luar_entri in exclusive mode;
+lock table public.proyek_luar_catatan_log in access exclusive mode nowait;
 alter table public.proyek_luar_catatan_log add column kalimat_id bigint;
-lock table public.proyek_luar_entri in share row exclusive mode;
 
 create temp table _pl_sebelum on commit drop as
 select md5(coalesce(string_agg(id || ':' || foto::text, '|' order by id), '')) as md5_foto,
@@ -71,7 +74,7 @@ create table public.proyek_luar_kalimat (
   id           bigint generated always as identity primary key,
   entri_id     bigint not null references public.proyek_luar_entri(id) on delete cascade,
   urutan       integer not null,
-  teks         text not null check (length(teks) between 1 and 5000),
+  teks         text not null check (length(teks) >= 1),   -- batas 2000 dijaga RPC baru; jalur lama tidak boleh gagal krn CHECK
   dibuat_oleh  text not null,
   dibuat_pada  timestamptz not null default now(),
   diubah_oleh  text,
@@ -186,7 +189,7 @@ begin
 end $$;
 
 -- nama pelaku: wajib, maksimal 100 huruf
-create function public.pl_cek_oleh(p_oleh text) returns void language plpgsql immutable set search_path = pg_catalog, public as $$
+create function public.pl_cek_oleh(p_oleh text) returns void language plpgsql stable set search_path = pg_catalog, public as $$
 begin
   if coalesce(btrim(p_oleh), '') = '' then raise exception 'Nama pengubah wajib diisi' using errcode = '22023'; end if;
   if length(btrim(p_oleh)) > 100 then raise exception 'Nama pengubah terlalu panjang' using errcode = '22023'; end if;
@@ -554,6 +557,8 @@ select (select count(*) from public.proyek_luar_kalimat k join public.proyek_lua
 -- kunci kalimat_id/oleh/keluar_word yang sudah ada di foto dibiarkan (diabaikan aplikasi lama).
 -- begin;
 --   set local lock_timeout = '5s';
+--   lock table public.proyek_luar_entri in exclusive mode;
+--   lock table public.proyek_luar_catatan_log in access exclusive mode nowait;
 --   drop trigger if exists proyek_luar_entri_sinkron_kalimat on public.proyek_luar_entri;
 --   drop function if exists public.ringkasan_pembaruan_proyek_luar(text);
 --   drop function if exists public.atur_foto_word_proyek_luar(bigint, text[], boolean, text);
@@ -634,3 +639,8 @@ select (select count(*) from public.proyek_luar_kalimat k join public.proyek_lua
 --   drop function if exists public.pl_ts(text);
 -- commit;
 -- notify pgrst, 'reload schema';
+-- -- verifikasi sesudah rollback (harap: tabel_kalimat null, kolom_kalimat_id 0, saklar_di_fungsi false x2):
+-- select to_regclass('public.proyek_luar_kalimat') as tabel_kalimat,
+--   (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'proyek_luar_catatan_log' and column_name = 'kalimat_id') as kolom_kalimat_id,
+--   pg_get_functiondef('public.ubah_catatan_entri_proyek_luar(bigint,text,text,bigint,boolean,text,boolean)'::regprocedure) like '%tolak_catatan_lama%' as saklar_di_fungsi_entri,
+--   pg_get_functiondef('public.ubah_catatan_proyek_luar(bigint,text,text,bigint,boolean,text,boolean)'::regprocedure) like '%tolak_catatan_lama%' as saklar_di_fungsi_24okt;
