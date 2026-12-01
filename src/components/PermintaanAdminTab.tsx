@@ -10,6 +10,7 @@ import { bandingDivisiProduksi } from '../lib/urutanDivisi'
 import { fetchAllPaged, fetchAllPagedPerPotongan } from '../lib/fetchAllPaged'
 import { statusTampilPermintaan, LABEL_STATUS_TAMPIL, statusDitolak } from '../lib/statusPermintaanTampil'
 import { PERMINTAAN_TABEL_CSS } from '../styles/permintaanTabelCss'
+import { SelMerk, BarisMerk } from './MerkPermintaanTampil'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PERMINTAAN BARANG - APPROVAL ADMIN (7 Sep 2026) - fitur baru "wajib approval admin sebelum
@@ -63,6 +64,7 @@ const rekapThS: CSSProperties = {
 
 // Item Menunggu Persetujuan yang dipakai aksi massal (18 Nov 2026, Tahap 2).
 type ItemAksi = { id: number; permintaan_id?: number; nama_komponen?: string; qty?: number; satuan?: string | null
+  merk?: string | null; merk_belum_dipilih?: boolean | null
   perm: { jenis?: string; operator_nama?: string; divisi?: string; proyek?: string; panel_nama?: string; wo_number?: string; created_at?: string } }
 // qty = nilai qty yang DIKUNCI saat dialog konfirmasi dibuka (yang ditulis = yang tampil di dialog).
 // lewatiDiubah (26 Nov 2026): qty diubah dari permintaan operator -> wajib catatan, hanya lewat Setujui per baris.
@@ -77,6 +79,7 @@ const RIWAYAT_STATUS_OPTIONS: { key: 'ALL' | 'DISETUJUI' | 'DITOLAK', label: str
 
 // (26 Nov 2026) item yang dikoreksi Admin (Riwayat / Menunggu) - kolom yang dipakai dialog koreksi.
 type ItemKoreksiAdmin = { id: number; nama_komponen?: string; qty?: number; satuan?: string | null
+  merk?: string | null; merk_belum_dipilih?: boolean | null
   perm: { jenis?: string; operator_nama?: string; divisi?: string; proyek?: string; panel_nama?: string } }
 // RPC baru 26 Nov 2026 belum ada di supabase-generated.ts - pemanggil bertipe (tanpa any), `this` tetap supabase.
 const rpcBaru = (fn: string, args: Record<string, unknown>) =>
@@ -355,7 +358,7 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
       setAjukanKomponenLoading(true)
       try {
         const rows = await fetchAllPaged((from, to) =>
-          supabase.from('komponen_master').select('id,nama,satuan_utama,satuan_list').eq('kategori', ajukanJenis).order('nama', { ascending: true }).range(from, to))
+          supabase.from('komponen_master').select('id,nama,merk,satuan_utama,satuan_list').eq('kategori', ajukanJenis).order('nama', { ascending: true }).order('merk', { ascending: true, nullsFirst: true }).order('id', { ascending: true }).range(from, to))
         if (!cancelled) setAjukanKomponenList(rows)
       } catch (e: any) {
         if (!cancelled) alert('Gagal memuat daftar komponen: ' + e.message)
@@ -374,10 +377,21 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
   const updateAjukanItem = (idx: number, patch: Partial<AjukanItemRow>) => {
     setAjukanItems(prev => prev.map((it, i) => i === idx ? { ...it, ...patch } : it))
   }
+  // Merk (1 Des 2026): tiap baris pilihan = satu barang master (nama + merk), merk di sisi kanan; nama yang punya beberapa
+  // merk tampil sebagai beberapa baris. Teks cari (nama + merk) dihitung SEKALI per daftar, bukan tiap ketikan.
+  type KomponenAjukan = { id: number; nama: string; merk?: string | null }
+  const merkBersih = (m: KomponenAjukan): string => String(m?.merk ?? '').trim()
+  const teksKomponenAjukan = (m: KomponenAjukan) => merkBersih(m) ? `${m.nama} · ${merkBersih(m)}` : m.nama
+  const indeksKomponenAjukan = useMemo(() => (ajukanKomponenList as KomponenAjukan[]).map(m => {
+    const t = `${m.nama} ${merkBersih(m)}`.toLowerCase()
+    // tNs: cocok tanpa spasi ("5x10jp"), sama dgn daftar pilihan HP operator (vista-pekerja SearchableSelect)
+    return { m, t, tNs: t.replace(/\s+/g, ''), tTampil: teksKomponenAjukan(m).toLowerCase() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [ajukanKomponenList])
   const pilihKomponenAjukan = (idx: number, m: any) => {
     const satuanList: string[] = m.satuan_list || []
     const satuanDefault = m.satuan_utama && satuanList.includes(m.satuan_utama) ? m.satuan_utama : (satuanList[0] || '')
-    updateAjukanItem(idx, { komponenId: String(m.id), namaKomponen: m.nama, searchText: m.nama, satuanList, satuanDipilih: satuanDefault })
+    updateAjukanItem(idx, { komponenId: String(m.id), namaKomponen: m.nama, searchText: teksKomponenAjukan(m), satuanList, satuanDipilih: satuanDefault })
   }
 
   const submitAjukanAdmin = async () => {
@@ -424,6 +438,7 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
       status: 'pending', // admin = otomatis disetujui (disetujui_admin_oleh/at diisi di bawah), TAPI TETAP lewat Gudang buat pemenuhan fisik seperti permintaan operator
       disetujui_admin_oleh: adminUsername, disetujui_admin_at: nowIso,
       dilihat_operator: true,
+      merk_belum_dipilih: false, // (1 Des 2026) dipilih dari daftar ber-merk; merk diisi trigger isi_merk_permintaan_item
     }))
     const { error: itemErr } = await supabase.from('permintaan_item').insert(rows)
     if (itemErr) {
@@ -719,7 +734,7 @@ ${kop.body}
   // notifikasi, daftar dimuat ulang. Kolom/isi yang ditulis SAMA PERSIS dgn sebelumnya. Dipakai aksi per baris & massal.
   type HasilTulis = { hasil: 'ok' | 'sudah_diproses' | 'gagal'; pesan?: string }
   type PermRingkas = { jenis?: string; operator_nama?: string; divisi?: string; proyek?: string; panel_nama?: string }
-  type ItemRingkas = { id: number; nama_komponen?: string; qty?: number; satuan?: string | null; perm: PermRingkas }
+  type ItemRingkas = { id: number; nama_komponen?: string; qty?: number; satuan?: string | null; merk?: string | null; merk_belum_dipilih?: boolean | null; perm: PermRingkas }
   // (26 Nov 2026) Setujui TANPA mengubah qty: kolom qty TIDAK dikirim lagi (nilainya sama). Mengubah qty saat menyetujui WAJIB
   // catatan & tercatat di riwayat koreksi -> setujuiDenganKoreksi (RPC). Penjaga: qty beda = tolak di sini.
   const tulisSetujui = async (it: ItemRingkas, qtyBaru: number): Promise<HasilTulis> => {
@@ -830,7 +845,7 @@ ${kop.body}
   // produksi, sama Rekap), lalu proyek, panel; item di dalam blok tetap urut waktu diminta (urutan fetchData).
   const qMenunggu = menungguCari.trim().toLowerCase()
   const menungguTampil: ItemAksi[] = items.filter((it) => (menungguDivisi === 'ALL' || (it.perm.divisi || '-') === menungguDivisi)
-    && (!qMenunggu || [it.nama_komponen, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase().includes(qMenunggu)))
+    && (!qMenunggu || [it.nama_komponen, it.merk, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase().includes(qMenunggu)))
   const menungguDivisiOpsi = [...new Set([...items.map((it) => it.perm.divisi || '-'), ...(menungguDivisi !== 'ALL' ? [menungguDivisi] : [])])].sort(bandingDivisiRekap)
   const blokMap = new Map<string, { kunci: string; proyek: string; panel: string; wo: string; divisi: string; items: ItemAksi[] }>()
   menungguTampil.forEach((it) => {
@@ -922,7 +937,7 @@ ${kop.body}
     if (riwayatStatusFilter === 'DITOLAK' && it.status !== 'ditolak_admin') return false
     const q = riwayatSearch.trim().toLowerCase()
     if (!q) return true
-    const hay = [it.nama_komponen, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase()
+    const hay = [it.nama_komponen, it.merk, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase()
     return hay.includes(q)
   })
   // (18 Nov 2026) Filter divisi diterapkan SETELAH filter lama (tanggal/cari/status tidak berubah). Pilihan = divisi yang
@@ -1214,11 +1229,11 @@ ${kop.body}
               <div className="pbt-tw">
                 <table className="pbt-tbl">
                   <thead><tr>
-                    <th>Diminta</th><th>Status</th><th>Barang</th><th>Qty</th><th>Proyek / Panel</th><th className="c-divisi">Divisi</th><th>Peminta</th><th>Alur</th>
+                    <th>Diminta</th><th>Status</th><th>Barang</th><th className="c-merk">Merk</th><th>Qty</th><th>Proyek / Panel</th><th className="c-divisi">Divisi</th><th>Peminta</th><th>Alur</th>
                   </tr></thead>
                   {riwayatDivisiKeys.map(divisi => (
                     <tbody key={divisi}>
-                      <tr className="pbt-grp"><td colSpan={8}>{DIVISI_LABEL[divisi] || divisi} ({riwayatGrouped[divisi].length})</td></tr>
+                      <tr className="pbt-grp"><td colSpan={9}>{DIVISI_LABEL[divisi] || divisi} ({riwayatGrouped[divisi].length})</td></tr>
                       {riwayatGrouped[divisi].map((it: any, idx: number) => {
                         // `ditolak` = ditolak Admin ATAU Gudang (status 'reject'): updated_by/updated_at dipakai bersama oleh
                         // "disiapkan" (submit) & "ditolak Gudang" (reject) - BUG FIX 23 Sep 2026 tetap berlaku.
@@ -1229,6 +1244,7 @@ ${kop.body}
                             <td className="c-diminta pbt-nw">{fmtTgl(it.perm.created_at)}<span className="pbt-jam">{fmtJam(it.perm.created_at)}</span></td>
                             <td className="c-status"><span className={`pbt-st st-${st}`}>{LABEL_STATUS_TAMPIL[st]}</span></td>
                             <td className="c-barang pbt-wrap"><span className="pbt-nama">{it.nama_komponen}</span>{it.perm.jenis && <span className="pbt-jenis">{it.perm.jenis}</span>}</td>
+                            <td className="c-merk"><SelMerk it={it} /></td>
                             <td className="c-qty pbt-qty">{it.qty}{it.satuan ? ` ${it.satuan}` : ''}</td>
                             <td className="c-proyek pbt-wrap">
                               <div>{it.perm.proyek || '-'}</div>
@@ -1309,6 +1325,7 @@ ${kop.body}
                           <Badge label="⏳ Menunggu Admin" color="#d97706" bg="#fffbeb" />
                           <span style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-primary,#1e293b)' }}>{k.item.nama_komponen}</span>
                         </div>
+                        <BarisMerk it={k.item} />
                         <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 2 }}>
                           {k.item.perm.jenis} · {k.item.perm.proyek || '-'} · {k.item.perm.panel_nama || '-'} {k.item.perm.wo_number ? `(WO ${k.item.perm.wo_number})` : ''}
                         </div>
@@ -1423,7 +1440,7 @@ ${kop.body}
                     </div>
                     <table className="pbt-tbl pbt-menunggu">
                       <thead><tr>
-                        <th className="m-pilih"><span className="pbt-sr">Pilih</span></th><th>Barang</th><th className="m-tipe-h">Tipe</th><th className="m-qty-h">Qty</th><th className="m-peminta-h">Peminta</th><th className="m-diminta-h">Diminta</th><th className="m-aksi-h">Aksi</th>
+                        <th className="m-pilih"><span className="pbt-sr">Pilih</span></th><th>Barang</th><th className="m-merk-h">Merk</th><th className="m-tipe-h">Tipe</th><th className="m-qty-h">Qty</th><th className="m-peminta-h">Peminta</th><th className="m-diminta-h">Diminta</th><th className="m-aksi-h">Aksi</th>
                       </tr></thead>
                       <tbody>
                         {b.items.map((it) => {
@@ -1434,6 +1451,7 @@ ${kop.body}
                               <td className="m-pilih"><label className="pbt-cek-area"><input type="checkbox" className="pbt-cek" aria-label={`Pilih ${it.nama_komponen}`} checked={dipilih.has(it.id)} disabled={sibuk}
                                 onChange={() => setDipilih(prev => { const n = new Set(prev); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n })} /></label></td>
                               <td className="m-barang pbt-wrap"><span className="pbt-nama">{it.nama_komponen}</span></td>
+                              <td className="m-merk"><SelMerk it={it} /></td>
                               <td className="m-tipe"><span className="pbt-jenis" style={{ marginLeft: 0 }}>{it.perm.jenis || '-'}</span></td>
                               <td className="m-qty">
                                 <span className="pbt-qty-baris">
@@ -1485,6 +1503,7 @@ ${kop.body}
                 {massal.daftar.map((it) => (
                   <div key={it.id} style={{ padding: '6px 10px', borderBottom: '1px solid var(--border-color,#e2e8f0)', fontSize: 12.5, color: 'var(--text-primary,#1e293b)' }}>
                     {it.nama_komponen} <span style={{ color: '#64748b' }}>×{massal.jenis === 'setujui' ? (massal.qty[it.id] ?? it.qty) : it.qty}{it.satuan ? ` ${it.satuan}` : ''}{massal.jenis === 'setujui' && massal.qty[it.id] !== it.qty ? ` (diubah dari ${it.qty})` : ''} · {it.perm?.operator_nama || '-'}</span>
+                    <BarisMerk it={it} />
                   </div>
                 ))}
               </div>
@@ -1511,6 +1530,7 @@ ${kop.body}
         <Modal title="Tolak Permintaan" onClose={() => { setRejectTarget(null); setRejectAlasan('') }} width={420}>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 12 }}>
             {rejectTarget.nama_komponen} ×{rejectTarget.qty}{rejectTarget.satuan ? ` ${rejectTarget.satuan}` : ''} - diminta oleh {rejectTarget.perm?.operator_nama || '-'}
+            <BarisMerk it={rejectTarget} />
           </div>
           <textarea autoFocus value={rejectAlasan} onChange={(e: any) => setRejectAlasan(e.target.value)} rows={3}
             placeholder="Alasan penolakan (wajib diisi)..."
@@ -1528,6 +1548,7 @@ ${kop.body}
         <Modal title="Setujui dengan qty diubah" onClose={() => { if (processingId === null) setSetujuiUbahQty(null) }} width={440}>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 10, lineHeight: 1.5 }}>
             <b style={{ color: 'var(--text-primary,#1e293b)' }}>{setujuiUbahQty.it.nama_komponen}</b> - diminta {setujuiUbahQty.it.perm?.operator_nama || '-'}
+            <BarisMerk it={setujuiUbahQty.it} />
             <div>Qty <b style={{ color: 'var(--text-primary,#1e293b)' }}>{setujuiUbahQty.it.qty}</b> → <b style={{ color: '#b45309' }}>{setujuiUbahQty.qtyBaru}</b>{setujuiUbahQty.it.satuan ? ` ${setujuiUbahQty.it.satuan}` : ''}</div>
           </div>
           <label htmlFor="catatan-setujui-koreksi" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Catatan alasan qty diubah (wajib)</label>
@@ -1548,6 +1569,7 @@ ${kop.body}
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 10, lineHeight: 1.5 }}>
             <b style={{ color: 'var(--text-primary,#1e293b)' }}>{koreksiAdminTarget.nama_komponen}</b> - diminta {koreksiAdminTarget.perm?.operator_nama || '-'}
             {koreksiAdminTarget.perm?.panel_nama ? ` · ${koreksiAdminTarget.perm.panel_nama}` : ''}
+            <BarisMerk it={koreksiAdminTarget} />
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
             <span style={{ fontSize: 12.5, color: '#64748b' }}>Qty sekarang <b style={{ color: 'var(--text-primary,#1e293b)' }}>{koreksiAdminTarget.qty}{koreksiAdminTarget.satuan ? ` ${koreksiAdminTarget.satuan}` : ''}</b> →</span>
@@ -1647,19 +1669,26 @@ ${kop.body}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 10 }}>
             {ajukanItems.map((it, idx) => {
               const q = it.searchText.trim().toLowerCase()
-              const matches = q && !it.komponenId ? ajukanKomponenList.filter((m: any) => m.nama.toLowerCase().includes(q)).slice(0, 50) : []
+              const qNs = q.replace(/\s+/g, '')
+              const matches = q && !it.komponenId ? indeksKomponenAjukan.filter(x => x.t.includes(q) || x.tNs.includes(qNs) || x.tTampil.includes(q)).slice(0, 50).map(x => x.m) : []
+              const tidakKetemu = !!q && !it.komponenId && !ajukanKomponenLoading && matches.length === 0
               return (
                 <div key={idx} style={{ border: '1px solid var(--border-color,#e2e8f0)', borderRadius: 8, padding: 10 }}>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <div style={{ flex: 1, position: 'relative' }}>
-                      <Inp placeholder="Cari nama komponen..." value={it.searchText}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {/* flexWrap + basis 220px: di layar sempit (HP admin 360px) kolom cari selebar penuh, Qty/Satuan turun ke baris 2 */}
+                    <div style={{ flex: '1 1 220px', minWidth: 0, position: 'relative' }}>
+                      <Inp placeholder="Cari nama atau merk komponen..." value={it.searchText}
                         onChange={(e: any) => updateAjukanItem(idx, { searchText: e.target.value, komponenId: '', namaKomponen: '', satuanList: [], satuanDipilih: '' })} />
+                      {tidakKetemu && <div style={{ fontSize: 11, color: '#b45309', marginTop: 4 }}>Komponen tidak ditemukan di kategori {ajukanJenis}.</div>}
                       {matches.length > 0 && (
                         <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 20, background: '#fff', border: '1px solid var(--border-color,#e2e8f0)', borderRadius: 8, marginTop: 2, maxHeight: 180, overflowY: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
                           {matches.map((m: any) => (
                             <button key={m.id} onClick={() => pilihKomponenAjukan(idx, m)}
-                              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 10px', border: 'none', borderBottom: '1px solid #f1f5f9', background: '#fff', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>
-                              {m.nama}
+                              style={{ display: 'flex', alignItems: 'baseline', gap: 10, width: '100%', minHeight: 40, textAlign: 'left', padding: '10px 10px', border: 'none', borderBottom: '1px solid #f1f5f9', background: '#fff', color: '#1e293b', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>
+                              <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{m.nama}</span>
+                              {merkBersih(m)
+                                ? <span style={{ flexShrink: 0, maxWidth: '45%', textAlign: 'right', overflowWrap: 'anywhere', fontWeight: 800, color: '#0f172a' }}>{merkBersih(m)}</span>
+                                : <span style={{ flexShrink: 0, color: '#64748b' }}>-</span>}
                             </button>
                           ))}
                         </div>

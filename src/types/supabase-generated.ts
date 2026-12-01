@@ -2303,6 +2303,8 @@ export type Database = {
           kode_komponen: string | null
           komponen_bbmb_master_id: number | null
           komponen_master_id: number | null
+          merk: string | null
+          merk_belum_dipilih: boolean | null
           nama_komponen: string
           permintaan_id: number
           qty: number
@@ -2328,6 +2330,8 @@ export type Database = {
           kode_komponen?: string | null
           komponen_bbmb_master_id?: number | null
           komponen_master_id?: number | null
+          merk?: string | null
+          merk_belum_dipilih?: boolean | null
           nama_komponen: string
           permintaan_id: number
           qty?: number
@@ -2353,6 +2357,8 @@ export type Database = {
           kode_komponen?: string | null
           komponen_bbmb_master_id?: number | null
           komponen_master_id?: number | null
+          merk?: string | null
+          merk_belum_dipilih?: boolean | null
           nama_komponen?: string
           permintaan_id?: number
           qty?: number

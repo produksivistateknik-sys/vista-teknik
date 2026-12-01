@@ -5,13 +5,15 @@
 // status ambil (opsional). Aturan angka: lib/koreksiPermintaan.ts.
 // (26 Nov 2026) koreksi langsung oleh Admin (sumber admin_*) ditandai sendiri; catatan admin saat mengubah usulan Gudang tampil.
 import { qtyDisetujui, qtyDiubahAdmin, koreksiOlehAdmin, LABEL_SUMBER_ADMIN, type KoreksiPermintaan } from '../lib/koreksiPermintaan'
+import type { ReactNode } from 'react'
 
 const fmtWaktu = (d?: string | null) => d ? new Date(d).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'
 
-export function KartuKoreksi({ k, satuan, judul, subjudul, ambil }: {
+export function KartuKoreksi({ k, satuan, judul, bawahJudul, subjudul, ambil }: {
   k: KoreksiPermintaan
   satuan?: string | null
   judul?: string // nama komponen (Riwayat Gudang); kosong = kartu di dalam baris item (Riwayat Admin)
+  bawahJudul?: ReactNode // (1 Des 2026) baris di bawah judul, mis. merk (Riwayat Gudang)
   subjudul?: string
   ambil?: { relevan: boolean; sudah: boolean; oleh?: string | null; at?: string | null }
 }) {
@@ -26,6 +28,7 @@ export function KartuKoreksi({ k, satuan, judul, subjudul, ambil }: {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 5 }}>
         <div style={{ minWidth: 0 }}>
           {judul && <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>{judul}</div>}
+          {judul && bawahJudul}
           {subjudul && <div style={{ fontSize: 10.5, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{subjudul}</div>}
           {!judul && <div style={{ fontSize: 11, fontWeight: 700, color: '#b45309' }}>✏️ {olehAdmin ? 'Koreksi qty oleh Admin' : 'Koreksi qty'}</div>}
         </div>
