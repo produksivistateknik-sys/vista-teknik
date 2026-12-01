@@ -845,7 +845,7 @@ ${kop.body}
   // produksi, sama Rekap), lalu proyek, panel; item di dalam blok tetap urut waktu diminta (urutan fetchData).
   const qMenunggu = menungguCari.trim().toLowerCase()
   const menungguTampil: ItemAksi[] = items.filter((it) => (menungguDivisi === 'ALL' || (it.perm.divisi || '-') === menungguDivisi)
-    && (!qMenunggu || [it.nama_komponen, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase().includes(qMenunggu)))
+    && (!qMenunggu || [it.nama_komponen, it.merk, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase().includes(qMenunggu)))
   const menungguDivisiOpsi = [...new Set([...items.map((it) => it.perm.divisi || '-'), ...(menungguDivisi !== 'ALL' ? [menungguDivisi] : [])])].sort(bandingDivisiRekap)
   const blokMap = new Map<string, { kunci: string; proyek: string; panel: string; wo: string; divisi: string; items: ItemAksi[] }>()
   menungguTampil.forEach((it) => {
@@ -937,7 +937,7 @@ ${kop.body}
     if (riwayatStatusFilter === 'DITOLAK' && it.status !== 'ditolak_admin') return false
     const q = riwayatSearch.trim().toLowerCase()
     if (!q) return true
-    const hay = [it.nama_komponen, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase()
+    const hay = [it.nama_komponen, it.merk, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase()
     return hay.includes(q)
   })
   // (18 Nov 2026) Filter divisi diterapkan SETELAH filter lama (tanggal/cari/status tidak berubah). Pilihan = divisi yang
@@ -1325,6 +1325,7 @@ ${kop.body}
                           <Badge label="⏳ Menunggu Admin" color="#d97706" bg="#fffbeb" />
                           <span style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-primary,#1e293b)' }}>{k.item.nama_komponen}</span>
                         </div>
+                        <BarisMerk it={k.item} />
                         <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 2 }}>
                           {k.item.perm.jenis} · {k.item.perm.proyek || '-'} · {k.item.perm.panel_nama || '-'} {k.item.perm.wo_number ? `(WO ${k.item.perm.wo_number})` : ''}
                         </div>

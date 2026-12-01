@@ -98,17 +98,24 @@ export const PERMINTAAN_TABEL_CSS = `
 .pbt .pbt-cek-area{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin:0}
 .pbt .pbt-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* (1 Des 2026) MERK - kolom tabel & baris "Merk: ..." di dialog. Kelas tanpa awalan .pbt supaya berlaku juga di dialog. */
-.pbt-merk{font-weight:800;overflow-wrap:anywhere}
+.pbt-merk{font-weight:800;overflow-wrap:anywhere;color:var(--text-primary,#16202e)}
 .pbt-merk-kosong{color:#64748b;font-weight:500}
 [data-theme="dark"] .pbt-merk-kosong{color:#9aa6bd}
-.pbt-merk-baris{display:block;font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+.pbt-merk-baris{display:block;font-size:12.5px;margin-top:2px;overflow-wrap:anywhere;color:#5d6b7e}
+[data-theme="dark"] .pbt-merk-baris{color:#9aa6bd}
 .pbt-merk-cek{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;background:#fef3c7;color:#92400e;white-space:normal;cursor:help}
 [data-theme="dark"] .pbt-merk-cek{background:#3b2c0e;color:#fcd34d}
 .pbt .pbt-tbl td.c-merk,.pbt .pbt-tbl td.m-merk{overflow-wrap:anywhere;min-width:90px;max-width:160px}
 .pbt .pbt-tbl td.c-merk .pbt-merk-cek,.pbt .pbt-tbl td.m-merk .pbt-merk-cek{display:block;margin:3px 0 0;width:fit-content}
 .pbt .pbt-menunggu th.m-merk-h{width:130px}
 /* Layar <=1200px: kolom Divisi disembunyikan (sudah tertera di baris judul kelompok) supaya tabel muat tanpa gulir di 1100px. */
-@media (max-width:1200px){.pbt .pbt-tbl th.c-divisi,.pbt .pbt-tbl td.c-divisi{display:none}}
+@media (max-width:1200px){.pbt .pbt-tbl th.c-divisi,.pbt .pbt-tbl td.c-divisi{display:none}
+  /* (1 Des 2026) kolom Merk baru: lebar dirapatkan supaya Barang tetap terbaca & tabel muat di 1100px */
+  .pbt .pbt-tbl td.c-merk{min-width:70px;max-width:120px}
+  .pbt .pbt-alur{min-width:150px}
+  .pbt .pbt-menunggu th.m-merk-h{width:96px}
+  .pbt .pbt-menunggu th.m-qty-h{width:140px}
+  .pbt .pbt-menunggu th.m-peminta-h{width:100px}}
 ${aturanHp(768, `
 .pbt .pbt-tw{max-height:none;overflow:visible}
 .pbt .pbt-tbl thead{display:none}
