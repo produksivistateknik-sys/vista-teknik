@@ -5,7 +5,9 @@
 // (2 Des 2026, kalimat berfoto Tahap 4, keputusan user 4) pilihan foto TERSIMPAN: awal = foto yang tidak ditandai keluar_word;
 // saat "Buat & unduh", foto yang dilepas/dicentang ulang disimpan lewat RPC atur_foto_word_proyek_luar (per entri) - berlaku
 // utk unduhan berikutnya & tampil "×W" di rincian. Hanya admin divisi admin (bolehSimpan); gagal simpan -> diberi tahu, dokumen
-// tetap dibuat. Foto ditampilkan per kalimat (sama dgn urutan di dokumen).
+// tetap dibuat. Foto ditampilkan per kalimat, nomor = nomor "Foto N" di dokumen (foto yang tidak ikut tanpa nomor).
+// Yang disimpan HANYA keputusan yang diklik admin di dialog ini (`ubahan`); foto yang masuk sesudah dialog dibuka (muat ulang
+// latar) mengikuti bawaan (tidak keluar_word) - tidak pernah ikut tersimpan sebagai "dikeluarkan" tanpa diklik.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
@@ -21,29 +23,34 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
   // mirip (laporan lama yang terpecah) ikut tercentang sbg usulan - admin bisa melepas.
   const sekelompok = (r: RecordPL) => (awal.proyek_id != null && r.proyek_id === awal.proyek_id) || r.id === awal.id || namaMirip(r.nama_lokasi, awal.nama_lokasi)
   const kandidat = useMemo(() => [...semua].sort((a, b) => (sekelompok(b) ? 1 : 0) - (sekelompok(a) ? 1 : 0) || a.tanggal.localeCompare(b.tanggal) || a.id - b.id), [semua, awal]) // eslint-disable-line react-hooks/exhaustive-deps
-  const fotoAwal = (rs: RecordPL[]) => rs.flatMap((r) => urutFoto(r.foto).filter(ikutWordAwal).map((f) => f.url))
   const [pilihRec, setPilihRec] = useState<Set<number>>(() => new Set(semua.filter(sekelompok).map((r) => r.id)))
-  const [pilihFoto, setPilihFoto] = useState<Set<string>>(() => new Set(fotoAwal(semua.filter(sekelompok))))
+  const [ubahan, setUbahan] = useState<Map<string, boolean>>(() => new Map())   // url -> ikut (keputusan admin di dialog ini)
+  const ikut = (f: FotoPL) => (ubahan.has(f.url) ? !!ubahan.get(f.url) : ikutWordAwal(f))
   const [judul, setJudul] = useState(awal.nama_lokasi.trim().toUpperCase())
   const [tampilSemua, setTampilSemua] = useState(false)
   const [proses, setProses] = useState<string | null>(null)
   const dipilih = kandidat.filter((r) => pilihRec.has(r.id))
-  const jmlFoto = dipilih.reduce((n, r) => n + urutFoto(r.foto).filter((f) => pilihFoto.has(f.url)).length, 0)
-  const jmlBerubah = dipilih.reduce((n, r) => n + urutFoto(r.foto).filter((f) => pilihFoto.has(f.url) !== ikutWordAwal(f)).length, 0)
-  const toggleRec = (r: RecordPL) => {
-    const on = !pilihRec.has(r.id)
-    setPilihRec((s) => { const n = new Set(s); if (on) n.add(r.id); else n.delete(r.id); return n })
-    if (on) setPilihFoto((s) => { const n = new Set(s); fotoAwal([r]).forEach((u) => n.add(u)); return n })
+  const pilihFoto = new Set(dipilih.flatMap((r) => urutFoto(r.foto).filter(ikut).map((f) => f.url)))
+  const jmlFoto = dipilih.reduce((n, r) => n + urutFoto(r.foto).filter(ikut).length, 0)
+  const jmlBerubah = dipilih.reduce((n, r) => n + urutFoto(r.foto).filter((f) => ikut(f) !== ikutWordAwal(f)).length, 0)
+  // nomor "Foto N" persis seperti di dokumen: per tanggal, berlanjut lintas pelapor, kalimat dulu lalu foto lainnya
+  const nomorDok = new Map<string, number>()
+  for (const tgl of [...new Set(dipilih.map((r) => r.tanggal))]) {
+    const b = susunTanggalPL(dipilih.filter((r) => r.tanggal === tgl).sort((a, c) => a.id - c.id), pilihFoto)
+    let no = 1
+    for (const pl of b.pelapor) for (const k of pl.kalimat) for (const f of k.foto) { if (!nomorDok.has(f.url)) nomorDok.set(f.url, no); no++ }
+    for (const f of b.lainnya) { if (!nomorDok.has(f.url)) nomorDok.set(f.url, no); no++ }
   }
-  const toggleFoto = (url: string) => setPilihFoto((s) => { const n = new Set(s); if (n.has(url)) n.delete(url); else n.add(url); return n })
+  const toggleRec = (r: RecordPL) => setPilihRec((s) => { const n = new Set(s); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n })
+  const toggleFoto = (f: FotoPL) => setUbahan((m) => { const n = new Map(m); n.set(f.url, !ikut(f)); return n })
 
   // simpan pilihan foto (keluar_word) entri yang berubah; kembalikan daftar galat (kosong = semua tersimpan)
   const simpanPilihan = async (): Promise<string[]> => {
     const galat: string[] = []
     for (const r of dipilih) {
       const fs = urutFoto(r.foto)
-      const keluar = fs.filter((f) => !pilihFoto.has(f.url) && ikutWordAwal(f)).map((f) => f.url)
-      const masuk = fs.filter((f) => pilihFoto.has(f.url) && !ikutWordAwal(f)).map((f) => f.url)
+      const keluar = fs.filter((f) => ubahan.has(f.url) && !ikut(f) && ikutWordAwal(f)).map((f) => f.url)
+      const masuk = fs.filter((f) => ubahan.has(f.url) && ikut(f) && !ikutWordAwal(f)).map((f) => f.url)
       for (const [urls, k] of [[keluar, true], [masuk, false]] as [string[], boolean][]) {
         if (!urls.length) continue
         const { error } = await supabase.rpc('atur_foto_word_proyek_luar' as any, { p_entri_id: r.id, p_urls: urls, p_keluar: k, p_oleh: oleh } as any)
@@ -80,16 +87,16 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
     }
   }
 
-  const kotakFoto = (fs: FotoPL[], awalNo: number) => (
+  const kotakFoto = (fs: FotoPL[]) => (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(72px,1fr))', gap: 6, marginTop: 6 }}>
       {fs.map((f, i) => {
-        const ikut = pilihFoto.has(f.url)
+        const on = ikut(f), no = on ? nomorDok.get(f.url) : undefined
         return (
-          <button key={f.url} type="button" className="pilihFotoBtn" onClick={() => toggleFoto(f.url)} aria-pressed={ikut}
-            title={ikut ? 'Ikut dokumen - klik untuk lepas' : 'Tidak ikut - klik untuk pilih'} aria-label={`Foto ${awalNo + i}${ikut ? ', ikut dokumen' : ', tidak ikut'}`}
-            style={{ position: 'relative', aspectRatio: '1', padding: 0, border: ikut ? '2px solid #2563eb' : '2px solid transparent', borderRadius: 8, overflow: 'hidden', opacity: ikut ? 1 : 0.35, cursor: 'pointer', background: '#f1f5f9' }}>
+          <button key={`${f.url}#${i}`} type="button" className="pilihFotoBtn" onClick={() => toggleFoto(f)} aria-pressed={on}
+            title={on ? 'Ikut dokumen - klik untuk lepas' : 'Tidak ikut - klik untuk pilih'} aria-label={on ? `Foto ${no ?? ''}, ikut dokumen` : 'Foto tidak ikut dokumen'}
+            style={{ position: 'relative', aspectRatio: '1', padding: 0, border: on ? '2px solid #2563eb' : '2px solid transparent', borderRadius: 8, overflow: 'hidden', opacity: on ? 1 : 0.35, cursor: 'pointer', background: '#f1f5f9' }}>
             <ThumbMedia url={f.url} thumb={f.thumb || undefined} video={false} />
-            <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 10, fontWeight: 800, color: '#fff', textShadow: '0 1px 2px #000' }}>{ikut ? '✓' : ''} {awalNo + i}</span>
+            <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 10, fontWeight: 800, color: '#fff', textShadow: '0 1px 2px #000' }}>{on ? `✓ ${no ?? ''}` : ''}</span>
           </button>
         )
       })}
@@ -100,20 +107,16 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
     const semuaFoto = new Set(urutFoto(r.foto).map((f) => f.url))
     const b = susunTanggalPL([r], semuaFoto)
     const pl = b.pelapor[0]
-    let no = 1
+    const gabung = dipilih.filter((x) => x.tanggal === r.tanggal).length > 1
     return (
       <div style={{ marginTop: 6 }}>
-        {pl.kalimat.map((k, i) => {
-          const blok = k.foto.length ? <div key={i} style={{ marginTop: 6 }}>
+        {pl.kalimat.map((k, i) => k.foto.length ? <div key={i} style={{ marginTop: 6 }}>
             <div style={{ fontSize: 12, color: '#334155', overflowWrap: 'anywhere' }}><b>{i + 1}.</b> {k.teks}</div>
-            {kotakFoto(k.foto, no)}
-          </div> : null
-          no += k.foto.length
-          return blok
-        })}
+            {kotakFoto(k.foto)}
+          </div> : null)}
         {b.lainnya.length > 0 && <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>{b.judulLainnya}</div>
-          {kotakFoto(b.lainnya, no)}
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>{b.judulLainnya}{gabung ? ' (di dokumen digabung di akhir tanggal)' : ''}</div>
+          {kotakFoto(b.lainnya)}
         </div>}
       </div>
     )
@@ -134,7 +137,7 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '52vh', overflowY: 'auto', paddingRight: 4 }}>
           {daftar.map((r) => {
             const on = pilihRec.has(r.id), fs = urutFoto(r.foto)
-            const nIkut = fs.filter((f) => pilihFoto.has(f.url)).length
+            const nIkut = fs.filter(ikut).length
             return (
               <div key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, background: on ? '#f8fafc' : '#fff' }}>
                 <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
