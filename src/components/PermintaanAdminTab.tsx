@@ -937,7 +937,7 @@ ${kop.body}
     if (riwayatStatusFilter === 'DITOLAK' && it.status !== 'ditolak_admin') return false
     const q = riwayatSearch.trim().toLowerCase()
     if (!q) return true
-    const hay = [it.nama_komponen, it.merk, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase()
+    const hay = [it.nama_komponen, it.merk, it.merk_dikeluarkan, it.perm.proyek, it.perm.panel_nama, it.perm.operator_nama, it.perm.wo_number].join(' ').toLowerCase()
     return hay.includes(q)
   })
   // (18 Nov 2026) Filter divisi diterapkan SETELAH filter lama (tanggal/cari/status tidak berubah). Pilihan = divisi yang

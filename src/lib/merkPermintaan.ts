@@ -33,14 +33,14 @@ export const merkDiganti = (it: ItemMerkGanti | null | undefined): boolean => !!
 /** Merk yang BENAR-BENAR dikeluarkan (pengganti bila diganti, selain itu merk diminta) - null bila kosong. */
 export const merkAkhir = (it: ItemMerkGanti | null | undefined): string | null =>
   merkDiganti(it) ? merkTampil(it?.merk_dikeluarkan) ?? merkTampil(it?.merk) : merkTampil(it?.merk)
-/** Merk sama (abaikan huruf besar/kecil & spasi di ujung) - aturan SAMA dgn server. */
+/** Merk sama (abaikan huruf besar/kecil & spasi di ujung) - seperti server (lower+btrim); bedanya teks "null"/"undefined" dianggap kosong,
+ *  karena itu ketikan yang merkTampil-nya null DITOLAK di modal (tidak pernah dikirim). */
 export const merkSama = (a: unknown, b: unknown): boolean => (merkTampil(a) ?? '').toLowerCase() === (merkTampil(b) ?? '').toLowerCase()
 export const LABEL_MERK_DIGANTI = 'Merk diganti Gudang'
 export const MIN_ALASAN_MERK = 3
 export const MAKS_MERK = 100
 export const MAKS_ALASAN_MERK = 500
 /** Alasan cepat penggantian merk (pilihan "Lainnya" = teks bebas). */
-export const alasanCepatMerk = (merkDiminta: string | null) => [
-  `Stok merk ${merkDiminta || 'yang diminta'} kosong`,
-  'Merk pengganti setara',
-]
+export const alasanCepatMerk = (merkDiminta: string | null) => merkDiminta
+  ? [`Stok merk ${merkDiminta} kosong`, 'Merk pengganti setara']
+  : ['Merk tidak ditentukan peminta', 'Merk yang tersedia di gudang']

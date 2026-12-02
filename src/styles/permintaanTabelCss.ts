@@ -103,7 +103,7 @@ export const PERMINTAAN_TABEL_CSS = `
 [data-theme="dark"] .pbt-merk-kosong{color:#9aa6bd}
 .pbt-merk-baris{display:block;font-size:12.5px;margin-top:2px;overflow-wrap:anywhere;color:#5d6b7e}
 [data-theme="dark"] .pbt-merk-baris{color:#9aa6bd}
-.pbt-merk-coret{color:#64748b;font-weight:500;text-decoration:line-through}
+.pbt-merk-coret{color:#5d6b7e;font-weight:500;text-decoration:line-through}
 [data-theme="dark"] .pbt-merk-coret{color:#9aa6bd}
 .pbt-merk-ganti{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;padding:1px 6px;border-radius:5px;background:#ffedd5;color:#9a3412;white-space:normal}
 [data-theme="dark"] .pbt-merk-ganti{background:#431407;color:#fdba74}
