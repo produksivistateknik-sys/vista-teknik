@@ -103,6 +103,33 @@ export const PERMINTAAN_TABEL_CSS = `
 [data-theme="dark"] .pbt-merk-kosong{color:#9aa6bd}
 .pbt-merk-baris{display:block;font-size:12.5px;margin-top:2px;overflow-wrap:anywhere;color:#5d6b7e}
 [data-theme="dark"] .pbt-merk-baris{color:#9aa6bd}
+.rekap-nama{background:none;border:none;padding:4px 0;min-height:40px;cursor:pointer;font-family:inherit;font-size:13px;color:#1e293b;font-weight:600;text-align:left;display:flex;align-items:center;gap:6px;border-radius:6px}
+.rekap-nama .rekap-panah{display:inline-block;width:10px;color:#64748b;transition:transform .15s}
+.rekap-nama[aria-expanded="true"] .rekap-panah{transform:rotate(90deg)}
+.rekap-nama .rekap-nama-teks{text-decoration:underline;text-decoration-color:#cbd5e1;text-underline-offset:3px}
+.rekap-nama:focus-visible,.rekap-ulang:focus-visible,.rekap-cek input:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+.rekap-cek{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer;min-height:40px;padding:0 4px}
+.rekap-cek input{width:18px;height:18px;margin:0;cursor:pointer}
+.rekap-rinci-sel{padding:8px 14px 12px 14px;background:#f8fafc}
+.rekap-pesan{font-size:12.5px;color:#475569}
+.rekap-galat{font-size:12.5px;color:#b91c1c}
+.rekap-ulang{background:none;border:none;color:#1d4ed8;font-weight:700;cursor:pointer;text-decoration:underline;font-family:inherit;font-size:12.5px;min-height:40px;padding:0 6px}
+.rekap-rinci{width:100%;border-collapse:collapse;font-size:12.5px;min-width:620px}
+.rekap-rinci th{padding:4px 8px;font-weight:700;font-size:12px;border-bottom:1px solid #e2e8f0;text-align:left;color:#475569}
+.rekap-rinci td{padding:5px 8px;border-bottom:1px solid #eef2f7;color:#1e293b}
+.rekap-rinci .num{text-align:right;font-weight:700;white-space:nowrap}
+.rekap-rinci .ket{color:#475569;overflow-wrap:anywhere}
+[data-theme="dark"] .rekap-nama{color:var(--text-primary,#e5e7eb)}
+[data-theme="dark"] .rekap-nama .rekap-panah{color:#9aa6bd}
+[data-theme="dark"] .rekap-nama .rekap-nama-teks{text-decoration-color:#475569}
+[data-theme="dark"] .rekap-nama:focus-visible,[data-theme="dark"] .rekap-ulang:focus-visible,[data-theme="dark"] .rekap-cek input:focus-visible{outline-color:#93c5fd}
+[data-theme="dark"] .rekap-cek{color:#cbd5e1}
+[data-theme="dark"] .rekap-rinci-sel{background:#141821}
+[data-theme="dark"] .rekap-pesan,[data-theme="dark"] .rekap-rinci th,[data-theme="dark"] .rekap-rinci .ket{color:#b8c2d6}
+[data-theme="dark"] .rekap-galat{color:#fca5a5}
+[data-theme="dark"] .rekap-ulang{color:#93c5fd}
+[data-theme="dark"] .rekap-rinci th,[data-theme="dark"] .rekap-rinci td{border-bottom-color:#2a3142}
+[data-theme="dark"] .rekap-rinci td{color:var(--text-primary,#e5e7eb)}
 .pbt-merk-coret{color:#5d6b7e;font-weight:500;text-decoration:line-through}
 [data-theme="dark"] .pbt-merk-coret{color:#9aa6bd}
 .pbt-merk-ganti{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;padding:1px 6px;border-radius:5px;background:#ffedd5;color:#9a3412;white-space:normal}
