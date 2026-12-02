@@ -222,7 +222,7 @@ export function CatatanAdmin({ db, user, petaWo = PETA_KOSONG, onBaru }: { db: a
       <style>{CSS}</style>
       <div className="kda-top"><span /><button className="kda-btn kdaBtn" onClick={() => setBaru(b => !b)} aria-expanded={baru}>+ Catat informasi</button></div>
       {baru && (
-        <FormCatatan awal={kosongIsi(proyekAktif[0]?.proyek || '')} proyekAktif={proyekAktif} saran={saran} sibuk={!!sibuk} judulSimpan="Simpan catatan"
+        <FormCatatan awal={kosongIsi(fp && proyekAktif.some(p => p.proyek === fp) ? fp : (proyekAktif[0]?.proyek || ''))} /* = Kendala: proyek terfilter jadi bawaan */ proyekAktif={proyekAktif} saran={saran} sibuk={!!sibuk} judulSimpan="Simpan catatan"
           onBatal={() => setBaru(false)}
           onSimpan={async x => { const ok = await jalankan('menyimpan catatan', () => simpanCatatan(db, user, x)); if (ok) { setBaru(false); if (tab === 'ditindaklanjuti') setTab('aktif') } }} />
       )}
@@ -241,7 +241,7 @@ export function CatatanAdmin({ db, user, petaWo = PETA_KOSONG, onBaru }: { db: a
         <input className="kct-cari" type="search" placeholder="Cari inti, isi, panel, proyek, nama…" aria-label="Cari catatan" value={cari} onChange={e => setCari(e.target.value)} />
         <select aria-label="Filter proyek" value={fp} onChange={e => setFp(e.target.value)}>
           <option value="">Semua proyek</option>
-          {urutanProyek.map(p => <option key={p} value={p}>{p}</option>)}
+          {(fp && !urutanProyek.includes(fp) ? [fp, ...urutanProyek] : urutanProyek).map(p => <option key={p} value={p}>{p}</option>)} {/* pilihan tetap tampil walau proyeknya hilang dari daftar */}
         </select>
         {jmlTanda.b + jmlTanda.u > 0 && <button className="kda-semua kdaBtn" onClick={() => tandaiSemua()}>Tandai semua sudah dilihat ({jmlTanda.b + jmlTanda.u})</button>}
         <span className="kda-cnt">{jumlahTampil} catatan · {kartu.length} kartu</span>
