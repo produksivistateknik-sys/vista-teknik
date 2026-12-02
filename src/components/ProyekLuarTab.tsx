@@ -26,13 +26,13 @@ import { ProyekLuarRincian } from './ProyekLuarRincian'
 // Aktif/Arsip/Dihapus, Aktif hari ini, ringkasan outstanding, Unduh Word, Buka kembali, Arsipkan, Hapus tetap.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const MUTED="var(--pl-redup)";
 // Token warna & gaya bersama kartu/rincian (terang/gelap, kontras AA), fokus keyboard (global CSS mematikan outline), teks utk
 // pembaca layar. Nama kelas tanpa "card"/"modal". Isi dibungkus <section> supaya aturan gelap global ".fi > div" (!important)
 // tidak menimpa garis status, scrim dialog & toast.
 const CSS_PLX=`
-.plx{--pl-redup:#5b6577;--pl-aksi:#1d4ed8;--pl-bahaya:#b91c1c;--pl-sukses:#15803d;--pl-kartu:var(--card-bg,#fff)}
-[data-theme="dark"] .plx{--pl-redup:#a3aec2;--pl-aksi:#93c5fd;--pl-bahaya:#fca5a5;--pl-sukses:#86efac;--pl-kartu:var(--bg-tertiary,#232739)}
+.plx{--pl-redup:#5b6577;--pl-aksi:#1d4ed8;--pl-bahaya:#b91c1c;--pl-sukses:#15803d;--pl-oranye:#c2410c;--pl-kartu:var(--card-bg,#fff)}
+.plx ::placeholder{color:var(--pl-redup);opacity:1}
+[data-theme="dark"] .plx{--pl-redup:#a3aec2;--pl-aksi:#93c5fd;--pl-bahaya:#fca5a5;--pl-sukses:#86efac;--pl-oranye:#fdba74;--pl-kartu:var(--bg-tertiary,#232739)}
 .plx button:focus-visible,.plx input:focus-visible,.plx textarea:focus-visible,.plx select:focus-visible{outline:2px solid #2563eb!important;outline-offset:2px}
 [data-theme="dark"] .plx button:focus-visible,[data-theme="dark"] .plx input:focus-visible,[data-theme="dark"] .plx textarea:focus-visible,[data-theme="dark"] .plx select:focus-visible{outline-color:#93c5fd!important}
 .plx .pl-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -175,16 +175,17 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
     async()=>{await rpc("ubah_status_proyek_luar",{p_proyek_id:l.id,p_status:status,p_oleh:oleh,p_pekerja_id:null,p_admin:true},"ubah status proyek luar");pantau?.tandai([l.id]);},
     status==="selesai"?`"${l.nama_lokasi}" ditandai Selesai`:`"${l.nama_lokasi}" dibuka kembali`);
   const fmtTanggal=(t:string)=>{const d=new Date(t+"T00:00:00");return isNaN(d.getTime())?t:d.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"});};
-  const hapusEntri=(e:any)=>{
-    if(!confirm(`Hapus entri ${fmtTanggal(e.tanggal)} oleh ${e.operator_nama}?\n\nEntri disembunyikan (bisa dipulihkan), foto tidak dihapus dari penyimpanan.`))return;
-    jalankan("menghapus entri",()=>rpc("hapus_entri_proyek_luar",{p_entri_id:e.id,p_oleh:oleh,p_pekerja_id:null,p_admin:true},"hapus entri proyek luar"),"Entri dihapus");
+  const hapusEntri=(e:any,ringkas?:{pekerjaan:number;dokumentasi:number})=>{
+    const isi=ringkas?`\n\n${ringkas.pekerjaan} pekerjaan dan ${ringkas.dokumentasi} dokumentasi ikut terhapus dari laporan ini.`:"";
+    if(!confirm(`Hapus laporan hari ${fmtTanggal(e.tanggal)} oleh ${e.operator_nama}?${isi}\n\nLaporan disembunyikan dan bisa dipulihkan admin (lihat "laporan hari dihapus" di bawah rincian).`))return;
+    jalankan("menghapus laporan hari",()=>rpc("hapus_entri_proyek_luar",{p_entri_id:e.id,p_oleh:oleh,p_pekerja_id:null,p_admin:true},"hapus entri proyek luar"),"Laporan hari dihapus");
   };
   const hapusProyek=(l:any)=>{
     if(!confirm(`Hapus proyek "${l.nama_lokasi}"?\n\nProyek pindah ke tampilan "Dihapus" dan bisa dipulihkan.`))return;
     jalankan("menghapus proyek",()=>rpc("hapus_proyek_luar",{p_proyek_id:l.id,p_oleh:oleh,p_pekerja_id:null,p_admin:true},"hapus proyek luar"),`"${l.nama_lokasi}" dihapus`);
   };
   const pulihkan=(proyekId:number,entriId:number|null)=>jalankan("memulihkan",
-    ()=>rpc("pulihkan_proyek_luar",{p_proyek_id:proyekId,p_entri_id:entriId,p_oleh:oleh},"pulihkan proyek luar"),entriId?"Entri dipulihkan":"Proyek dipulihkan");
+    ()=>rpc("pulihkan_proyek_luar",{p_proyek_id:proyekId,p_entri_id:entriId,p_oleh:oleh},"pulihkan proyek luar"),entriId?"Laporan hari dipulihkan":"Proyek dipulihkan");
   const simpanInfo=(id:number,nama:string,lokasi:string)=>jalankan("mengubah nama/lokasi",
     ()=>rpc("ubah_info_proyek_luar",{p_proyek_id:id,p_nama:nama,p_lokasi:lokasi,p_oleh:oleh},"ubah info proyek luar"),"Nama & lokasi tersimpan");
   const toggleArsip=async(l:any)=>{
@@ -207,11 +208,11 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
       module:"proyek_luar",halaman:"Proyek Luar"}); // gagal dicatat di console oleh service
   };
 
-  const selStyle=(extra:any={})=>({padding:"9px 12px",borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",fontSize:13,
+  const selStyle=(extra:any={})=>({padding:"9px 12px",minHeight:40,boxSizing:"border-box" as const,borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",fontSize:13,
     background:"var(--card-bg,#fff)",color:"var(--text-primary,#1e293b)",minWidth:0,...extra});
-  const tabBtn=(aktif:boolean)=>({padding:"9px 14px",minHeight:40,borderRadius:8,border:"none",cursor:"pointer",fontSize:12.5,fontWeight:700,
+  const tabBtn=(aktif:boolean)=>({padding:"9px 14px",minHeight:40,borderRadius:8,border:"none",cursor:"pointer",fontSize:13,fontWeight:500,
     background:aktif?"#1d4ed8":"var(--bg-secondary,#f1f5f9)",color:aktif?"#fff":"var(--text-secondary,#334155)"});
-  const kosong=(teks:string)=>(<div style={{padding:"28px 4px",color:MUTED,fontSize:13,textAlign:"left"}}>{teks}</div>);
+  const kosong=(teks:string)=>(<div style={{padding:"28px 4px",color:"var(--text-secondary,#475569)",fontSize:13,textAlign:"left"}}>{teks}</div>);
 
   // proyek yang dibuka hilang dari data (dihapus permanen) -> lBuka null -> grid tampil dengan sendirinya
   const lBuka=buka?list.find(x=>Number(x.id)===buka.id):null;
@@ -262,7 +263,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
           <button onClick={()=>setViewMode("arsip")} style={tabBtn(viewMode==="arsip")}>🗄️ Arsip</button>
           {bolehUbah&&<button onClick={()=>setViewMode("dihapus")} style={tabBtn(viewMode==="dihapus")}>🗑 Dihapus</button>}
         </div>
-        <button onClick={()=>setHanyaHariIni(x=>!x)} title="Proyek yang entri / catatan / foto / statusnya berubah pada hari kerja ini (07.00-06.59 WIB)"
+        <button onClick={()=>setHanyaHariIni(x=>!x)} title="Proyek yang laporan hari / pekerjaan / dokumentasi / statusnya berubah pada hari kerja ini (07.00-06.59 WIB)"
           style={{...tabBtn(hanyaHariIni),background:hanyaHariIni?"#15803d":"var(--bg-secondary,#f1f5f9)"}}>Aktif hari ini ({jmlHariIni})</button>
       </div>
 
@@ -273,10 +274,10 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
         </div>
       )}
       {!loading&&!(loadError&&list.length===0)&&(
-        <div style={{fontSize:12.5,color:MUTED,marginBottom:12}}>
+        <div style={{fontSize:13,color:"var(--text-secondary,#475569)",marginBottom:12}}>
           <b style={{color:"var(--text-primary,#1e293b)"}}>{dalamMode.length}</b>{" "}
           {viewMode==="aktif"?"proyek outstanding — belum diarsipkan":viewMode==="arsip"?"proyek diarsipkan":"proyek dihapus (bisa dipulihkan)"}
-          {viewMode!=="dihapus"&&<> · <b style={{color:"#15803d"}}>{jmlHariIni}</b> aktif hari ini{jmlKosongHariIni>0&&<> · {jmlKosongHariIni} Berlangsung belum ada laporan hari ini</>}</>}
+          {viewMode!=="dihapus"&&<> · <b style={{color:"var(--text-primary,#0f172a)"}}>{jmlHariIni}</b> aktif hari ini{jmlKosongHariIni>0&&<> · {jmlKosongHariIni} Berlangsung belum ada laporan hari ini</>}</>}
           {adaFilter&&<> · {filtered.length} cocok dengan filter</>}
         </div>
       )}
