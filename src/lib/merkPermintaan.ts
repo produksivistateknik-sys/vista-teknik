@@ -44,3 +44,15 @@ export const MAKS_ALASAN_MERK = 500
 export const alasanCepatMerk = (merkDiminta: string | null) => merkDiminta
   ? [`Stok merk ${merkDiminta} kosong`, 'Merk pengganti setara']
   : ['Merk tidak ditentukan peminta', 'Merk yang tersedia di gudang']
+
+// (2 Des 2026, merk dipilih di baris Gudang) Permintaan TANPA merk: Gudang memilih merk dari master tanpa alasan wajib - HP mengisi
+// alasan otomatis ALASAN_TANPA_MERK (server tetap mewajibkan alasan; tanpa SQL baru) dan tampilan menulis "Merk dipilih Gudang".
+export const LABEL_MERK_DIPILIH = 'Merk dipilih Gudang'
+export const ALASAN_TANPA_MERK = 'Permintaan tanpa merk - dipilih Gudang'
+/** Label penggantian: "Merk dipilih Gudang" bila operator tidak meminta merk tertentu, selain itu "Merk diganti Gudang". */
+export const labelMerkGanti = (merkDiminta: unknown): string => (merkTampil(merkDiminta) ? LABEL_MERK_DIGANTI : LABEL_MERK_DIPILIH)
+/** Alasan yang perlu ditampilkan (alasan otomatis permintaan tanpa merk disembunyikan - sudah tersirat di label). */
+export const alasanTampil = (alasan: unknown): string | null => {
+  const a = typeof alasan === 'string' ? alasan.trim() : ''
+  return a && a !== ALASAN_TANPA_MERK ? a : null
+}

@@ -6,7 +6,7 @@
 // Semua bacaan: paginasi .range() dgn urutan stabil, cek error, filter .in() dipecah per 200 id.
 import { supabase } from './supabase'
 import { qtyEfektif } from './koreksiPermintaan'
-import { merkAkhir, merkDiganti, merkTampil, TEKS_MERK_KOSONG } from './merkPermintaan'
+import { merkAkhir, merkDiganti, merkTampil, TEKS_MERK_KOSONG, labelMerkGanti, alasanTampil } from './merkPermintaan'
 
 export type PanelRekap = { id: number; nama: string; woId: number; arsip: boolean }
 export type WoRekap = { id: number; wo: string; proyek: string; arsip: boolean; panels: PanelRekap[] }
@@ -118,7 +118,9 @@ export async function muatRincianRekap(items: ItemRekap[]): Promise<RincianRekap
   }
   return items.map(it => {
     const t: Partial<Tambahan> = tambahan[it.id] || {}
-    const ket = [merkDiganti(it) ? `Merk diganti Gudang: ${merkTampil(it.merk) ?? TEKS_MERK_KOSONG} -> ${merkAkhir(it) ?? TEKS_MERK_KOSONG}${it.alasan_revisi_merk ? ` (${it.alasan_revisi_merk})` : ''}` : '',
+    // (2 Des 2026) label & alasan satu sumber (lib/merkPermintaan): tanpa merk diminta = "Merk dipilih Gudang", alasan otomatis disembunyikan
+    const diminta = merkTampil(it.merk), alasan = alasanTampil(it.alasan_revisi_merk)
+    const ket = [merkDiganti(it) ? `${labelMerkGanti(it.merk)}: ${diminta ? `${diminta} -> ` : ''}${merkAkhir(it) ?? TEKS_MERK_KOSONG}${alasan ? ` (${alasan})` : ''}` : '',
       t.is_hutang ? 'cicilan hutang' : ''].filter(Boolean).join('; ')
     return { id: it.id, panel_id: it.panel_id, qty: qtyEfektif(it), satuan: it.satuan_dipilih || it.satuan || '-', tanggal_keluar: t.updated_at ?? null,
       peminta: peminta[it.permintaan_id] ?? null, penyetuju: t.disetujui_admin_oleh ?? null, penyiap: t.updated_by ?? null, keterangan: ket || null }

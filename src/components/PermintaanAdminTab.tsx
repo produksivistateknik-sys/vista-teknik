@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { supabase } from '../lib/supabase'
 import { gabungDenganArsip, muatItemRekap, muatPermintaanTanpaRincian, kelompokRekapPerMerk, muatRincianRekap, type WoRekap, type PermintaanTanpaRincian, type ItemRekap, type RincianRekap } from '../lib/rekapPermintaanArsip'
-import { LABEL_MERK_DIGANTI, TEKS_MERK_KOSONG } from '../lib/merkPermintaan'
+import { labelMerkGanti, TEKS_MERK_KOSONG } from '../lib/merkPermintaan'
 import { muatKoreksiDisetujui, teksTandaKoreksi, rantaiKoreksi, type KoreksiPermintaan } from '../lib/koreksiPermintaan'
 import { KartuKoreksi } from './KartuKoreksi'
 import { Btn, Modal, Badge, Lbl, Inp, Sel } from './ui/Primitives'
@@ -44,6 +44,9 @@ const DIVISI_LABEL: Record<string, string> = {
 const bandingDivisiRekap = (a: string, b: string) => bandingDivisiProduksi(a, b, (k) => DIVISI_LABEL[k] || k)
 
 
+// (2 Des 2026) baris rekap yang merknya diganti/dipilih Gudang: merk diminta yang bukan "-" & label ("dipilih" bila semua tanpa merk).
+const dimintaBermerk = (daftar: string[]) => daftar.filter(m => m !== TEKS_MERK_KOSONG)
+const labelMerkDiRekap = (daftar: string[]) => labelMerkGanti(dimintaBermerk(daftar)[0] ?? null)
 // Tanggal keluar di rincian rekap (3 Des 2026) - lengkap dgn tahun, WIB.
 const fmtTglKeluar = (d: string | null) => d ? new Date(d).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'
 const fmtDateTime = (d: string) => d ? new Date(d).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'
@@ -617,7 +620,7 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
       if (win.closed) return // jendela cetak ditutup selama menunggu rincian
     }
     const merkCetak = (r: typeof rows[number]) => escapeHtml(r.merk || TEKS_MERK_KOSONG) + (r.jumlahDiganti > 0
-      ? ` <span class="ganti">${escapeHtml(LABEL_MERK_DIGANTI)} (diminta <s>${escapeHtml(r.merkDimintaDiganti.join(', '))}</s>)</span>` : '')
+      ? ` <span class="ganti">${escapeHtml(labelMerkDiRekap(r.merkDimintaDiganti))}${dimintaBermerk(r.merkDimintaDiganti).length ? ` (diminta <s>${escapeHtml(dimintaBermerk(r.merkDimintaDiganti).join(', '))}</s>)` : ''}</span>` : '')
     const rincianCetak = (r: typeof rows[number]) => !rekapCetakRincian ? '' : `<tr class="rinci"><td></td><td colspan="4">${(rincianPer[r.key] || []).map(x =>
       `<div>${escapeHtml(fmtTglKeluar(x.tanggal_keluar))} · ${escapeHtml(x.qty.toLocaleString('id-ID'))} ${escapeHtml(x.satuan)} · ${escapeHtml(rekapNamaPanel(x.panel_id))} · peminta ${escapeHtml(x.peminta || '-')} · disetujui ${escapeHtml(x.penyetuju || '-')} · disiapkan ${escapeHtml(x.penyiap || '-')}${x.keterangan ? ` · ${escapeHtml(x.keterangan)}` : ''}</div>`).join('') || '-'}</td></tr>`
     const panelListLabel = rekapScopePanelId
@@ -1193,8 +1196,8 @@ ${kop.body}
                         <td style={{ padding: '11px 14px', overflowWrap: 'anywhere' as const }}>
                           {r.merk ? <span className="pbt-merk">{r.merk}</span> : <span className="pbt-merk-kosong">{TEKS_MERK_KOSONG}</span>}
                           {r.jumlahDiganti > 0 && <span className="pbt-merk-alasan">
-                            <span className="pbt-merk-ganti" style={{ marginLeft: 0 }}>{LABEL_MERK_DIGANTI}</span>{' '}
-                            diminta <s className="pbt-merk-coret">{r.merkDimintaDiganti.join(', ')}</s>{r.jumlahDiganti < r.ids.length ? ` (${r.jumlahDiganti} dari ${r.ids.length} pengeluaran)` : ''}
+                            <span className="pbt-merk-ganti" style={{ marginLeft: 0 }}>{labelMerkDiRekap(r.merkDimintaDiganti)}</span>{' '}
+                            {dimintaBermerk(r.merkDimintaDiganti).length > 0 && <>diminta <s className="pbt-merk-coret">{dimintaBermerk(r.merkDimintaDiganti).join(', ')}</s></>}{r.jumlahDiganti < r.ids.length ? ` (${r.jumlahDiganti} dari ${r.ids.length} pengeluaran)` : ''}
                           </span>}
                         </td>
                         <td style={{ padding: '11px 14px', textAlign: 'right', fontWeight: 700, color: '#1e293b' }}>{r.totalQty.toLocaleString('id-ID')}</td>

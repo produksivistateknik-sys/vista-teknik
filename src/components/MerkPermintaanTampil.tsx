@@ -3,7 +3,7 @@
 // (3 Des 2026) merk diganti Gudang: merk diminta DICORET -> merk dikeluarkan tebal + tanda "Merk diganti Gudang" + alasan.
 import {
   merkTampil, TEKS_MERK_KOSONG, merkBelumDipilih, LABEL_MERK_BELUM_DIPILIH, JUDUL_MERK_BELUM_DIPILIH,
-  merkDiganti, LABEL_MERK_DIGANTI, type ItemMerkGanti,
+  merkDiganti, labelMerkGanti, alasanTampil, type ItemMerkGanti,
 } from '../lib/merkPermintaan'
 
 export type ItemMerk = ItemMerkGanti
@@ -16,11 +16,11 @@ export function TandaMerkBelumDipilih({ it }: { it: ItemMerk }) {
 
 /** Merk diganti Gudang: diminta dicoret -> dikeluarkan tebal + tanda + alasan. */
 function MerkGanti({ it }: { it: ItemMerk }) {
-  const m = merkTampil(it.merk), k = merkTampil(it.merk_dikeluarkan)
+  const m = merkTampil(it.merk), k = merkTampil(it.merk_dikeluarkan), alasan = alasanTampil(it.alasan_revisi_merk)
   return <>
-    <s className="pbt-merk-coret">{m || TEKS_MERK_KOSONG}</s> <span aria-hidden="true">→</span> <span className="pbt-merk">{k || TEKS_MERK_KOSONG}</span>
-    <span className="pbt-merk-ganti" title={it.merk_diganti_oleh ? `Diganti oleh ${it.merk_diganti_oleh}` : undefined}>{LABEL_MERK_DIGANTI}</span>
-    {it.alasan_revisi_merk && <span className="pbt-merk-alasan">Alasan: {it.alasan_revisi_merk}{it.merk_diganti_oleh ? ` (${it.merk_diganti_oleh})` : ''}</span>}
+    {m && <><s className="pbt-merk-coret">{m}</s> <span aria-hidden="true">→</span> </>}<span className="pbt-merk">{k || TEKS_MERK_KOSONG}</span>
+    <span className="pbt-merk-ganti" title={it.merk_diganti_oleh ? `Oleh ${it.merk_diganti_oleh}` : undefined}>{labelMerkGanti(it.merk)}</span>
+    {alasan && <span className="pbt-merk-alasan">Alasan: {alasan}{it.merk_diganti_oleh ? ` (${it.merk_diganti_oleh})` : ''}</span>}
   </>
 }
 
