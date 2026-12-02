@@ -4,6 +4,8 @@
 // (styles/kartuPanelCss): satu kartu per panel + kartu "Catatan umum proyek"; kartu yang punya catatan penting aktif naik ke atas
 // & kuning lembut. Penting = disematkan. Tidak ada hapus: "Sudah ditindaklanjuti" mencoret & menyembunyikan dari tampilan Aktif.
 // Inti masalah teks bebas (saran dari yang pernah dipakai), tanpa pengelompokan jenis. Ringkasan & jumlah status ikut pencarian.
+// (2 Des 2026) + filter proyek (gaya & perilaku = subtab Kendala): daftar proyek tetap (aktif lalu proyek lain yang punya catatan),
+// tidak mengikuti chip status; ringkasan & jumlah status ikut filter proyek + pencarian (bukan status).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { pasangPemulihRealtime } from '../lib/pemulihRealtime'
@@ -103,6 +105,7 @@ export function CatatanAdmin({ db, user, petaWo = PETA_KOSONG, onBaru }: { db: a
   const [galat, setGalat] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('aktif')
   const [cari, setCari] = useState('')
+  const [fp, setFp] = useState('') // filter proyek ('' = semua)
   const [baru, setBaru] = useState(false)
   const [edit, setEdit] = useState<number | null>(null)
   const [sibuk, setSibuk] = useState<string | null>(null)
@@ -135,8 +138,8 @@ export function CatatanAdmin({ db, user, petaWo = PETA_KOSONG, onBaru }: { db: a
     const aktif = proyekAktif.map(p => p.proyek)
     return [...aktif, ...[...new Set(daftar.map(c => c.proyek).filter(p => !aktif.includes(p)))].sort()]
   }, [proyekAktif, daftar])
-  // Dasar = pencarian (ringkasan & jumlah per status); tampil = dasar + status.
-  const dasar = useMemo(() => daftar.filter(c => cocokCari(c, cari)), [daftar, cari])
+  // Dasar = filter proyek + pencarian (ringkasan & jumlah per status); tampil = dasar + status.
+  const dasar = useMemo(() => daftar.filter(c => (!fp || c.proyek === fp) && cocokCari(c, cari)), [daftar, cari, fp])
   const nAktif = dasar.filter(c => c.status === 'aktif').length
   const kartu = useMemo(() => {
     const rows = dasar.filter(c => tab === 'semua' || c.status === tab)
@@ -210,7 +213,7 @@ export function CatatanAdmin({ db, user, petaWo = PETA_KOSONG, onBaru }: { db: a
   }
 
   const kosong = () => {
-    const q = cari.trim() ? ` yang cocok dengan "${cari.trim()}"` : ''
+    const q = (fp ? ` di ${fp}` : '') + (cari.trim() ? ` yang cocok dengan "${cari.trim()}"` : '')
     return tab === 'aktif' ? `Tidak ada catatan aktif${q}.` : tab === 'ditindaklanjuti' ? `Belum ada catatan yang sudah ditindaklanjuti${q}.` : `Belum ada catatan${q}.`
   }
   const jumlahTampil = kartu.reduce((a, k) => a + k.rows.length, 0)
@@ -236,6 +239,10 @@ export function CatatanAdmin({ db, user, petaWo = PETA_KOSONG, onBaru }: { db: a
           ))}
         </div>
         <input className="kct-cari" type="search" placeholder="Cari inti, isi, panel, proyek, nama…" aria-label="Cari catatan" value={cari} onChange={e => setCari(e.target.value)} />
+        <select aria-label="Filter proyek" value={fp} onChange={e => setFp(e.target.value)}>
+          <option value="">Semua proyek</option>
+          {urutanProyek.map(p => <option key={p} value={p}>{p}</option>)}
+        </select>
         {jmlTanda.b + jmlTanda.u > 0 && <button className="kda-semua kdaBtn" onClick={() => tandaiSemua()}>Tandai semua sudah dilihat ({jmlTanda.b + jmlTanda.u})</button>}
         <span className="kda-cnt">{jumlahTampil} catatan · {kartu.length} kartu</span>
       </div>
