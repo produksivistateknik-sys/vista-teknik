@@ -138,7 +138,7 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
           <input value={judul} onChange={(e) => setJudul(e.target.value)} style={{ minHeight: 40, padding: '0 10px', border: '1px solid var(--border-color,#e2e8f0)', borderRadius: 8, fontSize: 16, color: 'var(--text-primary,#1e293b)', background: 'var(--card-bg,#fff)' }} />
         </label>
         <div style={{ fontSize: 12, color: 'var(--pl-redup)' }}>
-          Centang laporan (tanggal kerja) yang digabung jadi satu dokumen. Di dokumen, tiap kalimat langsung diikuti fotonya; foto yang belum dikaitkan ke kalimat masuk "Foto lainnya" di akhir tanggal. Klik foto untuk melepas / memasukkan. Video tidak dimasukkan.
+          Centang laporan (tanggal kerja) yang digabung jadi satu dokumen. Di dokumen, tiap pekerjaan langsung diikuti fotonya; foto yang belum dikaitkan ke pekerjaan masuk "Foto lainnya" di akhir tanggal. Klik foto untuk melepas / memasukkan. Video tidak dimasukkan.
           {bolehSimpan ? ' Pilihan foto disimpan untuk unduhan berikutnya.' : ' (Pilihan foto hanya untuk unduhan ini - hanya admin yang bisa menyimpannya.)'}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '52vh', overflowY: 'auto', paddingRight: 4 }}>
@@ -150,7 +150,7 @@ export function UnduhWordProyekLuar({ awal, semua, onClose, bolehSimpan, oleh, o
                 <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
                   <input type="checkbox" checked={on} onChange={() => toggleRec(r)} style={{ marginTop: 3 }} />
                   <span style={{ fontSize: 13, color: 'var(--text-primary,#1e293b)', minWidth: 0, overflowWrap: 'anywhere' }}><b>{tglPanjang(r.tanggal)}</b> · {r.nama_lokasi}{r.lokasi && r.lokasi !== r.nama_lokasi ? ` (${r.lokasi})` : ''}
-                    <br /><span style={{ fontSize: 12, color: 'var(--pl-redup)' }}>{r.operator_nama} ({labelDivisiPL(r.divisi)}) · {(r.kalimat || []).length} kalimat · {on ? `${nIkut} dari ${fs.length}` : fs.length} foto{r.status === 'berlangsung' ? ' · Berlangsung' : ''}</span></span>
+                    <br /><span style={{ fontSize: 12, color: 'var(--pl-redup)' }}>{r.operator_nama} ({labelDivisiPL(r.divisi)}) · {(r.kalimat || []).length} pekerjaan · {on ? `${nIkut} dari ${fs.length}` : fs.length} foto{r.status === 'berlangsung' ? ' · Berlangsung' : ''}</span></span>
                 </label>
                 {on && fs.length > 0 && pratinjau(r)}
               </div>

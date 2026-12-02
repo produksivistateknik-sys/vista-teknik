@@ -9,7 +9,7 @@ import { fetchAllPaged } from '../lib/fetchAllPaged'
 import { laporError } from '../lib/laporError'
 import type { RecordPL } from '../lib/laporanProyekLuarDocx'
 import { aktivitasPL, aktifHariIniPL, entriAktifPL, adaEntriHariIniPL } from '../lib/proyekLuarPantau'
-import type { KalimatPL } from '../lib/proyekLuarKalimat'
+import { istilahPL, type KalimatPL } from '../lib/proyekLuarKalimat'
 import { ProyekLuarKartu } from './ProyekLuarKartu'
 import { ProyekLuarRincian } from './ProyekLuarRincian'
 
@@ -168,7 +168,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
     if(sibuk)return false;
     setSibuk(true);
     try{await kerja();tampilToast(berhasil);await fetchList(true);return true;}
-    catch(err:any){tampilToast(`Gagal ${apa}: ${err?.message||err}`,true);return false;}
+    catch(err:any){tampilToast(`Gagal ${apa}: ${istilahPL(err?.message||String(err))}`,true);return false;}
     finally{setSibuk(false);}
   };
   const ubahStatus=(l:any,status:"selesai"|"berlangsung")=>jalankan(status==="selesai"?"menandai Selesai":"membuka kembali",

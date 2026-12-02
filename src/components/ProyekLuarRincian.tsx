@@ -17,7 +17,7 @@ import { ThumbMedia } from './ui/ThumbMedia'
 import { isVideoFoto } from '../lib/mediaThumb'
 import { hariKerjaWib } from '../lib/tanggalWib'
 import { labelWaktuPL, aktivitasPL, bentrokCatatanPL } from '../lib/proyekLuarPantau'
-import { kalimatEntriPL, kelompokFotoPL, teksKalimatTampil, baruPL, pecahKalimatPL, WARNA_STATUS_PL, type KalimatPL, type FotoKalimatPL } from '../lib/proyekLuarKalimat'
+import { kalimatEntriPL, kelompokFotoPL, teksKalimatTampil, baruPL, pecahKalimatPL, WARNA_STATUS_PL, istilahPL, type KalimatPL, type FotoKalimatPL } from '../lib/proyekLuarKalimat'
 
 const REDUP = 'var(--pl-redup)'
 const AKSI = 'var(--pl-aksi)'
@@ -74,7 +74,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
     setEdit(null)
     if (!entriAda) aksi.toast('Entri tanggal ini sudah dihapus - kotak ubah ditutup.' + (edit.teks !== edit.dasar ? ` Tulisan Anda: "${edit.teks}"` : ''), true)
     else if (edit.teks !== edit.dasar) setYatim({ entriId: edit.entriId, teks: edit.teks, kunci: kunciKirimBaru(edit.entriId) })
-    else aksi.toast('Kalimat yang sedang diubah sudah dihapus orang lain.', true)
+    else aksi.toast('Pekerjaan yang sedang diubah sudah dihapus orang lain.', true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kalimat, entriAktif, edit])
   // entri mode pindah hilang (dihapus / muat ulang) -> tutup mode; foto terpilih yang sudah tidak ada dibuang dari pilihan
@@ -101,13 +101,13 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
 
   const gagal = (apa: string, err: any, konteks: Record<string, any> = {}) => {
     console.error(`[Proyek Luar] ${apa} gagal:`, err); laporError('supabase_error', err, { aksi: apa, ...konteks })
-    aksi.toast(`Gagal ${apa}: ${err?.message || err}`, true)
+    aksi.toast(`Gagal ${apa}: ${istilahPL(err?.message || String(err))}`, true)
   }
 
   const simpanKalimat = async () => {
     if (!edit || proses) return
     const teks = edit.teks.replace(/[\r\n]+/g, ' ').trim()
-    if (!teks) { aksi.toast('Kalimat kosong - pakai Hapus untuk menghapus kalimat.', true); return }
+    if (!teks) { aksi.toast('Pekerjaan kosong - pakai Hapus untuk menghapus pekerjaan.', true); return }
     const id = edit.id
     setProses(true)
     try {
@@ -121,32 +121,33 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
           setEdit(null)
           if (teks !== edit.dasar.replace(/[\r\n]+/g, ' ').trim()) {
             setYatim({ entriId: edit.entriId, teks, kunci: kunciKirimBaru(edit.entriId) })
-            aksi.toast(`Kalimat ini sudah dihapus ${k?.dihapus_oleh || 'orang lain'}. Tulisan Anda disimpan di bawah tanggal itu - bisa ditambahkan sebagai kalimat baru.`, true)
-          } else aksi.toast(`Kalimat ini sudah dihapus ${k?.dihapus_oleh || 'orang lain'}.`, true)
+            aksi.toast(`Pekerjaan ini sudah dihapus ${k?.dihapus_oleh || 'orang lain'}. Tulisan Anda disimpan di bawah tanggal itu - bisa ditambahkan sebagai pekerjaan baru.`, true)
+          } else aksi.toast(`Pekerjaan ini sudah dihapus ${k?.dihapus_oleh || 'orang lain'}.`, true)
         } else {
           setEdit((x) => (x && x.id === id ? { ...x, dasar: k.teks } : x))
-          aksi.toast(`Kalimat ini baru saja diubah ${k.diubah_oleh || 'orang lain'} menjadi: "${teksKalimatTampil(k.teks)}". Tulisan Anda masih di kotak - tekan Simpan lagi untuk menimpa.`, true)
+          aksi.toast(`Pekerjaan ini baru saja diubah ${k.diubah_oleh || 'orang lain'} menjadi: "${teksKalimatTampil(k.teks)}". Tulisan Anda masih di kotak - tekan Simpan lagi untuk menimpa.`, true)
         }
         await aksi.onMuatUlang()
         return
       }
       if (error) throw error
-      setEdit((x) => (x && x.id === id ? null : x)); aksi.toast('Kalimat tersimpan'); await aksi.onMuatUlang()
-    } catch (err: any) { gagal('menyimpan kalimat', err) } finally { setProses(false) }
+      setEdit((x) => (x && x.id === id ? null : x)); aksi.toast('Pekerjaan tersimpan'); await aksi.onMuatUlang()
+    } catch (err: any) { gagal('menyimpan pekerjaan', err) } finally { setProses(false) }
   }
   const simpanTambah = async (entriId: number, teks: string, kunci: string, dariYatim = false) => {
     if (proses) return
-    const baris = pecahKalimatPL(teks)
-    if (!baris.length) { aksi.toast('Tulis kalimat dulu.', true); return }
+    // (2 Des 2026) banyak baris = isi SATU pekerjaan (sama dgn HP operator) - baris digabung spasi
+    const satu = teks.replace(/[\r\n]+/g, ' ').trim()
+    if (!pecahKalimatPL(satu).length) { aksi.toast('Tulis pekerjaannya dulu.', true); return }
     setProses(true)
     try {
-      const { data, error } = await supabase.rpc('tambah_kalimat_proyek_luar' as any, { p_entri_id: entriId, p_teks: teks, p_oleh: oleh, p_pekerja_id: null, p_admin: true,
+      const { data, error } = await supabase.rpc('tambah_kalimat_proyek_luar' as any, { p_entri_id: entriId, p_teks: satu, p_oleh: oleh, p_pekerja_id: null, p_admin: true,
         p_kunci_klien: kunci } as any)
       if (error) throw error
-      const n = ((data as any)?.kalimat || []).length || baris.length
+      const n = ((data as any)?.kalimat || []).length || 1
       if (dariYatim) setYatim(null); else setTambah(null)
-      aksi.toast(`${n} kalimat ditambahkan`); await aksi.onMuatUlang()
-    } catch (err: any) { gagal('menambah kalimat', err) } finally { setProses(false) }
+      aksi.toast(`${n} pekerjaan ditambahkan`); await aksi.onMuatUlang()
+    } catch (err: any) { gagal('menambah pekerjaan', err) } finally { setProses(false) }
   }
   const jalankanHapus = async (mode: 'pindahkan' | 'hapus_semua') => {
     if (!hapus || proses) return
@@ -156,9 +157,9 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
       if (error) throw error
       const n = Number((data as any)?.foto) || 0
       setHapus(null)
-      aksi.toast(n === 0 ? 'Kalimat dihapus' : mode === 'pindahkan' ? `Kalimat dihapus, ${n} foto dipindah ke "Foto lainnya"` : `Kalimat dan ${n} foto dihapus`)
+      aksi.toast(n === 0 ? 'Pekerjaan dihapus' : mode === 'pindahkan' ? `Pekerjaan dihapus, ${n} foto dipindah ke "Foto lainnya"` : `Pekerjaan dan ${n} foto dihapus`)
       await aksi.onMuatUlang()
-    } catch (err: any) { gagal('menghapus kalimat', err, { mode }) } finally { setProses(false) }
+    } catch (err: any) { gagal('menghapus pekerjaan', err, { mode }) } finally { setProses(false) }
   }
 
   const jalankanPindah = async () => {
@@ -170,12 +171,12 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
       const { data, error } = await supabase.rpc('pindahkan_foto_proyek_luar' as any, { p_entri_id: pindah.entriId, p_urls: [...pindah.pilih], p_kalimat_id: kalimatId,
         p_oleh: oleh, p_pekerja_id: null, p_admin: true } as any)
       if (error) {
-        if (bentrokCatatanPL(error)) { aksi.toast('Kalimat tujuan sudah dihapus orang lain - pilih tujuan lain.', true); setPindah((x) => (x ? { ...x, tujuan: '' } : x)); await aksi.onMuatUlang(); return }
+        if (bentrokCatatanPL(error)) { aksi.toast('Pekerjaan tujuan sudah dihapus orang lain - pilih tujuan lain.', true); setPindah((x) => (x ? { ...x, tujuan: '' } : x)); await aksi.onMuatUlang(); return }
         throw error
       }
       const n = Number((data as any)?.dipindah) || 0
       setPindah(null)
-      aksi.toast(n ? `${n} foto dipindah ke ${kalimatId == null ? '"Foto lainnya"' : 'kalimat terpilih'}` : 'Foto sudah berada di tujuan itu - tidak ada yang berubah')
+      aksi.toast(n ? `${n} foto dipindah ke ${kalimatId == null ? '"Foto lainnya"' : 'pekerjaan terpilih'}` : 'Foto sudah berada di tujuan itu - tidak ada yang berubah')
       await aksi.onMuatUlang()
     } catch (err: any) { gagal('memindah foto', err, { entri: pindah.entriId }) } finally { setProses(false); pindahRef.current = false }
   }
@@ -246,7 +247,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
                 style={{ flex: 1, minWidth: 0, minHeight: 40, padding: '6px 8px', borderRadius: 8, border: '1px solid var(--border-color,#e2e8f0)', fontSize: 16, background: 'var(--card-bg,#fff)', color: 'var(--text-primary,#1e293b)' }}>
                 <option value="">- pilih tujuan -</option>
                 {ks.map((k, i) => <option key={k.id} value={String(k.id)}>{`${i + 1}. ${teksKalimatTampil(k.teks).slice(0, 70)}${teksKalimatTampil(k.teks).length > 70 ? '…' : ''}`}</option>)}
-                <option value="lainnya">Foto lainnya (lepas dari kalimat)</option>
+                <option value="lainnya">Foto lainnya (lepas dari pekerjaan)</option>
               </select>
             </label>
             <span style={{ display: 'inline-flex', gap: 8, marginLeft: 'auto' }}>
@@ -268,7 +269,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
                       color: 'var(--text-secondary,#334155)', fontSize: 11.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginTop: 9 }}>{i + 1}</span>
                     {sedangEdit ? (
                       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <textarea value={edit.teks} onChange={(ev) => setEdit({ ...edit, teks: ev.target.value })} disabled={proses} rows={2} autoFocus aria-label={`Ubah kalimat ${i + 1}`} style={kotakTeks} />
+                        <textarea value={edit.teks} onChange={(ev) => setEdit({ ...edit, teks: ev.target.value })} disabled={proses} rows={2} autoFocus aria-label={`Ubah pekerjaan ${i + 1}`} style={kotakTeks} />
                         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                           <button type="button" onClick={() => setEdit(null)} disabled={proses} style={tombol(undefined, undefined, undefined, proses)}>Batal</button>
                           <button type="button" onClick={simpanKalimat} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>{proses ? 'Menyimpan...' : 'Simpan'}</button>
@@ -276,20 +277,20 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
                       </div>
                     ) : (<>
                       <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.55, paddingTop: 8, color: 'var(--text-secondary,#334155)', overflowWrap: 'anywhere' }}>
-                        <span className="pl-sr">Kalimat {i + 1}: </span>{teksKalimatTampil(k.teks)}{baruPL(k.dibuat_pada, k.dibuat_oleh, batasBaruMs, oleh) && <TandaBaru />}
+                        <span className="pl-sr">Pekerjaan {i + 1}: </span>{teksKalimatTampil(k.teks)}{baruPL(k.dibuat_pada, k.dibuat_oleh, batasBaruMs, oleh) && <TandaBaru />}
                       </span>
                       {bolehEdit && (
                         <span style={{ flex: 'none', display: 'inline-flex', gap: 8 }}>
                           <button type="button" disabled={terkunci || !!edit || !!yatim} onClick={() => setEdit({ id: k.id, entriId: e.id, teks: k.teks, dasar: k.teks })}
-                            aria-label={`Ubah kalimat ${i + 1}`} style={link(AKSI, terkunci || !!edit || !!yatim)}>Ubah</button>
+                            aria-label={`Ubah pekerjaan ${i + 1}`} style={link(AKSI, terkunci || !!edit || !!yatim)}>Ubah</button>
                           <button type="button" disabled={terkunci || !!edit} onClick={() => setHapus({ k, nFoto: fotos.length })}
-                            aria-label={`Hapus kalimat ${i + 1}`} style={link(BAHAYA, terkunci || !!edit)}>Hapus</button>
+                            aria-label={`Hapus pekerjaan ${i + 1}`} style={link(BAHAYA, terkunci || !!edit)}>Hapus</button>
                         </span>
                       )}
                     </>)}
                   </div>
                   <div style={{ paddingLeft: 31 }}>
-                    {fotos.length ? barisFoto(fotos, `${labelTgl} · kalimat ${i + 1}`, e.operator_nama, e.id) : <div style={{ fontSize: 12, color: REDUP, marginTop: 4 }}>Belum ada foto</div>}
+                    {fotos.length ? barisFoto(fotos, `${labelTgl} · pekerjaan ${i + 1}`, e.operator_nama, e.id) : <div style={{ fontSize: 12, color: REDUP, marginTop: 4 }}>Belum ada foto</div>}
                   </div>
                 </li>
               )
@@ -298,29 +299,29 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
         )}
         {yatim?.entriId === e.id && (
           <div role="status" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 10, background: 'var(--bg-secondary,#f8fafc)', border: '1px solid #f59e0b' }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700 }}>Tulisan Anda untuk kalimat yang sudah dihapus:</div>
+            <div style={{ fontSize: 12.5, fontWeight: 700 }}>Tulisan Anda untuk pekerjaan yang sudah dihapus:</div>
             <div style={{ fontSize: 13, margin: '6px 0', overflowWrap: 'anywhere' }}>{yatim.teks}</div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button type="button" onClick={() => setYatim(null)} disabled={proses} style={tombol(undefined, undefined, undefined, proses)}>Buang</button>
-              <button type="button" onClick={() => simpanTambah(e.id, yatim.teks, yatim.kunci, true)} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>Tambahkan sebagai kalimat baru</button>
+              <button type="button" onClick={() => simpanTambah(e.id, yatim.teks, yatim.kunci, true)} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>Tambahkan sebagai pekerjaan baru</button>
             </div>
           </div>
         )}
         {bolehEdit && (tambah?.entriId === e.id ? (
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <textarea value={tambah.teks} onChange={(ev) => setTambah({ entriId: e.id, teks: ev.target.value, kunci: kunciKirimBaru(e.id) })} disabled={proses} rows={2} autoFocus aria-label="Kalimat baru"
-              placeholder="Tulis kalimat baru (tempel banyak baris = beberapa kalimat)" style={kotakTeks} />
+            <textarea value={tambah.teks} onChange={(ev) => setTambah({ entriId: e.id, teks: ev.target.value, kunci: kunciKirimBaru(e.id) })} disabled={proses} rows={2} autoFocus aria-label="Pekerjaan baru"
+              placeholder="Tulis pekerjaan baru" style={kotakTeks} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button type="button" onClick={() => setTambah(null)} disabled={proses} style={tombol(undefined, undefined, undefined, proses)}>Batal</button>
               <button type="button" onClick={() => simpanTambah(e.id, tambah.teks, tambah.kunci)} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>{proses ? 'Menyimpan...' : 'Tambah'}</button>
             </div>
           </div>
         ) : (
-          <button type="button" disabled={terkunci || !!edit || !!tambah} onClick={() => setTambah({ entriId: e.id, teks: '', kunci: kunciKirimBaru(e.id) })} style={{ ...link(AKSI, terkunci || !!edit || !!tambah), marginTop: 6, paddingLeft: 0 }}>+ Tambah kalimat</button>
+          <button type="button" disabled={terkunci || !!edit || !!tambah} onClick={() => setTambah({ entriId: e.id, teks: '', kunci: kunciKirimBaru(e.id) })} style={{ ...link(AKSI, terkunci || !!edit || !!tambah), marginTop: 6, paddingLeft: 0 }}>+ Tambah pekerjaan</button>
         ))}
         {lainnya.length > 0 && (
           <div style={{ marginTop: 14, padding: '10px 12px', borderRadius: 10, background: 'var(--bg-secondary,#f8fafc)', border: '1px dashed var(--border-color,#cbd5e1)' }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700 }}>Foto lainnya (belum dikaitkan ke kalimat) · {lainnya.length}</div>
+            <div style={{ fontSize: 12.5, fontWeight: 700 }}>Foto lainnya (belum dikaitkan ke pekerjaan) · {lainnya.length}</div>
             {barisFoto(lainnya, `${labelTgl} · foto lainnya`, e.operator_nama, e.id)}
             {pindah?.entriId === e.id && (
               <button type="button" onClick={() => setPindah({ ...pindah, pilih: new Set([...pindah.pilih, ...lainnya.map((f) => f.url)]) })} disabled={proses}
@@ -359,7 +360,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
           </div>
         )}
         <div style={{ marginTop: 8, fontSize: 12.5, color: REDUP, lineHeight: 1.7 }}>
-          <span aria-hidden="true">📍 </span>{l.lokasi || l.nama_lokasi} · {dc?.label || l.divisi} · {entriAktif.length} hari · {jmlKalimat} kalimat · {jmlFoto} foto<br />
+          <span aria-hidden="true">📍 </span>{l.lokasi || l.nama_lokasi} · {dc?.label || l.divisi} · {entriAktif.length} hari · {jmlKalimat} pekerjaan · {jmlFoto} foto<br />
           Dibuat oleh {l.dibuat_oleh || l.operator_nama}
           {l.status === 'selesai' && l.selesai_oleh && <> · Selesai oleh {l.selesai_oleh}{l.selesai_pada ? ` (${labelWaktuPL(l.selesai_pada)})` : ''}</>}
           {aktivitasPL(l) && <> · Diperbarui {labelWaktuPL(aktivitasPL(l))}</>}
@@ -402,19 +403,19 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
         <div className="plx-scrim" onClick={() => { if (!proses) setHapus(null) }} style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(15,23,42,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div role="dialog" aria-modal="true" aria-labelledby="pl-hapus-judul" aria-describedby="pl-hapus-isi" onClick={(e) => e.stopPropagation()}
             style={{ width: '100%', maxWidth: 420, background: 'var(--card-bg,#fff)', color: 'var(--text-primary,#1e293b)', borderRadius: 14, padding: 18, boxShadow: '0 10px 30px rgba(0,0,0,.35)' }}>
-            <div id="pl-hapus-judul" style={{ fontWeight: 800, fontSize: 15 }}>Hapus kalimat?</div>
+            <div id="pl-hapus-judul" style={{ fontWeight: 800, fontSize: 15 }}>Hapus pekerjaan?</div>
             <div id="pl-hapus-isi" style={{ fontSize: 13, color: 'var(--text-secondary,#334155)', margin: '8px 0 14px', lineHeight: 1.5, overflowWrap: 'anywhere' }}>
               "{teksKalimatTampil(hapus.k.teks)}"
-              {hapus.nFoto > 0 && <><br /><br />Kalimat ini punya <b>{hapus.nFoto} foto</b>. Pilih yang terjadi pada fotonya:</>}
+              {hapus.nFoto > 0 && <><br /><br />Pekerjaan ini punya <b>{hapus.nFoto} foto</b>. Pilih yang terjadi pada fotonya:</>}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {hapus.nFoto > 0 ? (<>
                 <button type="button" autoFocus onClick={() => jalankanHapus('pindahkan')} disabled={proses} style={{ ...tombol('#fff', '#1d4ed8', '#1d4ed8', proses), minHeight: 44 }}>
                   {proses ? 'Memproses...' : 'Pindahkan foto ke "Foto lainnya"'}</button>
-                <button type="button" onClick={() => jalankanHapus('hapus_semua')} disabled={proses} style={{ ...tombol('#b91c1c', '#fff', '#fecaca', proses), minHeight: 44 }}>Hapus kalimat & {hapus.nFoto} foto</button>
+                <button type="button" onClick={() => jalankanHapus('hapus_semua')} disabled={proses} style={{ ...tombol('#b91c1c', '#fff', '#fecaca', proses), minHeight: 44 }}>Hapus pekerjaan & {hapus.nFoto} foto</button>
                 <button type="button" onClick={() => setHapus(null)} disabled={proses} style={{ ...tombol(), minHeight: 44 }}>Batal</button>
               </>) : (<>
-                <button type="button" onClick={() => jalankanHapus('pindahkan')} disabled={proses} style={{ ...tombol('#fff', '#b91c1c', '#b91c1c', proses), minHeight: 44 }}>{proses ? 'Memproses...' : 'Hapus kalimat'}</button>
+                <button type="button" onClick={() => jalankanHapus('pindahkan')} disabled={proses} style={{ ...tombol('#fff', '#b91c1c', '#b91c1c', proses), minHeight: 44 }}>{proses ? 'Memproses...' : 'Hapus pekerjaan'}</button>
                 <button type="button" autoFocus onClick={() => setHapus(null)} disabled={proses} style={{ ...tombol(), minHeight: 44 }}>Batal</button>
               </>)}
             </div>
