@@ -103,6 +103,12 @@ export const PERMINTAAN_TABEL_CSS = `
 [data-theme="dark"] .pbt-merk-kosong{color:#9aa6bd}
 .pbt-merk-baris{display:block;font-size:12.5px;margin-top:2px;overflow-wrap:anywhere;color:#5d6b7e}
 [data-theme="dark"] .pbt-merk-baris{color:#9aa6bd}
+.pbt-merk-coret{color:#5d6b7e;font-weight:500;text-decoration:line-through}
+[data-theme="dark"] .pbt-merk-coret{color:#9aa6bd}
+.pbt-merk-ganti{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;padding:1px 6px;border-radius:5px;background:#ffedd5;color:#9a3412;white-space:normal}
+[data-theme="dark"] .pbt-merk-ganti{background:#431407;color:#fdba74}
+.pbt-merk-alasan{display:block;margin-top:2px;font-size:12px;font-weight:500;color:#9a3412;overflow-wrap:anywhere}
+[data-theme="dark"] .pbt-merk-alasan{color:#fdba74}
 .pbt-merk-cek{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;background:#fef3c7;color:#92400e;white-space:normal;cursor:help}
 [data-theme="dark"] .pbt-merk-cek{background:#3b2c0e;color:#fcd34d}
 .pbt .pbt-tbl td.c-merk,.pbt .pbt-tbl td.m-merk{overflow-wrap:anywhere;min-width:90px;max-width:160px}
