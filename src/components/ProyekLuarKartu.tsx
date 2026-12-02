@@ -36,7 +36,7 @@ export function ProyekLuarKartu({ l, hari, kalimat, foto, lencana, onBuka }: {
       </span>
       <span style={{ ...BLOK, fontWeight: 700, fontSize: 14.5, lineHeight: 1.35, overflowWrap: 'anywhere' }}>{l.nama_lokasi}</span>
       <span style={{ ...BLOK, fontSize: 12, color: 'var(--pl-redup)', overflowWrap: 'anywhere' }}><span aria-hidden="true">📍 </span>{l.lokasi || l.nama_lokasi}</span>
-      <span style={{ ...BLOK, fontSize: 12, color: 'var(--text-secondary,#334155)' }}>{hari} hari · {kalimat} kalimat · {foto} foto</span>
+      <span style={{ ...BLOK, fontSize: 12, color: 'var(--text-secondary,#334155)' }}>{hari} hari · {kalimat} pekerjaan · {foto} foto</span>
       <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 'auto', paddingTop: 2 }}>
         <span title={`Dibuat oleh ${pembuat}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, fontSize: 11.5, color: 'var(--pl-redup)' }}>
           <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: 12, flex: 'none', background: 'var(--bg-secondary,#f1f5f9)', border: '1px solid var(--border-color,#e2e8f0)',

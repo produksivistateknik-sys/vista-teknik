@@ -16,6 +16,13 @@ export type FotoKalimatPL = {
   kalimat_id?: number | string | null; oleh?: string | null; keluar_word?: boolean
 }
 
+/** (2 Des 2026, keputusan user) istilah TAMPILAN "kalimat" = "pekerjaan". Data/RPC/kolom tetap bernama kalimat; pesan galat
+ * RPC Proyek Luar (teksnya masih "kalimat" di SQL) dilewatkan fungsi ini sebelum ditampilkan. */
+export const istilahPL = (s: string | null | undefined): string =>
+  String(s ?? '').replace(/\bkalimat\b/g, 'pekerjaan').replace(/\bKalimat\b/g, 'Pekerjaan').replace(/\bKALIMAT\b/g, 'PEKERJAAN')
+/** galat RPC dgn pesan sudah memakai istilah tampilan (kode/detail tetap) */
+export const galatPL = <T,>(e: T): T => (e && typeof e === 'object' && 'message' in (e as any) ? { ...(e as any), message: istilahPL((e as any).message) } : e)
+
 const UJUNG = /^[\s\u00a0\ufeff\u200b]+|[\s\u00a0\ufeff\u200b]+$/g
 /** Teks banyak baris -> kalimat (sama dgn SQL pl_pecah_catatan). */
 export const pecahKalimatPL = (teks: string | null | undefined): string[] =>
