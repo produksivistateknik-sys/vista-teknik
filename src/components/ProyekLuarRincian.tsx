@@ -25,10 +25,11 @@ import { hariKerjaWib } from '../lib/tanggalWib'
 import { labelWaktuPL, aktivitasPL, bentrokCatatanPL } from '../lib/proyekLuarPantau'
 import { kalimatEntriPL, kelompokFotoPL, teksKalimatTampil, baruPL, pecahKalimatPL, WARNA_STATUS_PL, istilahPL, type KalimatPL, type FotoKalimatPL } from '../lib/proyekLuarKalimat'
 
-// ukuran huruf (satu tempat)
-const T = { judul: 18, tgl: 14, teks: 13.5, info: 12.5, chip: 12.5, tombol: 13, kecil: 12 }
-const W = { judul: 800, tgl: 700, tombol: 700 }
-const INFO = 'var(--pl-redup)'
+// ukuran huruf (satu tempat) - (2 Des 2026, permintaan user) judul 20/500, tanggal 15/500, pekerjaan 15/400 warna teks utama,
+// info 13 warna teks SEKUNDER (bukan redup), chip 13, tombol 14/500, tidak ada teks < 12px. Font = font admin (inherit).
+const T = { judul: 20, tgl: 15, teks: 15, info: 13, chip: 13, tombol: 14, kecil: 12 }
+const W = { judul: 500, tgl: 500, tombol: 500 }
+const INFO = 'var(--text-secondary,#475569)'
 const AKSI = 'var(--pl-aksi)'
 const BAHAYA = 'var(--pl-bahaya)'
 const TEKS = 'var(--text-primary,#0f172a)'
@@ -78,7 +79,7 @@ function MenuTitik({ label, items }: { label: string; items: ItemMenu[] }) {
           {items.map((it) => (
             <button key={it.teks} type="button" role="menuitem" disabled={it.mati} onClick={() => { setBuka(false); it.onPilih() }}
               style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 40, padding: '8px 10px', border: 0, borderRadius: 8, background: 'transparent', textAlign: 'left',
-                color: it.bahaya ? BAHAYA : TEKS, fontSize: T.tombol, fontWeight: 600, fontFamily: 'inherit', cursor: it.mati ? 'not-allowed' : 'pointer', opacity: it.mati ? .5 : 1 }}>
+                color: it.bahaya ? BAHAYA : TEKS, fontSize: T.tombol, fontWeight: W.tombol, fontFamily: 'inherit', cursor: it.mati ? 'not-allowed' : 'pointer', opacity: it.mati ? .5 : 1 }}>
               <i className={`ti ${it.ikon}`} aria-hidden="true" style={{ fontSize: 17 }} />{it.teks}
             </button>
           ))}
@@ -290,7 +291,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
   const kotakTeks = { width: '100%', boxSizing: 'border-box' as const, padding: 8, borderRadius: 8, border: '1px solid var(--border-color,#e2e8f0)', fontSize: 16, lineHeight: 1.5,
     fontFamily: 'inherit', resize: 'vertical' as const, color: TEKS, background: 'var(--card-bg,#fff)' }
   const chip = (isi: React.ReactNode, kunci: string) => (
-    <span key={kunci} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 99, fontSize: T.chip, fontWeight: 600,
+    <span key={kunci} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 99, fontSize: T.chip, fontWeight: 500,
       background: 'var(--bg-secondary,#f1f5f9)', border: '1px solid var(--border-color,#e2e8f0)', color: 'var(--text-secondary,#475569)', maxWidth: '100%', overflowWrap: 'anywhere' }}>{isi}</span>
   )
 
@@ -512,8 +513,8 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
             <button type="button" onClick={aksi.onWord} disabled={!entriAktif.length} title={entriAktif.length ? 'Unduh laporan proyek ini sebagai dokumen Word (.docx)' : 'Belum ada laporan hari'}
               style={tombol('#fff', '#1d4ed8', '#1d4ed8', !entriAktif.length)}><i className="ti ti-file-download" aria-hidden="true" style={{ fontSize: 17 }} />Unduh Word</button>
             {bolehUbah && (l.status === 'berlangsung'
-              ? <button type="button" onClick={() => aksi.onStatus('selesai')} disabled={sibuk} style={tombol('#15803d', 'var(--card-bg,#fff)', '#86efac', sibuk)}>Tandai selesai</button>
-              : <button type="button" onClick={() => aksi.onStatus('berlangsung')} disabled={sibuk} style={tombol('#c2410c', 'var(--card-bg,#fff)', '#fdba74', sibuk)}>Buka kembali</button>)}
+              ? <button type="button" onClick={() => aksi.onStatus('selesai')} disabled={sibuk} style={tombol('var(--pl-sukses)', 'var(--card-bg,#fff)', '#86efac', sibuk)}>Tandai selesai</button>
+              : <button type="button" onClick={() => aksi.onStatus('berlangsung')} disabled={sibuk} style={tombol('var(--pl-oranye)', 'var(--card-bg,#fff)', '#fdba74', sibuk)}>Buka kembali</button>)}
             <MenuTitik label="Menu proyek" items={[
               { teks: savingArsip ? 'Menyimpan...' : l.is_archived ? 'Batalkan arsip proyek' : 'Arsipkan proyek', ikon: 'ti-archive', mati: savingArsip, onPilih: aksi.onArsip },
               ...(bolehUbah ? [{ teks: 'Hapus proyek', ikon: 'ti-trash', bahaya: true, mati: sibuk, onPilih: aksi.onHapusProyek }] : []),
@@ -543,7 +544,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
           {lihatDihapus && entriDihapus.map((e) => (
             <div key={e.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: T.info, color: INFO, marginTop: 6, flexWrap: 'wrap' }}>
               <span>{fmtTanggal(e.tanggal)} · {e.operator_nama} · dihapus {e.dihapus_oleh} ({labelWaktuPL(e.dihapus_pada)})</span>
-              <button type="button" onClick={() => aksi.onPulihkan(e.id)} disabled={sibuk} style={tombol('#1d4ed8', undefined, undefined, sibuk)}>Pulihkan</button>
+              <button type="button" onClick={() => aksi.onPulihkan(e.id)} disabled={sibuk} style={tombol(AKSI, undefined, undefined, sibuk)}>Pulihkan</button>
             </div>
           ))}
         </div>
@@ -553,7 +554,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
         <div className="plx-scrim" onClick={() => { if (!proses) setHapus(null) }} style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(15,23,42,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div role="dialog" aria-modal="true" aria-labelledby="pl-hapus-judul" aria-describedby="pl-hapus-isi" onClick={(e) => e.stopPropagation()}
             style={{ width: '100%', maxWidth: 420, background: 'var(--card-bg,#fff)', color: TEKS, borderRadius: 14, padding: 18, boxShadow: '0 10px 30px rgba(0,0,0,.35)' }}>
-            <div id="pl-hapus-judul" style={{ fontWeight: 800, fontSize: 15 }}>Hapus pekerjaan?</div>
+            <div id="pl-hapus-judul" style={{ fontWeight: 600, fontSize: 16 }}>Hapus pekerjaan?</div>
             <div id="pl-hapus-isi" style={{ fontSize: T.teks, color: 'var(--text-secondary,#334155)', margin: '8px 0 14px', lineHeight: 1.5, overflowWrap: 'anywhere' }}>
               "{teksKalimatTampil(hapus.k.teks)}"
               {hapus.nFoto > 0 && <><br /><br />Pekerjaan ini punya <b>{hapus.nFoto} dokumentasi</b>. Pilih yang terjadi pada dokumentasinya:</>}
@@ -562,7 +563,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
               {hapus.nFoto > 0 ? (<>
                 <button type="button" autoFocus onClick={() => jalankanHapus('pindahkan')} disabled={proses} style={{ ...tombol('#fff', '#1d4ed8', '#1d4ed8', proses), minHeight: 44, justifyContent: 'center', whiteSpace: 'normal' }}>
                   {proses ? 'Memproses...' : 'Simpan dokumentasi sebagai "belum dikaitkan"'}</button>
-                <button type="button" onClick={() => jalankanHapus('hapus_semua')} disabled={proses} style={{ ...tombol('#b91c1c', 'var(--card-bg,#fff)', '#fecaca', proses), minHeight: 44, justifyContent: 'center', whiteSpace: 'normal' }}>Hapus pekerjaan & {hapus.nFoto} dokumentasi</button>
+                <button type="button" onClick={() => jalankanHapus('hapus_semua')} disabled={proses} style={{ ...tombol(BAHAYA, 'var(--card-bg,#fff)', '#fecaca', proses), minHeight: 44, justifyContent: 'center', whiteSpace: 'normal' }}>Hapus pekerjaan & {hapus.nFoto} dokumentasi</button>
                 <button type="button" onClick={() => setHapus(null)} disabled={proses} style={{ ...tombol(), minHeight: 44, justifyContent: 'center' }}>Batal</button>
               </>) : (<>
                 <button type="button" onClick={() => jalankanHapus('pindahkan')} disabled={proses} style={{ ...tombol('#fff', '#b91c1c', '#b91c1c', proses), minHeight: 44, justifyContent: 'center' }}>{proses ? 'Memproses...' : 'Hapus pekerjaan'}</button>

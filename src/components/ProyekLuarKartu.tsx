@@ -24,26 +24,26 @@ export function ProyekLuarKartu({ l, hari, kalimat, foto, lencana, onBuka }: {
         boxShadow: '0 1px 3px rgba(15,23,42,.08)' }}>
       {lencana > 0 && (
         <span style={{ position: 'absolute', top: -9, right: -7, minWidth: 22, height: 22, padding: '0 6px', borderRadius: 11,
-          background: '#dc2626', color: '#fff', fontSize: 11.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          background: '#dc2626', color: '#fff', fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           boxShadow: '0 0 0 2px var(--pl-kartu)' }}>
           {lencana > 99 ? '99+' : lencana}<span className="pl-sr"> pembaruan belum dilihat</span>
         </span>
       )}
       <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <span style={{ background: st.bg, color: st.fg, borderRadius: 99, padding: '2px 9px', fontSize: 11, fontWeight: 700 }}>{st.label}</span>
-        <span style={{ fontSize: 11.5, color: 'var(--pl-redup)', fontWeight: 600 }}>{dc?.label || l.divisi}</span>
-        {l.dihapus_pada && <span style={{ background: '#fee2e2', color: '#b91c1c', borderRadius: 99, padding: '2px 9px', fontSize: 11, fontWeight: 700 }}>Dihapus</span>}
+        <span style={{ background: st.bg, color: st.fg, borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>{st.label}</span>
+        <span style={{ fontSize: 13, color: 'var(--text-secondary,#475569)', fontWeight: 500 }}>{dc?.label || l.divisi}</span>
+        {l.dihapus_pada && <span style={{ background: '#fee2e2', color: '#b91c1c', borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>Dihapus</span>}
       </span>
-      <span style={{ ...BLOK, fontWeight: 700, fontSize: 14.5, lineHeight: 1.35, overflowWrap: 'anywhere' }}>{l.nama_lokasi}</span>
-      <span style={{ ...BLOK, fontSize: 12, color: 'var(--pl-redup)', overflowWrap: 'anywhere' }}><span aria-hidden="true">📍 </span>{l.lokasi || l.nama_lokasi}</span>
-      <span style={{ ...BLOK, fontSize: 12, color: 'var(--text-secondary,#334155)' }}>{hari} hari · {kalimat} pekerjaan · {foto} dokumentasi</span>
-      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 'auto', paddingTop: 2 }}>
-        <span title={`Dibuat oleh ${pembuat}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, fontSize: 11.5, color: 'var(--pl-redup)' }}>
-          <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: 12, flex: 'none', background: 'var(--bg-secondary,#f1f5f9)', border: '1px solid var(--border-color,#e2e8f0)',
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, fontWeight: 800, color: 'var(--text-secondary,#334155)' }}>{inisialPL(pembuat)}</span>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><span className="pl-sr">Dibuat oleh </span>{pembuat}</span>
+      <span style={{ ...BLOK, fontWeight: 500, fontSize: 20, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{l.nama_lokasi}</span>
+      <span style={{ ...BLOK, fontSize: 13, color: 'var(--text-secondary,#475569)', overflowWrap: 'anywhere' }}><span aria-hidden="true">📍 </span>{l.lokasi || l.nama_lokasi}</span>
+      <span style={{ ...BLOK, fontSize: 13, color: 'var(--text-secondary,#475569)' }}>{hari} hari · {kalimat} pekerjaan · {foto} dokumentasi</span>
+      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 'auto', paddingTop: 2, flexWrap: 'wrap' }}>
+        <span title={`Dibuat oleh ${pembuat}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, fontSize: 13, color: 'var(--text-secondary,#475569)' }}>
+          <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 14, flex: 'none', background: 'var(--bg-secondary,#f1f5f9)', border: '1px solid var(--border-color,#e2e8f0)',
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary,#475569)' }}>{inisialPL(pembuat)}</span>
+          <span style={{ overflowWrap: 'anywhere' }}><span className="pl-sr">Dibuat oleh </span>{pembuat}</span>
         </span>
-        {aktivitasPL(l) && <span style={{ flex: 'none', fontSize: 11.5, color: 'var(--pl-redup)' }}>Diperbarui {labelWaktuPL(aktivitasPL(l))}</span>}
+        {aktivitasPL(l) && <span style={{ fontSize: 13, color: 'var(--text-secondary,#475569)' }}>Diperbarui {labelWaktuPL(aktivitasPL(l))}</span>}
       </span>
     </button>
   )
