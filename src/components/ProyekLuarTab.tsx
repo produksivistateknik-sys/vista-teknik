@@ -175,16 +175,17 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
     async()=>{await rpc("ubah_status_proyek_luar",{p_proyek_id:l.id,p_status:status,p_oleh:oleh,p_pekerja_id:null,p_admin:true},"ubah status proyek luar");pantau?.tandai([l.id]);},
     status==="selesai"?`"${l.nama_lokasi}" ditandai Selesai`:`"${l.nama_lokasi}" dibuka kembali`);
   const fmtTanggal=(t:string)=>{const d=new Date(t+"T00:00:00");return isNaN(d.getTime())?t:d.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"});};
-  const hapusEntri=(e:any)=>{
-    if(!confirm(`Hapus entri ${fmtTanggal(e.tanggal)} oleh ${e.operator_nama}?\n\nEntri disembunyikan (bisa dipulihkan), foto tidak dihapus dari penyimpanan.`))return;
-    jalankan("menghapus entri",()=>rpc("hapus_entri_proyek_luar",{p_entri_id:e.id,p_oleh:oleh,p_pekerja_id:null,p_admin:true},"hapus entri proyek luar"),"Entri dihapus");
+  const hapusEntri=(e:any,ringkas?:{pekerjaan:number;dokumentasi:number})=>{
+    const isi=ringkas?`\n\n${ringkas.pekerjaan} pekerjaan dan ${ringkas.dokumentasi} dokumentasi ikut terhapus dari laporan ini.`:"";
+    if(!confirm(`Hapus laporan hari ${fmtTanggal(e.tanggal)} oleh ${e.operator_nama}?${isi}\n\nLaporan disembunyikan dan bisa dipulihkan admin (lihat "laporan hari dihapus" di bawah rincian).`))return;
+    jalankan("menghapus laporan hari",()=>rpc("hapus_entri_proyek_luar",{p_entri_id:e.id,p_oleh:oleh,p_pekerja_id:null,p_admin:true},"hapus entri proyek luar"),"Laporan hari dihapus");
   };
   const hapusProyek=(l:any)=>{
     if(!confirm(`Hapus proyek "${l.nama_lokasi}"?\n\nProyek pindah ke tampilan "Dihapus" dan bisa dipulihkan.`))return;
     jalankan("menghapus proyek",()=>rpc("hapus_proyek_luar",{p_proyek_id:l.id,p_oleh:oleh,p_pekerja_id:null,p_admin:true},"hapus proyek luar"),`"${l.nama_lokasi}" dihapus`);
   };
   const pulihkan=(proyekId:number,entriId:number|null)=>jalankan("memulihkan",
-    ()=>rpc("pulihkan_proyek_luar",{p_proyek_id:proyekId,p_entri_id:entriId,p_oleh:oleh},"pulihkan proyek luar"),entriId?"Entri dipulihkan":"Proyek dipulihkan");
+    ()=>rpc("pulihkan_proyek_luar",{p_proyek_id:proyekId,p_entri_id:entriId,p_oleh:oleh},"pulihkan proyek luar"),entriId?"Laporan hari dipulihkan":"Proyek dipulihkan");
   const simpanInfo=(id:number,nama:string,lokasi:string)=>jalankan("mengubah nama/lokasi",
     ()=>rpc("ubah_info_proyek_luar",{p_proyek_id:id,p_nama:nama,p_lokasi:lokasi,p_oleh:oleh},"ubah info proyek luar"),"Nama & lokasi tersimpan");
   const toggleArsip=async(l:any)=>{
@@ -262,7 +263,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
           <button onClick={()=>setViewMode("arsip")} style={tabBtn(viewMode==="arsip")}>🗄️ Arsip</button>
           {bolehUbah&&<button onClick={()=>setViewMode("dihapus")} style={tabBtn(viewMode==="dihapus")}>🗑 Dihapus</button>}
         </div>
-        <button onClick={()=>setHanyaHariIni(x=>!x)} title="Proyek yang entri / catatan / foto / statusnya berubah pada hari kerja ini (07.00-06.59 WIB)"
+        <button onClick={()=>setHanyaHariIni(x=>!x)} title="Proyek yang laporan hari / pekerjaan / dokumentasi / statusnya berubah pada hari kerja ini (07.00-06.59 WIB)"
           style={{...tabBtn(hanyaHariIni),background:hanyaHariIni?"#15803d":"var(--bg-secondary,#f1f5f9)"}}>Aktif hari ini ({jmlHariIni})</button>
       </div>
 
