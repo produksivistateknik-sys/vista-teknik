@@ -31,6 +31,7 @@ import { ProyekLuarRincian } from './ProyekLuarRincian'
 // tidak menimpa garis status, scrim dialog & toast.
 const CSS_PLX=`
 .plx{--pl-redup:#5b6577;--pl-aksi:#1d4ed8;--pl-bahaya:#b91c1c;--pl-sukses:#15803d;--pl-oranye:#c2410c;--pl-kartu:var(--card-bg,#fff)}
+.plx ::placeholder{color:var(--pl-redup);opacity:1}
 [data-theme="dark"] .plx{--pl-redup:#a3aec2;--pl-aksi:#93c5fd;--pl-bahaya:#fca5a5;--pl-sukses:#86efac;--pl-oranye:#fdba74;--pl-kartu:var(--bg-tertiary,#232739)}
 .plx button:focus-visible,.plx input:focus-visible,.plx textarea:focus-visible,.plx select:focus-visible{outline:2px solid #2563eb!important;outline-offset:2px}
 [data-theme="dark"] .plx button:focus-visible,[data-theme="dark"] .plx input:focus-visible,[data-theme="dark"] .plx textarea:focus-visible,[data-theme="dark"] .plx select:focus-visible{outline-color:#93c5fd!important}
@@ -207,7 +208,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
       module:"proyek_luar",halaman:"Proyek Luar"}); // gagal dicatat di console oleh service
   };
 
-  const selStyle=(extra:any={})=>({padding:"9px 12px",borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",fontSize:13,
+  const selStyle=(extra:any={})=>({padding:"9px 12px",minHeight:40,boxSizing:"border-box" as const,borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",fontSize:13,
     background:"var(--card-bg,#fff)",color:"var(--text-primary,#1e293b)",minWidth:0,...extra});
   const tabBtn=(aktif:boolean)=>({padding:"9px 14px",minHeight:40,borderRadius:8,border:"none",cursor:"pointer",fontSize:13,fontWeight:500,
     background:aktif?"#1d4ed8":"var(--bg-secondary,#f1f5f9)",color:aktif?"#fff":"var(--text-secondary,#334155)"});
@@ -276,7 +277,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
         <div style={{fontSize:13,color:"var(--text-secondary,#475569)",marginBottom:12}}>
           <b style={{color:"var(--text-primary,#1e293b)"}}>{dalamMode.length}</b>{" "}
           {viewMode==="aktif"?"proyek outstanding — belum diarsipkan":viewMode==="arsip"?"proyek diarsipkan":"proyek dihapus (bisa dipulihkan)"}
-          {viewMode!=="dihapus"&&<> · <b style={{color:"#15803d"}}>{jmlHariIni}</b> aktif hari ini{jmlKosongHariIni>0&&<> · {jmlKosongHariIni} Berlangsung belum ada laporan hari ini</>}</>}
+          {viewMode!=="dihapus"&&<> · <b style={{color:"var(--text-primary,#0f172a)"}}>{jmlHariIni}</b> aktif hari ini{jmlKosongHariIni>0&&<> · {jmlKosongHariIni} Berlangsung belum ada laporan hari ini</>}</>}
           {adaFilter&&<> · {filtered.length} cocok dengan filter</>}
         </div>
       )}
