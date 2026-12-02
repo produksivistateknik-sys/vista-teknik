@@ -19,3 +19,28 @@ export const merkBelumDipilih = (it: { merk_belum_dipilih?: boolean | null } | n
 export const LABEL_MERK_BELUM_DIPILIH = 'belum dipilih operator'
 export const JUDUL_MERK_BELUM_DIPILIH =
   'Permintaan lama: nama barang ini punya beberapa merk di master, dan daftar pilihan saat itu belum menampilkan merk - merk ini belum tentu yang dimaksud operator. Pastikan ke peminta bila perlu.'
+
+// ── MERK DIKELUARKAN GUDANG (3 Des 2026, migrations/20261203010000) ──
+// Gudang boleh mengeluarkan merk lain bila merk yang diminta kosong/habis (alasan wajib). Kolom merk = merk DIMINTA (tetap);
+// merk_dikeluarkan / komponen_master_id_dikeluarkan / alasan_revisi_merk / merk_diganti_oleh / merk_diganti_pada = penggantian.
+// RPC proses_pemenuhan_permintaan 7 argumen - kirim KETUJUH kunci (null eksplisit), kunci undefined membuat PostgREST mencari fungsi lain.
+export type ItemMerkGanti = {
+  merk?: string | null; merk_belum_dipilih?: boolean | null
+  merk_dikeluarkan?: string | null; alasan_revisi_merk?: string | null; merk_diganti_oleh?: string | null; merk_diganti_pada?: string | null
+}
+/** true bila Gudang mengeluarkan merk lain dari yang diminta. */
+export const merkDiganti = (it: ItemMerkGanti | null | undefined): boolean => !!it?.merk_diganti_pada
+/** Merk yang BENAR-BENAR dikeluarkan (pengganti bila diganti, selain itu merk diminta) - null bila kosong. */
+export const merkAkhir = (it: ItemMerkGanti | null | undefined): string | null =>
+  merkDiganti(it) ? merkTampil(it?.merk_dikeluarkan) ?? merkTampil(it?.merk) : merkTampil(it?.merk)
+/** Merk sama (abaikan huruf besar/kecil & spasi di ujung) - aturan SAMA dgn server. */
+export const merkSama = (a: unknown, b: unknown): boolean => (merkTampil(a) ?? '').toLowerCase() === (merkTampil(b) ?? '').toLowerCase()
+export const LABEL_MERK_DIGANTI = 'Merk diganti Gudang'
+export const MIN_ALASAN_MERK = 3
+export const MAKS_MERK = 100
+export const MAKS_ALASAN_MERK = 500
+/** Alasan cepat penggantian merk (pilihan "Lainnya" = teks bebas). */
+export const alasanCepatMerk = (merkDiminta: string | null) => [
+  `Stok merk ${merkDiminta || 'yang diminta'} kosong`,
+  'Merk pengganti setara',
+]
