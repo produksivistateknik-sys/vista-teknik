@@ -136,14 +136,15 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
   }
   const simpanTambah = async (entriId: number, teks: string, kunci: string, dariYatim = false) => {
     if (proses) return
-    const baris = pecahKalimatPL(teks)
-    if (!baris.length) { aksi.toast('Tulis pekerjaan dulu.', true); return }
+    // (2 Des 2026) banyak baris = isi SATU pekerjaan (sama dgn HP operator) - baris digabung spasi
+    const satu = teks.replace(/[\r\n]+/g, ' ').trim()
+    if (!pecahKalimatPL(satu).length) { aksi.toast('Tulis pekerjaannya dulu.', true); return }
     setProses(true)
     try {
-      const { data, error } = await supabase.rpc('tambah_kalimat_proyek_luar' as any, { p_entri_id: entriId, p_teks: teks, p_oleh: oleh, p_pekerja_id: null, p_admin: true,
+      const { data, error } = await supabase.rpc('tambah_kalimat_proyek_luar' as any, { p_entri_id: entriId, p_teks: satu, p_oleh: oleh, p_pekerja_id: null, p_admin: true,
         p_kunci_klien: kunci } as any)
       if (error) throw error
-      const n = ((data as any)?.kalimat || []).length || baris.length
+      const n = ((data as any)?.kalimat || []).length || 1
       if (dariYatim) setYatim(null); else setTambah(null)
       aksi.toast(`${n} pekerjaan ditambahkan`); await aksi.onMuatUlang()
     } catch (err: any) { gagal('menambah pekerjaan', err) } finally { setProses(false) }
@@ -309,7 +310,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
         {bolehEdit && (tambah?.entriId === e.id ? (
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
             <textarea value={tambah.teks} onChange={(ev) => setTambah({ entriId: e.id, teks: ev.target.value, kunci: kunciKirimBaru(e.id) })} disabled={proses} rows={2} autoFocus aria-label="Pekerjaan baru"
-              placeholder="Tulis pekerjaan baru (tempel banyak baris = beberapa pekerjaan)" style={kotakTeks} />
+              placeholder="Tulis pekerjaan baru" style={kotakTeks} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button type="button" onClick={() => setTambah(null)} disabled={proses} style={tombol(undefined, undefined, undefined, proses)}>Batal</button>
               <button type="button" onClick={() => simpanTambah(e.id, tambah.teks, tambah.kunci)} disabled={proses} style={tombol('#fff', '#1d4ed8', '#1d4ed8', proses)}>{proses ? 'Menyimpan...' : 'Tambah'}</button>
