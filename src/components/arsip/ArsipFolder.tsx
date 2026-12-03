@@ -63,6 +63,11 @@ export const CSS_ARSIP_FOLDER = `
 .arf-tile img,.arf-tile video{width:100%;height:100%;object-fit:cover;display:block}
 .arf-tile-ik{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:20px;color:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
 .arf-hal{border:1px solid var(--arf-line);border-radius:12px;background:var(--arf-bg);padding:14px;min-width:0}
+/* Tahap 5: tombol & progres ZIP */
+.arf .arf-zip-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--arf-acc);
+  background:var(--arf-bg);color:var(--arf-acc);cursor:pointer;font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap}
+.arf .arf-zip-btn:disabled{opacity:.55;cursor:not-allowed}
+.arf-zip{margin:0 0 12px;padding:8px 12px;border-radius:10px;border:1px solid var(--arf-acc);color:var(--arf-fg);background:var(--arf-hover);font-size:12.5px;font-weight:600}
 /* Halaman Durasi (Gantt lama, warna inline dirancang utk latar terang = sama dgn PDF): di mode gelap tetap berlatar terang. */
 [data-theme="dark"] .fi .arf .arf-hal.gantt{background:#fff!important;color:#1e293b!important;border-color:#cbd5e1!important;color-scheme:light}
 .arf-hal-j{font-weight:800;font-size:15px;color:var(--arf-fg);margin-bottom:12px}

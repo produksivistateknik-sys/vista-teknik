@@ -78,3 +78,64 @@ export async function downloadFotoSebagaiZip(
 export function sanitizeNamaFile(nama: string): string {
   return (nama || 'tanpa_nama').replace(/[\\/:*?"<>|]/g, '_').trim() || 'tanpa_nama'
 }
+
+// ── ZIP ARSIP (4 Des 2026, redesign Arsip tahap 5) ──
+// Unduh foto Quality Center panel arsip sbg ZIP DI BROWSER (langsung dari R2 - tanpa beban server Supabase; insiden RAM 2 Des).
+// Aturan (keputusan user): hanya per panel & per bagian; maks BATAS_ZIP_FILE berkas / BATAS_ZIP_BYTE total; tanpa kompresi (JPEG/MP4
+// tidak mengecil); video > BATAS_ZIP_VIDEO_BYTE dilewati & dicatat; URL yang sama hanya sekali; berkas gagal dilewati & dicatat di
+// _catatan-unduhan.txt. Pemanggil menampilkan progres N/total.
+export const BATAS_ZIP_FILE = 200
+export const BATAS_ZIP_BYTE = 300 * 1024 * 1024
+export const BATAS_ZIP_VIDEO_BYTE = 50 * 1024 * 1024
+export type ItemZipArsip = { url: string; path: string; video?: boolean }
+export type HasilZipArsip = { berhasil: number; dilewati: { path: string; alasan: string }[]; ditolak?: string }
+
+/** Rencana isi ZIP: buang URL ganda; tolak bila jumlah berkas > batas (pemanggil menyarankan unduh per bagian). */
+export function rencanaZipArsip(items: ItemZipArsip[]): { isi: ItemZipArsip[]; ditolak?: string } {
+  const lihat = new Set<string>()
+  const isi = items.filter((it) => it.url && !lihat.has(it.url) && (lihat.add(it.url), true))
+  if (isi.length > BATAS_ZIP_FILE) return { isi, ditolak: `Isi ${isi.length} berkas melebihi batas ${BATAS_ZIP_FILE} berkas per ZIP - unduh per bagian.` }
+  return { isi }
+}
+
+export async function unduhZipArsip(items: ItemZipArsip[], namaZip: string, onProgres?: (selesai: number, total: number) => void): Promise<HasilZipArsip> {
+  const { isi, ditolak } = rencanaZipArsip(items)
+  if (ditolak) return { berhasil: 0, dilewati: [], ditolak }
+  const zip = new JSZip()
+  const dilewati: { path: string; alasan: string }[] = []
+  let total = 0, berhasil = 0
+  for (let i = 0; i < isi.length; i++) {
+    const it = isi[i]
+    try {
+      if (it.video) {
+        const h = await fetch(it.url, { method: 'HEAD', cache: 'no-store' }).catch(() => null)
+        const n = Number(h?.headers.get('content-length') || 0)
+        if (n > BATAS_ZIP_VIDEO_BYTE) { dilewati.push({ path: it.path, alasan: `video ${Math.round(n / 1048576)} MB > 50 MB` }); onProgres?.(i + 1, isi.length); continue }
+      }
+      const res = await fetch(it.url, FETCH_DOWNLOAD)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const blob = await res.blob()
+      if (it.video && blob.size > BATAS_ZIP_VIDEO_BYTE) { dilewati.push({ path: it.path, alasan: `video ${Math.round(blob.size / 1048576)} MB > 50 MB` }); onProgres?.(i + 1, isi.length); continue }
+      if (total + blob.size > BATAS_ZIP_BYTE) { dilewati.push({ path: it.path, alasan: 'batas ukuran ZIP 300 MB tercapai' }); onProgres?.(i + 1, isi.length); continue }
+      total += blob.size
+      zip.file(it.path, blob, { binary: true })
+      berhasil++
+    } catch (err) {
+      console.error('unduhZipArsip: berkas dilewati', it.url, err)
+      dilewati.push({ path: it.path, alasan: 'gagal diunduh (' + alasanGagal(err) + ')' })
+    }
+    onProgres?.(i + 1, isi.length)
+  }
+  if (dilewati.length) zip.file('_catatan-unduhan.txt', 'Berkas yang TIDAK ikut di ZIP ini:\r\n' + dilewati.map((d) => `- ${d.path}: ${d.alasan}`).join('\r\n') + '\r\n')
+  if (berhasil === 0) return { berhasil, dilewati, ditolak: 'Tidak ada berkas yang berhasil diunduh.' }
+  const content = await zip.generateAsync({ type: 'blob', compression: 'STORE' })
+  const blobUrl = URL.createObjectURL(content)
+  const a = document.createElement('a')
+  a.href = blobUrl
+  a.download = namaZip
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 4000)
+  return { berhasil, dilewati }
+}

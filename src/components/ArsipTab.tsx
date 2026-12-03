@@ -3,7 +3,8 @@ import { supabase } from '../lib/supabase'
 import { activityLogService } from '../services/activityLogService'
 import { DIVISI_CONFIG } from '../constants/panelTypes'
 import { FotoZoomViewer } from './FotoZoomViewer'
-import { isVideoFoto, isGenericFoto } from '../lib/mediaThumb'
+import { isVideoFoto, isGenericFoto, ekstensiMedia } from '../lib/mediaThumb'
+import { unduhZipArsip, sanitizeNamaFile, BATAS_ZIP_FILE, type ItemZipArsip } from '../lib/downloadHelpers'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { buildDayColumns, colIndexForDate, gambarTimelineGanttPdf, type BarisGanttPdf } from '../lib/ganttArsipPdf'
@@ -16,7 +17,7 @@ import { muatItemRekap, type ItemRekap } from '../lib/rekapPermintaanArsip'
 import { muatKoreksiDisetujui, type KoreksiPermintaan } from '../lib/koreksiPermintaan'
 import { susunRekapTampil } from '../lib/rekapTampil'
 import { TabelRekapPermintaan } from './RekapPermintaanTabel'
-import { bagianQualityCenter, totalFotoUnik, pisahDokumenPanel, normNama, type FotoArsip, type GrupFoto, type KunciBagian } from '../lib/arsipFoto'
+import { bagianQualityCenter, totalFotoUnik, pisahDokumenPanel, normNama, type FotoArsip, type GrupFoto, type KunciBagian, type BagianQc } from '../lib/arsipFoto'
 import { labelDivisi, teksTeratasi } from '../lib/kendalaProduksi'
 
 const QC_STATUS_LABEL:Record<string,{label:string,color:string,bg:string}>={
@@ -67,20 +68,57 @@ export function ArsipTab({user,refetchWO}:any){
       setRekapPanel(r=>({...r,[p.id]:{status:"galat",items:[],koreksi:{},pesan:pesanGalat(e)}}));
     }
   };
-  const muatPengunggah=async(paksa=false)=>{
-    if((divisiPengunggah&&!paksa)||muatPengunggahRef.current)return;
+  const muatPengunggah=async(paksa=false):Promise<Map<string,string>|null>=>{
+    if(divisiPengunggah&&!paksa)return divisiPengunggah;
+    if(muatPengunggahRef.current)return null;
     muatPengunggahRef.current=true;
     try{
       const rows=await fetchAllPaged((from,to)=>supabase.from("pekerja").select("id,nama,divisi").order("id").range(from,to));
       const m=new Map<string,string>();
       (rows||[]).forEach((r:{nama?:string|null;divisi?:string|null})=>{const k=normNama(r.nama);if(k&&r.divisi&&!m.has(k))m.set(k,r.divisi);});
       setDivisiPengunggah(m);setGalatPengunggah(null);
+      return m;
     }catch(e){
       console.error("[Arsip] gagal memuat divisi pengunggah foto:",e);
       setGalatPengunggah("Divisi pengunggah galeri panel gagal dibaca - foto galeri panel ditampilkan di Lainnya. "+pesanGalat(e));
-      setDivisiPengunggah(new Map());
+      const kosong=new Map<string,string>();
+      setDivisiPengunggah(kosong);
+      return kosong;
     }finally{muatPengunggahRef.current=false;}
   };
+  // (tahap 5) ZIP foto Quality Center - per panel (semua bagian) & per bagian; unduh di browser langsung dari R2 (lib/downloadHelpers
+  // unduhZipArsip: maks 200 berkas / 300 MB, tanpa kompresi, video > 50 MB dilewati, URL ganda sekali). Hak unduh = hak lihat Arsip.
+  const[zipProg,setZipProg]=useState<{label:string;selesai:number;total:number}|null>(null);
+  const isiZip=(bagian:BagianQc[]):ItemZipArsip[]=>bagian.flatMap(b=>b.grup.flatMap(g=>g.foto.map((f,i)=>({
+    url:f.url,video:isVideoFoto(f as any),
+    path:`${sanitizeNamaFile(b.label)}/${sanitizeNamaFile(g.judul)}/${String(i+1).padStart(3,"0")}.${ekstensiMedia(f as any)}`,
+  }))));
+  const unduhZip=async(p:any,kunci:KunciBagian|null)=>{
+    if(zipProg)return;
+    const pf=penuh[p.id];if(!pf)return;
+    const peta=(await muatPengunggah())||divisiPengunggah||new Map<string,string>();
+    const semua=bagianQualityCenter(pf,peta);
+    const pilih=kunci?semua.filter(b=>b.kunci===kunci):semua;
+    const items=isiZip(pilih);
+    if(!items.length){alert("Tidak ada foto untuk diunduh.");return;}
+    const nama=sanitizeNamaFile(`Arsip_WO-${p.wo_number_snapshot||"tanpa"}_${p.nama}${kunci?"_"+(pilih[0]?.label||kunci):""}`)+".zip";
+    const label=kunci?`${p.nama} - ${pilih[0]?.label||kunci}`:p.nama;
+    setZipProg({label,selesai:0,total:items.length});
+    try{
+      const h=await unduhZipArsip(items,nama,(selesai,total)=>setZipProg({label,selesai,total}));
+      if(h.ditolak)alert("ZIP tidak dibuat: "+h.ditolak);
+      else if(h.dilewati.length)alert(`ZIP berisi ${h.berhasil} berkas. ${h.dilewati.length} berkas dilewati (lihat _catatan-unduhan.txt di dalam ZIP).`);
+    }catch(e){
+      console.error("[Arsip] gagal membuat ZIP:",e);
+      alert("Gagal membuat ZIP: "+pesanGalat(e));
+    }finally{setZipProg(null);}
+  };
+  const tombolZip=(p:any,kunci:KunciBagian|null,teks:string)=>(
+    <button className="arfBtn arf-zip-btn" disabled={!!zipProg||!penuh[p.id]} onClick={()=>unduhZip(p,kunci)}
+      title={`Unduh foto sebagai ZIP (maks ${BATAS_ZIP_FILE} berkas / 300 MB; video > 50 MB dilewati)`}>
+      <i className="ti ti-file-zip" aria-hidden="true"/> {teks}
+    </button>
+  );
   const memuatRef=useRef<Set<number|null>>(new Set()); // WO yang baris penuhnya sedang dimuat (penjaga klik ganda)
   const genRef=useRef<Record<string,number>>({}); // generasi muat per WO: Coba lagi membatalkan hasil muat lama
   // status WO utk badge Diarsipkan Penuh + penanda galat baca (satu state, satu setState per hasil)
@@ -426,6 +464,7 @@ export function ArsipTab({user,refetchWO}:any){
         {g.complete_at&&<span className="ket">Selesai: {fmtTgl(g.complete_at)}</span>}
         {g.updated_by&&<span className="ket">oleh {g.updated_by}</span>}
         <span className="ket">Total {totalFotoUnik(bagian)} foto (foto yang dipakai bersama dihitung sekali)</span>
+        {b?(b.jumlah>0&&tombolZip(p,b.kunci,"Unduh ZIP bagian ini")):tombolZip(p,null,"Unduh ZIP semua bagian")}
       </div>
       {!b?(
         <div className="arf-grid">
@@ -513,6 +552,7 @@ export function ArsipTab({user,refetchWO}:any){
           return <JalurArsip langkah={langkah}/>;
         })()}
 
+        {zipProg&&<div role="status" aria-live="polite" className="arf-zip">Menyiapkan ZIP {zipProg.label}: {zipProg.selesai}/{zipProg.total} berkas… (jangan tutup halaman)</div>}
         {loading?(
           <div className="arf-kosong">Memuat arsip...</div>
         ):!woBuka?(
@@ -582,6 +622,7 @@ export function ArsipTab({user,refetchWO}:any){
                   <span className="nm">{p.nama}</span>
                   <span className={"arf-lc "+nadaQc(p.qc_status)}>QC: {qi.label}</span>
                   <span className="ket">Progres {p.progress_snapshot??0}% · diarsipkan {p.diarsipkan_oleh||"—"} · {p.diarsipkan_pada?new Date(p.diarsipkan_pada).toLocaleDateString("id-ID"):"—"}</span>
+                  {tombolZip(p,null,"Unduh ZIP foto")}
                   {canUnarsip&&(
                     <button className="arfBtn arf-unarsip" onClick={()=>unarsipkan(p)} disabled={unarsipLoadingId===p.id}>
                       {unarsipLoadingId===p.id?"⏳...":"↩ Unarchive"}
