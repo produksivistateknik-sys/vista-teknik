@@ -54,6 +54,17 @@ export const nadaKartu = (j: JumlahAktivitas): NadaKartu =>
 
 const SELISIH_MIN = 0.001
 const BATAS_BASI_MS = 12 * 3600000 // sama dgn tutup_timer_kelewat_12jam
+// (3 Des 2026) Chip proses di kartu: berdenyut biru bila proses itu punya baris BERJALAN (kategori yang SAMA dgn hitungan
+// "N berjalan" - hanya hari ini); jingga bila SEMUA timer berjalan proses itu sudah lewat ambang (mungkin lupa Stop).
+// Dihitung dari b.jalan[].mulai yang sudah ada - tanpa query baru.
+export const AMBANG_TIMER_LAMA_JAM = 8
+export type StatusChipProses = 'jalan' | 'lama' | null
+export function statusChipProses(baris: BarisAktivitas[], sekarangMs: number = Date.now()): StatusChipProses {
+  const mulai = baris.filter((b) => b.kategori === 'berjalan').flatMap((b) => b.jalan.map((j) => Date.parse(j.mulai)))
+  if (!baris.some((b) => b.kategori === 'berjalan')) return null
+  const ambang = AMBANG_TIMER_LAMA_JAM * 3600000
+  return mulai.length > 0 && mulai.every((m) => Number.isFinite(m) && sekarangMs - m > ambang) ? 'lama' : 'jalan'
+}
 const URUTAN_TAHAP = [...ALL_PROSES, 'NAMEPLATE', 'YELLOWMARK']
 const URUTAN_KATEGORI: Record<KategoriAktivitas, number> = { berjalan: 0, progres: 1, dimulai: 2, lagi: 3, selesai: 4 }
 const KET_WAKTU_TERAKHIR = 'berdasarkan waktu terakhir'
