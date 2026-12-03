@@ -93,7 +93,8 @@ export function ArsipTab({user,refetchWO}:any){
   const[expandedWo,setExpandedWo]=useState<Record<string,boolean>>({}); // (tahap 2) = WO yang foldernya pernah dibuka (utk Coba lagi)
   // (3 Des 2026, tahap 2) lokasi folder: Arsip > WO > Panel > folder isi (Gambar WO / Rekap). Quality Center & Durasi masih modal lama.
   const[jalur,setJalur]=useState<{wo?:number|null;panel?:number;folder?:"gambar"|"rekap"}>({}); // wo null = panel tanpa WO
-  const memuatRef=useRef<Set<number|null>>(new Set()); // WO yang baris penuhnya sedang dimuat (penjaga klik/Coba lagi ganda)
+  const memuatRef=useRef<Set<number|null>>(new Set()); // WO yang baris penuhnya sedang dimuat (penjaga klik ganda)
+  const genRef=useRef<Record<string,number>>({}); // generasi muat per WO: Coba lagi membatalkan hasil muat lama
   // status WO utk badge Diarsipkan Penuh + penanda galat baca (satu state, satu setState per hasil)
   const[statusWo,setStatusWo]=useState<{map:Record<number,boolean>;galat:boolean;dimuat:boolean}>({map:{},galat:false,dimuat:false});
   const woArchivedMap=statusWo.map;
@@ -296,20 +297,25 @@ export function ArsipTab({user,refetchWO}:any){
   // paksa=true (Coba lagi): abaikan penuh/hilang lama (baru saja dikosongkan).
   const muatPenuhWo=async(woId:number|null,daftar:PanelArsipRingan[]=panelList,paksa=false)=>{
     const ids=daftar.filter(p=>p.wo_id===woId&&(paksa||(!penuh[p.id]&&!hilang[p.id]))).map(p=>p.id);
-    if(!ids.length||memuatRef.current.has(woId))return;
+    if(!ids.length||(memuatRef.current.has(woId)&&!paksa))return;
     memuatRef.current.add(woId);
+    const kunci=String(woId);
+    const gen=(genRef.current[kunci]||0)+1;genRef.current[kunci]=gen;
+    const basi=()=>genRef.current[kunci]!==gen;
     setMuatWo(m=>({...m,[String(woId)]:"muat"}));
     try{
       const rows=await muatPanelArsipPenuh(ids);
+      if(basi())return; // sudah ada muat yang lebih baru (Coba lagi)
       setPenuh(prev=>{const n={...prev};rows.forEach((r)=>{n[Number(r.id)]=r;});return n;});
       const ada=new Set(rows.map(r=>Number(r.id)));
       const tak=ids.filter(id=>!ada.has(id));
       if(tak.length)setHilang(h=>{const n={...h};tak.forEach(id=>{n[id]=true;});return n;});
       setMuatWo(m=>{const n={...m};delete n[String(woId)];return n;});
     }catch(e){
+      if(basi())return;
       console.error("[Arsip] gagal memuat rincian panel WO",woId,e);
       setMuatWo(m=>({...m,[String(woId)]:"galat"}));
-    }finally{memuatRef.current.delete(woId);}
+    }finally{if(!basi())memuatRef.current.delete(woId);}
   };
   useEffect(()=>{fetchPanelArsip(true);},[]);
 
@@ -332,8 +338,7 @@ export function ArsipTab({user,refetchWO}:any){
     setUnarsipLoadingId(p.id);
     // (12 Okt 2026) lewat unarsip_panel_aman: sekaligus menyambung kembali permintaan barang panel ini.
     const{error}=await supabase.rpc("unarsip_panel_aman" as any,{p_panel_id:p.id} as any);
-    setUnarsipLoadingId(null);
-    if(error){alert("Gagal unarchive: "+error.message);return;}
+    if(error){setUnarsipLoadingId(null);alert("Gagal unarchive: "+error.message);return;}
     const sess=JSON.parse(localStorage.getItem("vista_admin_session")||"{}");
     const uname=user?.name||user?.nama||sess?.nama||"Admin";
     await activityLogService.insert({
@@ -342,6 +347,7 @@ export function ArsipTab({user,refetchWO}:any){
       module:"wo",halaman:"Manajemen WO",proyek:p.proyek_snapshot||"",panel:p.nama,wo_number:p.wo_number_snapshot||"",
     });
     setPanelList(prev=>prev.filter((x:any)=>x.id!==p.id));
+    setUnarsipLoadingId(null); // (tinjauan) tombol baru aktif lagi setelah log & daftar diperbarui - cegah klik ganda
     const sisaWo=panelList.filter(x=>x.wo_id===p.wo_id&&x.id!==p.id).length;
     setJalur(j=>j.panel===p.id?(sisaWo>0?{wo:p.wo_id}:{}):j);
     setPenuh(prev=>{const n={...prev};delete n[p.id];return n;});
@@ -377,7 +383,7 @@ export function ArsipTab({user,refetchWO}:any){
   const ketTungguOf=(p:{id:number},woId:number|null)=>hilang[p.id]?"Panel ini tidak ada lagi di arsip (mungkin sudah di-Unarchive) - muat ulang halaman":muatWo[String(woId)]==="galat"?"Gagal memuat rincian panel - tekan Coba lagi":"Memuat rincian panel...";
   // Daftar dokumen gambar teknik satu WO (semua revisi, Berlaku hijau) - tampilan sama dgn sebelumnya.
   const dokumenWo=(woId:number|null)=>{
-    const docs=wiList.filter((w:any)=>w.wo_id===woId);
+    const docs=woId==null?[]:wiList.filter((w:any)=>w.wo_id===woId);
     if(docs.length===0)return <div className="arf-kosong">Belum ada dokumen gambar teknik untuk WO ini.</div>;
     return(
       <div className="arf-dok">
@@ -428,11 +434,13 @@ export function ArsipTab({user,refetchWO}:any){
         <div style={{position:"absolute" as const,right:60,bottom:-40,width:100,height:100,borderRadius:"50%",background:"#1d4ed812"}}/>
       </div>
 
+      <div>{/* pembungkus: banner bukan anak langsung .arf (aturan gelap globalCss .fi > div > div memaksa warna kartu) */}
       {[galatDaftar,galatDokumen,galatStatusWo?"Gagal memuat status WO - badge Diarsipkan Penuh mungkin tidak tepat.":null].filter(Boolean).map((g,i)=>(
         <div key={i} role="alert" className="arf-galat">
           {g} <button className="arfBtn arf-ulang" onClick={()=>{cobaLagi();}}>Coba lagi</button>
         </div>
       ))}
+      </div>
       <div>
         {(()=>{
           const langkah:LangkahJalur[]=[{label:"Arsip",onBuka:()=>keJalur({})}];
@@ -457,7 +465,7 @@ export function ArsipTab({user,refetchWO}:any){
                 const woPenuh=!!woArchivedMap[g.wo_id];
                 return(
                   <KotakFolder key={String(g.wo_id)} judul={g.wo_number?"WO "+g.wo_number:"Tanpa WO"} sub={<>{g.proyek||"—"}<br/>{g.panels.length} panel diarsipkan</>}
-                    lencana={statusWo.dimuat?[woPenuh?{teks:"Diarsipkan Penuh",nada:"merah"}:{teks:"Sebagian Diarsip - WO masih aktif",nada:"kuning"}]:[]}
+                    lencana={statusWo.dimuat&&g.wo_id!=null?[woPenuh?{teks:"Diarsipkan Penuh",nada:"merah"}:{teks:"Sebagian Diarsip - WO masih aktif",nada:"kuning"}]:[]}
                     onBuka={()=>bukaWo(g.wo_id)}/>
                 );
               })}
@@ -468,7 +476,7 @@ export function ArsipTab({user,refetchWO}:any){
           <>
             <div className="arf-kepala">
               <span className="nm">{woBuka.wo_number?"WO "+woBuka.wo_number:"Tanpa WO"}{woBuka.proyek?" — "+woBuka.proyek:""}</span>
-              {statusWo.dimuat&&<span className={"arf-lc "+(woArchivedMap[woBuka.wo_id]?"merah":"kuning")}>{woArchivedMap[woBuka.wo_id]?"Diarsipkan Penuh":"Sebagian Diarsip - WO masih aktif"}</span>}
+              {statusWo.dimuat&&woBuka.wo_id!=null&&<span className={"arf-lc "+(woArchivedMap[woBuka.wo_id]?"merah":"kuning")}>{woArchivedMap[woBuka.wo_id]?"Diarsipkan Penuh":"Sebagian Diarsip - WO masih aktif"}</span>}
               <span className="ket">{woBuka.panels.length} panel diarsipkan</span>
             </div>
             {muatWo[String(woBuka.wo_id)]==="galat"&&(
@@ -503,7 +511,7 @@ export function ArsipTab({user,refetchWO}:any){
             const qi=qcLabelOf(p);
             const fotoCount=pf?totalFotoQualityCenter(pf):null;
             const ketTunggu=ketTungguOf(p,woBuka.wo_id);
-            const nDok=wiList.filter((w:any)=>w.wo_id===woBuka.wo_id).length;
+            const nDok=woBuka.wo_id==null?0:wiList.filter((w:any)=>w.wo_id===woBuka.wo_id).length;
             return(
               <>
                 <div className="arf-kepala">

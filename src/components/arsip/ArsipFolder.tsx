@@ -19,7 +19,7 @@ export const CSS_ARSIP_FOLDER = `
 .arf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .arf .arf-f{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:120px;padding:14px;border:1px solid var(--arf-line);border-radius:12px;
   background:var(--arf-bg);color:var(--arf-fg);font:inherit;text-align:left;cursor:pointer;min-width:0;width:100%}
-.arf .arf-f:hover{background:var(--arf-hover)}
+.arf .arf-f:not([disabled]):hover{background:var(--arf-hover)}
 .arf .arfBtn:focus-visible{outline:2px solid var(--arf-acc);outline-offset:2px}
 .arf .arf-f[disabled]{opacity:.55;cursor:not-allowed}
 .arf .arf-f.kosong .ik{color:var(--arf-mute)}
@@ -48,6 +48,8 @@ export const CSS_ARSIP_FOLDER = `
 .arf-rev.ok{border-color:var(--arf-hijau);background:var(--arf-hijau-bg)}
 .arf-rev-k{font-size:11.5px;color:var(--arf-mute);margin-top:2px;overflow-wrap:anywhere}
 .arf .arf-lihat{background:none;border:0;color:var(--arf-acc);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;min-height:40px;padding:0 6px;white-space:nowrap;border-radius:6px}
+/* .arf = anak langsung .fi: globalCss gelap memaksa warna kartu -> kembalikan transparan (kotak folder tetap berlatar kartu) */
+[data-theme="dark"] .fi > div.arf{background-color:transparent!important;border-color:transparent!important}
 [data-theme="dark"] .arf .arf-hdr{background:linear-gradient(135deg,#16213a,#1b2b4d)!important;border-color:#2a3a5c!important}
 @media (max-width:420px){.arf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.arf .arf-f{min-height:110px;padding:12px}.arf-f .ik{font-size:32px}}
 `
