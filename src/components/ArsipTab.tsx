@@ -48,8 +48,8 @@ export function ArsipTab({user,refetchWO}:any){
   const[divisiPengunggah,setDivisiPengunggah]=useState<Map<string,string>|null>(null);
   const[galatPengunggah,setGalatPengunggah]=useState<string|null>(null);
   const muatPengunggahRef=useRef(false);
-  const muatPengunggah=async()=>{
-    if(divisiPengunggah||muatPengunggahRef.current)return;
+  const muatPengunggah=async(paksa=false)=>{
+    if((divisiPengunggah&&!paksa)||muatPengunggahRef.current)return;
     muatPengunggahRef.current=true;
     try{
       const rows=await fetchAllPaged((from,to)=>supabase.from("pekerja").select("id,nama,divisi").order("id").range(from,to));
@@ -85,13 +85,20 @@ export function ArsipTab({user,refetchWO}:any){
   //    "packing mulai" di manapun, user sudah setuju pakai tanggal packing_done_at ini).
   const[ganttDetailPanel,setGanttDetailPanel]=useState<any>(null);
   const[ganttLoading,setGanttLoading]=useState(false);
+  const[ganttGalat,setGanttGalat]=useState<string|null>(null);
   // Data mentah arsip utk bar mulai->selesai (7 Okt 2026); bar dihitung hitungGanttArsip (lib/ganttArsip.ts).
   const[ganttData,setGanttData]=useState<DataGanttArsip|null>(null);
   const[ganttKendala,setGanttKendala]=useState<any[]>([]);
 
+  // (tahap 3, tinjauan) token generasi: buka Durasi panel lain sebelum muat selesai -> hasil muat lama DIBUANG (dulu bisa menimpa
+  // data panel baru & ikut terekspor PDF berkop panel lain). Galat tampil di halaman (+ Coba lagi), bukan "belum ada data".
+  const ganttTokenRef=useRef(0);
   const openGanttDetail=async(p:any)=>{
+    const token=++ganttTokenRef.current;
+    const basi=()=>token!==ganttTokenRef.current;
     setGanttDetailPanel(p);
     setGanttLoading(true);
+    setGanttGalat(null);
     setGanttData(null);
     setGanttKendala([]);
     const pageSize=1000;
@@ -101,7 +108,8 @@ export function ArsipTab({user,refetchWO}:any){
     let from=0;
     for(;;){
       const{data,error}=await supabase.from("fcs_timer_kerja_archived").select("proses,tahap,kode_komponen,mulai,selesai,progress").eq("panel_id",p.id).range(from,from+pageSize-1);
-      if(error){alert("Gagal memuat data timer: "+error.message);setGanttLoading(false);return;}
+      if(basi())return;
+      if(error){console.error("[Arsip Gantt] gagal memuat timer:",error);setGanttGalat("Gagal memuat data timer: "+error.message);setGanttLoading(false);return;}
       allTimer=allTimer.concat(data??[]);
       if(!data||data.length<pageSize)break;
       from+=pageSize;
@@ -112,7 +120,8 @@ export function ArsipTab({user,refetchWO}:any){
     from=0;
     for(;;){
       const{data,error}=await supabase.from("progress_checkpoint_log_archived").select("proses,kode_komponen,checkpoint,ts,tanggal").eq("panel_id",p.id).range(from,from+pageSize-1);
-      if(error){alert("Gagal memuat data pasang komponen: "+error.message);setGanttLoading(false);return;}
+      if(basi())return;
+      if(error){console.error("[Arsip Gantt] gagal memuat checkpoint:",error);setGanttGalat("Gagal memuat data pasang komponen: "+error.message);setGanttLoading(false);return;}
       allCp=allCp.concat(data??[]);
       if(!data||data.length<pageSize)break;
       from+=pageSize;
@@ -131,7 +140,8 @@ export function ArsipTab({user,refetchWO}:any){
           catatan:k.teks+(k.teratasi_pada?" ("+teksTeratasi(k)+")":" (belum selesai)")})),
         ...kLama,
       ].sort((a,b)=>(a.tanggal||"").localeCompare(b.tanggal||""));
-    }catch(err:any){console.error("[Arsip Gantt] gagal memuat kendala:",err);alert("Gagal memuat catatan kendala: "+(err?.message||err));setGanttLoading(false);return;}
+    }catch(err){if(basi())return;console.error("[Arsip Gantt] gagal memuat kendala:",err);setGanttGalat("Gagal memuat catatan kendala: "+pesanGalat(err));setGanttLoading(false);return;}
+    if(basi())return;
     setGanttData({timer:allTimer,checkpoint:allCp});
     setGanttKendala(kendalaAll);
     setGanttLoading(false);
@@ -356,8 +366,8 @@ export function ArsipTab({user,refetchWO}:any){
       {fotos.map((f,fi)=>{
         const fVideo=isVideoFoto(f as any);const fGeneric=isGenericFoto(f as any);
         return(
-          <button type="button" key={f.url+fi} className="arfBtn arf-tile" title={(f.uploaded_by?`oleh ${f.uploaded_by}`:"")+(f.uploaded_at?` · ${new Date(f.uploaded_at).toLocaleDateString("id-ID")}`:"")}
-            aria-label={`${label} foto ${fi+1}${f.uploaded_by?` oleh ${f.uploaded_by}`:""}`}
+          <button type="button" key={f.url+fi} className="arfBtn arf-tile" title={[f.uploaded_by?`oleh ${f.uploaded_by}`:"",f.uploaded_at?new Date(f.uploaded_at).toLocaleDateString("id-ID"):""].filter(Boolean).join(" · ")||undefined}
+            aria-label={`${label} ${fVideo?"video":fGeneric?"dokumen":"foto"} ${fi+1}${f.uploaded_by?` oleh ${f.uploaded_by}`:""}`}
             onClick={()=>{if(fGeneric)window.open(f.url,"_blank");else setLightbox({fotos,index:fi,label});}}>
             {fVideo?(<><video src={f.url} muted preload="metadata"/><i className="ti ti-player-play-filled arf-tile-ik" aria-hidden="true"/></>)
               :fGeneric?<i className="ti ti-file-text" style={{fontSize:22}} aria-hidden="true"/>
@@ -390,7 +400,7 @@ export function ArsipTab({user,refetchWO}:any){
     const fmtTgl=(iso:string)=>iso?new Date(iso).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})+" "+new Date(iso).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):"";
     const b=jalur.bagian?bagian.find(x=>x.kunci===jalur.bagian):null;
     return(<>
-      {galatPengunggah&&<div role="alert" className="arf-galat">{galatPengunggah}</div>}
+      {galatPengunggah&&<div role="alert" className="arf-galat">{galatPengunggah} <button className="arfBtn arf-ulang" onClick={()=>muatPengunggah(true)}>Coba lagi</button></div>}
       <div className="arf-kepala">
         <span className={"arf-lc "+(g.status==="complete"?"hijau":g.status==="in_progress"?"kuning":"abu")}>QC: {sb.label}</span>
         {g.todo_at&&<span className="ket">To Do: {fmtTgl(g.todo_at)}</span>}
@@ -480,7 +490,7 @@ export function ArsipTab({user,refetchWO}:any){
           if(woBuka&&panelBuka)langkah.push({label:panelBuka.nama,onBuka:()=>keJalur({wo:woBuka.wo_id,panel:panelBuka.id})});
           const LABEL_FOLDER={qc:"Quality Center",durasi:"Durasi pengerjaan",gambar:"Gambar WO",rekap:"Rekap permintaan barang"};
           if(woBuka&&panelBuka&&jalur.folder)langkah.push({label:LABEL_FOLDER[jalur.folder],onBuka:jalur.bagian?()=>keJalur({wo:woBuka.wo_id,panel:panelBuka.id,folder:jalur.folder}):undefined});
-          if(woBuka&&panelBuka&&jalur.folder==="qc"&&jalur.bagian){const pf0=penuh[panelBuka.id];const b=pf0?bagianQualityCenter(pf0,divisiPengunggah||new Map()).find(x=>x.kunci===jalur.bagian):null;langkah.push({label:b?.label||"Bagian"});}
+          if(woBuka&&panelBuka&&jalur.folder==="qc"&&jalur.bagian){const pf0=penuh[panelBuka.id];const b=pf0?bagianQualityCenter(pf0,divisiPengunggah||new Map()).find(x=>x.kunci===jalur.bagian):null;if(b)langkah.push({label:b.label});}
           return <JalurArsip langkah={langkah}/>;
         })()}
 
@@ -640,10 +650,10 @@ export function ArsipTab({user,refetchWO}:any){
         const ganttTh:any={padding:"7px 9px",border:"1px solid #cbd5e1",background:"#f8fafc",fontSize:9.5,fontWeight:800,color:"#475569",textTransform:"uppercase" as const,letterSpacing:.3};
         const ganttTd:any={padding:"6px 9px",border:"1px solid #e2e8f0",fontSize:10.5,verticalAlign:"middle" as const};
         const ganttDayTd:any={padding:"5px 3px",border:"1px solid #e2e8f0",fontSize:10.5,verticalAlign:"middle" as const,textAlign:"center" as const};
-        const exportBtnS:any={display:"inline-flex",alignItems:"center",gap:6,height:34,padding:"0 16px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer"};
+        const exportBtnS:any={display:"inline-flex",alignItems:"center",gap:6,minHeight:40,padding:"0 16px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer"};
 
         return(
-          <div className="arf-hal">
+          <div className="arf-hal gantt">
             <div className="arf-hal-j">{
               <div style={{display:"flex",alignItems:"center",gap:10}}>
                 <div style={{width:32,height:32,borderRadius:8,background:"#1d4ed8",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
@@ -657,7 +667,9 @@ export function ArsipTab({user,refetchWO}:any){
             }</div>
             <div style={{maxHeight:600,overflowY:"auto" as const}}>
               {ganttLoading?(
-                <div style={{textAlign:"center",padding:40,color:"#94a3b8",fontSize:12}}>Memuat data tracking...</div>
+                <div style={{textAlign:"center",padding:40,color:"#64748b",fontSize:12}}>Memuat data tracking...</div>
+              ):ganttGalat?(
+                <div role="alert" className="arf-galat">{ganttGalat} <button className="arfBtn arf-ulang" onClick={()=>openGanttDetail(ganttDetailPanel)}>Coba lagi</button></div>
               ):!hasAnyData?(
                 <div style={{textAlign:"center",padding:40,color:"#94a3b8",fontSize:12}}>
                   <i className="ti ti-chart-gantt" style={{fontSize:28,display:"block",marginBottom:8}}/>
@@ -777,7 +789,7 @@ export function ArsipTab({user,refetchWO}:any){
                     </div>
                   </div>
 
-                  <div style={{display:"flex",gap:8,marginTop:16}}>
+                  <div style={{display:"flex",flexWrap:"wrap" as const,gap:8,marginTop:16}}>
                     <button onClick={()=>exportGanttPdf(ganttDetailPanel,baris,ganttKendala)}
                       style={{...exportBtnS,border:"1px solid #fecaca",background:"#fef2f2",color:"#dc2626"}}>
                       <i className="ti ti-file-type-pdf" style={{fontSize:15}}/> Export PDF

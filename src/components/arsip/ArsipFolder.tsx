@@ -63,6 +63,8 @@ export const CSS_ARSIP_FOLDER = `
 .arf-tile img,.arf-tile video{width:100%;height:100%;object-fit:cover;display:block}
 .arf-tile-ik{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:20px;color:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
 .arf-hal{border:1px solid var(--arf-line);border-radius:12px;background:var(--arf-bg);padding:14px;min-width:0}
+/* Halaman Durasi (Gantt lama, warna inline dirancang utk latar terang = sama dgn PDF): di mode gelap tetap berlatar terang. */
+[data-theme="dark"] .fi .arf .arf-hal.gantt{background:#fff!important;color:#1e293b!important;border-color:#cbd5e1!important;color-scheme:light}
 .arf-hal-j{font-weight:800;font-size:15px;color:var(--arf-fg);margin-bottom:12px}
 @media (max-width:420px){.arf-galeri{grid-template-columns:repeat(3,minmax(0,1fr))}.arf-hal{padding:10px}}
 @media (max-width:420px){.arf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.arf .arf-f{min-height:110px;padding:12px}.arf-f .ik{font-size:32px}}

@@ -37,6 +37,8 @@ export const normNama = (s: unknown) => String(s ?? '').trim().toLowerCase()
 export function bagianQualityCenter(panel: any, divisiPengunggah: Map<string, string>): BagianQc[] {
   const cl = panel?.qc_checklist || {}
   const checklist = panel?.checklist || {}
+  // Catatan: memakai BOM SAAT INI (getEffCfgGlobal). Bila tipe panel sudah dihapus/diganti, nama komponen jatuh ke kode & komponen
+  // tahap tidak dikenali (foto tetap tampil di Assembling; total foto tetap benar).
   const cfg = getEffCfgGlobal(panel?.tipe)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const items: { kode: string; nama: string }[] = cfg ? cfg.wps.flatMap((w: any) => w.items) : []
@@ -60,6 +62,7 @@ export function bagianQualityCenter(panel: any, divisiPengunggah: Map<string, st
   const galeri = daftarFoto(panel?.pasang_komponen_photos)
   const galeriW = galeri.filter((f) => divisiPengunggah.get(normNama(f.uploaded_by)) === 'wiring_ctrl')
   const galeriA = galeri.filter((f) => divisiPengunggah.get(normNama(f.uploaded_by)) === 'assembling')
+  // Divisi lain (mis. wiring_pwr, mekanik) bukan salah satu bagian -> Lainnya (tidak ditebak). Nama pekerja dgn >1 divisi: 0 (cek 3 Des).
   const galeriL = galeri.filter((f) => !['wiring_ctrl', 'assembling'].includes(divisiPengunggah.get(normNama(f.uploaded_by)) || ''))
   if (galeriW.length) wiring.push({ kunci: 'w-galeri', judul: 'Galeri panel (diunggah Wiring Control)', foto: unik(galeriW) })
   if (galeriA.length) assembling.push({ kunci: 'a-galeri', judul: 'Galeri panel (diunggah Assembling)', foto: unik(galeriA) })
@@ -97,7 +100,7 @@ export function namaPanelDariJudul(judul: unknown): string | null {
 export function pisahDokumenPanel<T extends { judul?: unknown; panel_id?: unknown }>(docs: T[], panel: { id: number; nama: string }): { milikPanel: T[]; lainnya: T[] } {
   const milikPanel: T[] = [], lainnya: T[] = []
   for (const d of docs) {
-    if (d.panel_id != null && Number(d.panel_id) === Number(panel.id)) { milikPanel.push(d); continue }
+    if (d.panel_id != null) { if (Number(d.panel_id) === Number(panel.id)) milikPanel.push(d); continue } // terkait panel lain (mis. aktif)
     const nm = namaPanelDariJudul(d.judul)
     if (nm == null) lainnya.push(d)
     else if (normNama(nm) === normNama(panel.nama)) milikPanel.push(d)
