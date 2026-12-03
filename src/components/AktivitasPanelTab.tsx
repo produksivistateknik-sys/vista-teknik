@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAktivitasPanel } from '../hooks/useAktivitasPanel'
-import { nadaKartu, susunAktivitasHari, tanggalSebelum, type BarisAktivitas, type KartuAktivitas, type OperatorShift } from '../lib/aktivitasPanel'
+import { nadaKartu, susunAktivitasHari, tanggalSebelum, statusChipProses, AMBANG_TIMER_LAMA_JAM, type StatusChipProses, type BarisAktivitas, type KartuAktivitas, type OperatorShift } from '../lib/aktivitasPanel'
 import type { SumberShift } from '../lib/shiftSesi'
 import { hariKerjaWib } from '../lib/tanggalWib'
 import { aturanHp, ATRIBUT_MOBILE as M } from '../styles/responsif'
@@ -21,9 +21,9 @@ import { woOverallCcpAware } from '../lib/panelHelpers'
 const CSS = TOKEN_KARTU_STATUS + `
 .akp{--akp-card:var(--card-bg,#fff);--akp-fg:var(--text-primary,#141b2d);--akp-mute:#5d6679;--akp-line:var(--border-color,#e1e5ee);--akp-soft:var(--bg-secondary,#f7f8fb);
   --akp-acc:#2147d8;--akp-acc-soft:#e8edff;--akp-run:#0b66d6;--akp-run-soft:#e3efff;--akp-done:var(--ks-done);--akp-done-soft:var(--ks-done-soft);--akp-prog:var(--ks-prog);--akp-prog-soft:var(--ks-prog-soft);
-  --akp-lagi:#5b3aa6;--akp-lagi-soft:#efe7ff;--akp-bar:#e6e9f1;--akp-nb-berjalan:#e9f2ff;--akp-nb-progres:var(--ks-nb-progres);--akp-nb-selesai:var(--ks-nb-selesai);--akp-nb-netral:#f1f3f7;--akp-a-netral:#8b94a7;color:var(--akp-fg);text-align:left;font-size:14px;line-height:1.45;padding:16px;display:flex;flex-direction:column;gap:14px}
+  --akp-lagi:#5b3aa6;--akp-lagi-soft:#efe7ff;--akp-lama:#a04a07;--akp-lama-soft:#fff1e0;--akp-bar:#e6e9f1;--akp-nb-berjalan:#e9f2ff;--akp-nb-progres:var(--ks-nb-progres);--akp-nb-selesai:var(--ks-nb-selesai);--akp-nb-netral:#f1f3f7;--akp-a-netral:#8b94a7;color:var(--akp-fg);text-align:left;font-size:14px;line-height:1.45;padding:16px;display:flex;flex-direction:column;gap:14px}
 [data-theme="dark"] .akp{--akp-mute:#9aa5bf;--akp-acc:#7f9bff;--akp-acc-soft:#202c57;--akp-run:#6db0ff;--akp-run-soft:#18304f;
-  --akp-lagi:#c3adff;--akp-lagi-soft:#2a2147;--akp-bar:#27304d;--akp-nb-berjalan:#1b3253;--akp-nb-netral:#262b38;--akp-a-netral:#6b7690}
+  --akp-lagi:#c3adff;--akp-lagi-soft:#2a2147;--akp-lama:#fdba74;--akp-lama-soft:#3b2410;--akp-bar:#27304d;--akp-nb-berjalan:#1b3253;--akp-nb-netral:#262b38;--akp-a-netral:#6b7690}
 .akp *{box-sizing:border-box}
 .akp-top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
 .akp h2{margin:0;font-size:20px;font-weight:700;color:var(--akp-fg);text-align:left}
@@ -95,6 +95,14 @@ ${aturanHp(820, `.akp-grid{grid-template-columns:minmax(0,1fr)}`)}
 /* isi kartu tetap permukaan terang di atas latar berwarna */
 .akp-kartu .akp-it,.akp-kartu .akp-chip,.akp-kartu .akp-pill.nol,.akp-kartu .akp-pill.dimulai{background:var(--akp-card)}
 .akp-kosong{padding:40px 16px;text-align:center;color:var(--akp-mute);border:1px dashed var(--akp-line);border-radius:14px}
+/* Chip proses berjalan (3 Des 2026): denyut = pseudo-elemen (opacity+transform saja), kartu overflow:hidden -> tanpa scroll samping */
+.akp-kartu .akp-chip.akp-chip-jalan{position:relative;background:var(--akp-run-soft);color:var(--akp-run);border-color:var(--akp-run);font-weight:700}
+.akp-kartu .akp-chip.akp-chip-lama{background:var(--akp-lama-soft);color:var(--akp-lama);border-color:var(--akp-lama)}
+.akp-chip-titik{display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px}
+.akp-chip-jalan::after{content:"";position:absolute;inset:0;border-radius:6px;box-shadow:0 0 0 2px currentColor;opacity:0;transform:scale(1);animation:akp-chip-denyut 1.8s ease-out infinite;pointer-events:none}
+@keyframes akp-chip-denyut{0%{opacity:.6;transform:scale(1)}70%{opacity:0;transform:scale(1.14)}100%{opacity:0;transform:scale(1.14)}}
+@media (prefers-reduced-motion: reduce){.akp-chip-jalan::after{animation:none;opacity:0}}
+.akp-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 /* MODE MOBILE (12 Nov 2026, T1 - keputusan user): HANYA di bawah html[data-mobile="1"] (desktop tidak berubah). Ringkasan satu
    baris, filter digeser ke samping (ujung memudar), tombol min 44px, kartu & item lebih ringkas. Aksi tidak disembunyikan. */
 ${M} .akp{gap:12px}
@@ -203,6 +211,18 @@ function KelompokSingkat({ baris }: { baris: BarisAktivitas[] }) {
   )
 }
 
+// Chip proses (3 Des 2026): berdenyut biru bila ada timer berjalan di proses itu (kategori sama dgn "N berjalan", hanya hari
+// ini), jingga bila SEMUA timer berjalannya > AMBANG_TIMER_LAMA_JAM (lib/aktivitasPanel). Titik ● = tanda bukan-warna.
+function ChipProses({ proses, status }: { proses: string; status: StatusChipProses }) {
+  if (!status) return <span className="akp-chip">{proses}</span>
+  const ket = status === 'lama' ? `Berjalan lebih dari ${AMBANG_TIMER_LAMA_JAM} jam, cek apakah lupa Stop` : 'sedang berjalan'
+  return (
+    <span className={`akp-chip akp-chip-jalan${status === 'lama' ? ' akp-chip-lama' : ''}`} title={status === 'lama' ? ket : `${proses}: sedang berjalan`}>
+      <span className="akp-chip-titik" aria-hidden="true" />{status === 'lama' && <span aria-hidden="true">⚠ </span>}{proses}<span className="akp-sr"> ({ket})</span>
+    </span>
+  )
+}
+
 // petaWo (9 Nov 2026): deadline record WO tempat panel berada (lib/petaWo) - chip di baris "WO · proyek".
 function Kartu({ k, buka, onToggle, lampau, petaWo }: { k: KartuAktivitas; buka: boolean; onToggle: () => void; lampau: boolean; petaWo: PetaWo }) {
   const pil = (kelas: string, n: number, teks: string) => <span className={`akp-pill ${n > 0 ? kelas : 'nol'}`}>{n} {teks}</span>
@@ -221,7 +241,7 @@ function Kartu({ k, buka, onToggle, lampau, petaWo }: { k: KartuAktivitas; buka:
           {k.jumlah.lagi > 0 && pil('lagi', k.jumlah.lagi, 'dikerjakan lagi')}
           {k.jumlah.dimulai > 0 && pil('dimulai', k.jumlah.dimulai, 'belum ada progres')}
         </div>
-        <div className="akp-act">{k.tahap.map((t) => <span key={t.proses} className="akp-chip">{t.proses}</span>)}</div>
+        <div className="akp-act">{k.tahap.map((t) => <ChipProses key={t.proses} proses={t.proses} status={lampau ? null : statusChipProses(t.baris)} />)}</div>
       </button>
       {buka && (
         <div className="akp-body">
