@@ -1,9 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { activityLogService } from '../services/activityLogService'
-import { calcPanelProgress, getEffCfgGlobal, isKomponenTahapPasang } from '../lib/panelHelpers'
 import { DIVISI_CONFIG } from '../constants/panelTypes'
-import { Modal } from './ui/Primitives'
 import { FotoZoomViewer } from './FotoZoomViewer'
 import { isVideoFoto, isGenericFoto } from '../lib/mediaThumb'
 import jsPDF from 'jspdf'
@@ -14,6 +12,7 @@ import { siapkanKop, gambarKopPenuh, gambarKopRingkas, TINGGI_KOP_RINGKAS, type 
 import { fetchAllPaged } from '../lib/fetchAllPaged'
 import { muatDaftarArsip, muatPanelArsipPenuh, type PanelArsipRingan } from '../lib/arsipData'
 import { CSS_ARSIP_FOLDER, JalurArsip, KotakFolder, type LangkahJalur } from './arsip/ArsipFolder'
+import { bagianQualityCenter, totalFotoUnik, pisahDokumenPanel, normNama, type FotoArsip, type GrupFoto, type KunciBagian } from '../lib/arsipFoto'
 import { labelDivisi, teksTeratasi } from '../lib/kendalaProduksi'
 
 const QC_STATUS_LABEL:Record<string,{label:string,color:string,bg:string}>={
@@ -22,56 +21,7 @@ const QC_STATUS_LABEL:Record<string,{label:string,color:string,bg:string}>={
   complete:{label:"Complete",color:"#16a34a",bg:"#f0fdf4"},
 };
 
-const QC_ITEMS_ARSIP=[
-  {key:"fisik",label:"Pemeriksaan Fisik"},
-  {key:"spesifikasi",label:"Verifikasi Spesifikasi Komponen"},
-  {key:"baut",label:"Pengecekan Kekencangan Baut"},
-  {key:"test",label:"QC Test"},
-];
-
-// Section "progress+foto flat" - Nameplate/Yellowmark/Assembling/Warehouse/QS semuanya punya
-// bentuk sama persis (1 angka progress + 1 array foto langsung di kolom panels), beda dari QC
-// (checklist per-item) dan Wiring Control (per-komponen). Sama persis kolom yang dipakai
-// LaporanNameplateView/LaporanKomponenProgressView/LaporanPasangKomponenView.
-const QC_CENTER_SECTIONS_FLAT=[
-  {key:"nameplate",label:"Nameplate",icon:"🏷️",progressField:"nameplate_progress",fotoField:"nameplate_photos"},
-  {key:"yellowmark",label:"Yellowmark",icon:"🟡",progressField:"yellowmark_progress",fotoField:"yellowmark_photos"},
-  {key:"warehouse",label:"Warehouse",icon:"📦",progressField:"warehouse_progress",fotoField:"warehouse_photos"},
-  {key:"qs",label:"QS",icon:"📋",progressField:"qs_progress",fotoField:"qs_photos"},
-];
-
-// Baris & warna Gantt "Tracking Durasi Proses Produksi" + aturan mulai/selesai: lib/ganttArsip.ts
-// (7 Okt 2026, dipindah dari sini - satu sumber dgn PDF/Excel).
-
-
-// Daftar kode Box Control/Pintu yang relevan buat 1 panel (nama, bukan kode - kode beda-beda
-// per tipe panel) - persis sama logic komponenWiringPanel di LaporanWiringKomponenView. REVISI
-// (5 Agu 2026): pct sekarang kontribusi tahap WIRING ke progress PASANG KOMPONEN gabungan
-// (checklist[kode].pasangKomponenTahap.WIRING), bukan lagi progress["WIRING CONTROL"] yang
-// sekarang independen sepenuhnya dari pasang-komponen.
-const komponenWiringPanel=(panel:any)=>{
-  const cfg=getEffCfgGlobal(panel.tipe);
-  if(!cfg)return[];
-  const items=cfg.wps.flatMap((w:any)=>w.items);
-  return items
-    .filter((it:any)=>isKomponenTahapPasang(panel.tipe,it.nama)&&(panel.checklist?.[it.kode]?.qty||0)>0)
-    .map((it:any)=>{
-      const cl=panel.checklist?.[it.kode];
-      return{kode:it.kode,nama:it.nama,pct:cl?.pasangKomponenTahap?.WIRING?.progress||0,foto:cl?.fotoPemasangan||[]};
-    });
-};
-
-const totalFotoQualityCenter=(p:any):number=>{
-  const cl=p.qc_checklist||{};
-  let total=QC_ITEMS_ARSIP.reduce((s,item)=>s+((cl[item.key]?.foto||[]).length),0);
-  QC_CENTER_SECTIONS_FLAT.forEach(s=>{total+=(p[s.fotoField]||[]).length;});
-  total+=(p.pasang_komponen_photos||[]).length;
-  const checklist=p.checklist||{};
-  Object.entries(checklist).forEach(([,val]:any)=>{
-    if(val?.fotoPemasangan?.length)total+=val.fotoPemasangan.length;
-  });
-  return total;
-};
+// (3 Des 2026, tahap 3) QC_ITEMS_ARSIP / bagian Quality Center / jumlah foto pindah ke lib/arsipFoto (satu sumber, per bagian).
 
 const pesanGalat=(e:unknown)=>e instanceof Error?e.message:String((e as {message?:string})?.message??e)
 
@@ -92,14 +42,32 @@ export function ArsipTab({user,refetchWO}:any){
   const[unarsipLoadingId,setUnarsipLoadingId]=useState<number|null>(null);
   const[expandedWo,setExpandedWo]=useState<Record<string,boolean>>({}); // (tahap 2) = WO yang foldernya pernah dibuka (utk Coba lagi)
   // (3 Des 2026, tahap 2) lokasi folder: Arsip > WO > Panel > folder isi (Gambar WO / Rekap). Quality Center & Durasi masih modal lama.
-  const[jalur,setJalur]=useState<{wo?:number|null;panel?:number;folder?:"gambar"|"rekap"}>({}); // wo null = panel tanpa WO
+  const[jalur,setJalur]=useState<{wo?:number|null;panel?:number;folder?:"qc"|"durasi"|"gambar"|"rekap";bagian?:KunciBagian}>({}); // wo null = panel tanpa WO
+  // (tahap 3) divisi pengunggah galeri panel (pasang_komponen_photos) - tabel pekerja termasuk yang sudah dihapus, dimuat SEKALI
+  // saat folder Quality Center pertama dibuka. Galat -> galeri masuk "Lainnya" + pesan (tidak menebak divisi).
+  const[divisiPengunggah,setDivisiPengunggah]=useState<Map<string,string>|null>(null);
+  const[galatPengunggah,setGalatPengunggah]=useState<string|null>(null);
+  const muatPengunggahRef=useRef(false);
+  const muatPengunggah=async()=>{
+    if(divisiPengunggah||muatPengunggahRef.current)return;
+    muatPengunggahRef.current=true;
+    try{
+      const rows=await fetchAllPaged((from,to)=>supabase.from("pekerja").select("id,nama,divisi").order("id").range(from,to));
+      const m=new Map<string,string>();
+      (rows||[]).forEach((r:{nama?:string|null;divisi?:string|null})=>{const k=normNama(r.nama);if(k&&r.divisi&&!m.has(k))m.set(k,r.divisi);});
+      setDivisiPengunggah(m);setGalatPengunggah(null);
+    }catch(e){
+      console.error("[Arsip] gagal memuat divisi pengunggah foto:",e);
+      setGalatPengunggah("Divisi pengunggah galeri panel gagal dibaca - foto galeri panel ditampilkan di Lainnya. "+pesanGalat(e));
+      setDivisiPengunggah(new Map());
+    }finally{muatPengunggahRef.current=false;}
+  };
   const memuatRef=useRef<Set<number|null>>(new Set()); // WO yang baris penuhnya sedang dimuat (penjaga klik ganda)
   const genRef=useRef<Record<string,number>>({}); // generasi muat per WO: Coba lagi membatalkan hasil muat lama
   // status WO utk badge Diarsipkan Penuh + penanda galat baca (satu state, satu setState per hasil)
   const[statusWo,setStatusWo]=useState<{map:Record<number,boolean>;galat:boolean;dimuat:boolean}>({map:{},galat:false,dimuat:false});
   const woArchivedMap=statusWo.map;
   const galatStatusWo=statusWo.galat;
-  const[qcDetailPanel,setQcDetailPanel]=useState<any>(null);
   const[lightbox,setLightbox]=useState<{fotos:any[],index:number,label:string}|null>(null);
 
   // TRACKING DURASI PROSES PRODUKSI (15 Sep 2026, spesifikasi final - gantiin modal "Durasi
@@ -382,9 +350,73 @@ export function ArsipTab({user,refetchWO}:any){
   const nadaQc=(st:string|null|undefined)=>st==="complete"?"hijau":st==="in_progress"?"kuning":"abu";
   const ketTungguOf=(p:{id:number},woId:number|null)=>hilang[p.id]?"Panel ini tidak ada lagi di arsip (mungkin sudah di-Unarchive) - muat ulang halaman":muatWo[String(woId)]==="galat"?"Gagal memuat rincian panel - tekan Coba lagi":"Memuat rincian panel...";
   // Daftar dokumen gambar teknik satu WO (semua revisi, Berlaku hijau) - tampilan sama dgn sebelumnya.
-  const dokumenWo=(woId:number|null)=>{
-    const docs=woId==null?[]:wiList.filter((w:any)=>w.wo_id===woId);
-    if(docs.length===0)return <div className="arf-kosong">Belum ada dokumen gambar teknik untuk WO ini.</div>;
+  // Galeri foto (thumbnail malas; video & dokumen ditandai) - klik = penampil foto (lightbox) / buka berkas.
+  const galeriFoto=(fotos:FotoArsip[],label:string)=>fotos.length===0?<div className="arf-rev-k">Belum ada foto</div>:(
+    <div className="arf-galeri">
+      {fotos.map((f,fi)=>{
+        const fVideo=isVideoFoto(f as any);const fGeneric=isGenericFoto(f as any);
+        return(
+          <button type="button" key={f.url+fi} className="arfBtn arf-tile" title={(f.uploaded_by?`oleh ${f.uploaded_by}`:"")+(f.uploaded_at?` · ${new Date(f.uploaded_at).toLocaleDateString("id-ID")}`:"")}
+            aria-label={`${label} foto ${fi+1}${f.uploaded_by?` oleh ${f.uploaded_by}`:""}`}
+            onClick={()=>{if(fGeneric)window.open(f.url,"_blank");else setLightbox({fotos,index:fi,label});}}>
+            {fVideo?(<><video src={f.url} muted preload="metadata"/><i className="ti ti-player-play-filled arf-tile-ik" aria-hidden="true"/></>)
+              :fGeneric?<i className="ti ti-file-text" style={{fontSize:22}} aria-hidden="true"/>
+              :<img src={(f.thumb as string)||f.url} alt="" loading="lazy" decoding="async"/>}
+          </button>
+        );
+      })}
+    </div>
+  );
+  const kotakGrup=(g:GrupFoto)=>(
+    <div key={g.kunci} className="arf-grup">
+      <div className="arf-grup-h">
+        <span className="jd">{g.judul}</span>
+        {g.progres!=null&&<span className="arf-lc abu">{Math.round(g.progres)}%</span>}
+        <span className="arf-rev-k">{g.foto.length} foto</span>
+      </div>
+      {g.ket&&<div className="arf-rev-k" style={{marginTop:0,marginBottom:6}}>↔ {g.ket}</div>}
+      {g.catatan&&<div className="arf-catatan">{g.catatan}</div>}
+      {galeriFoto(g.foto,g.judul)}
+    </div>
+  );
+  // Folder Quality Center: 6 bagian (+ Lainnya bila ada isi); bagian kosong abu-abu "kosong". Total = foto unik (dipakai bersama sekali).
+  const halamanQc=(p:any)=>{
+    const pf=penuh[p.id];
+    if(!pf)return <div className="arf-kosong">{ketTungguOf(p,p.wo_id)}</div>;
+    if(!divisiPengunggah)return <div className="arf-kosong">Memuat data pengunggah foto...</div>;
+    const bagian=bagianQualityCenter(pf,divisiPengunggah);
+    const g:{status?:string;todo_at?:string;complete_at?:string;updated_by?:string}=(pf.qc_checklist as {_global?:Record<string,string>}|null)?._global||{};
+    const sb=QC_STATUS_LABEL[g.status||"to_do"]||QC_STATUS_LABEL.to_do;
+    const fmtTgl=(iso:string)=>iso?new Date(iso).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})+" "+new Date(iso).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):"";
+    const b=jalur.bagian?bagian.find(x=>x.kunci===jalur.bagian):null;
+    return(<>
+      {galatPengunggah&&<div role="alert" className="arf-galat">{galatPengunggah}</div>}
+      <div className="arf-kepala">
+        <span className={"arf-lc "+(g.status==="complete"?"hijau":g.status==="in_progress"?"kuning":"abu")}>QC: {sb.label}</span>
+        {g.todo_at&&<span className="ket">To Do: {fmtTgl(g.todo_at)}</span>}
+        {g.complete_at&&<span className="ket">Selesai: {fmtTgl(g.complete_at)}</span>}
+        {g.updated_by&&<span className="ket">oleh {g.updated_by}</span>}
+        <span className="ket">Total {totalFotoUnik(bagian)} foto (foto yang dipakai bersama dihitung sekali)</span>
+      </div>
+      {!b?(
+        <div className="arf-grid">
+          {bagian.map(x=>(
+            <KotakFolder key={x.kunci} judul={x.label} kosong={x.jumlah===0}
+              sub={<>{x.jumlah} foto{x.progres!=null?` · progres ${Math.round(x.progres)}%`:""}</>}
+              lencana={x.jumlah===0?[{teks:"kosong",nada:"abu"}]:x.grup.some(gr=>gr.bersama&&gr.foto.length)?[{teks:"ada foto dipakai bersama",nada:"abu"}]:undefined}
+              onBuka={()=>keJalur({wo:p.wo_id,panel:p.id,folder:"qc",bagian:x.kunci})}/>
+          ))}
+        </div>
+      ):(
+        <div className="arf-dok">
+          {b.progres!=null&&<div className="arf-rev-k" style={{marginTop:0}}>Progres {b.label}: {Math.round(b.progres)}%</div>}
+          {b.grup.length===0?<div className="arf-kosong">Tidak ada komponen untuk bagian ini di panel ini.</div>:b.grup.map(kotakGrup)}
+        </div>
+      )}
+    </>);
+  };
+  // Daftar dokumen gambar teknik (semua revisi, Berlaku hijau) - dipakai folder Gambar WO (tahap 3: per panel + Lainnya).
+  const daftarDokumen=(docs:any[])=>{
     return(
       <div className="arf-dok">
         {docs.map((wi:any)=>{
@@ -446,7 +478,9 @@ export function ArsipTab({user,refetchWO}:any){
           const langkah:LangkahJalur[]=[{label:"Arsip",onBuka:()=>keJalur({})}];
           if(woBuka)langkah.push({label:(woBuka.wo_number?"WO "+woBuka.wo_number:"Tanpa WO")+(woBuka.proyek?" — "+woBuka.proyek:""),onBuka:()=>keJalur({wo:woBuka.wo_id})});
           if(woBuka&&panelBuka)langkah.push({label:panelBuka.nama,onBuka:()=>keJalur({wo:woBuka.wo_id,panel:panelBuka.id})});
-          if(woBuka&&panelBuka&&jalur.folder)langkah.push({label:jalur.folder==="gambar"?"Gambar WO":"Rekap permintaan barang"});
+          const LABEL_FOLDER={qc:"Quality Center",durasi:"Durasi pengerjaan",gambar:"Gambar WO",rekap:"Rekap permintaan barang"};
+          if(woBuka&&panelBuka&&jalur.folder)langkah.push({label:LABEL_FOLDER[jalur.folder],onBuka:jalur.bagian?()=>keJalur({wo:woBuka.wo_id,panel:panelBuka.id,folder:jalur.folder}):undefined});
+          if(woBuka&&panelBuka&&jalur.folder==="qc"&&jalur.bagian){const pf0=penuh[panelBuka.id];const b=pf0?bagianQualityCenter(pf0,divisiPengunggah||new Map()).find(x=>x.kunci===jalur.bagian):null;langkah.push({label:b?.label||"Bagian"});}
           return <JalurArsip langkah={langkah}/>;
         })()}
 
@@ -509,9 +543,10 @@ export function ArsipTab({user,refetchWO}:any){
             const p=panelBuka;
             const pf=penuh[p.id];
             const qi=qcLabelOf(p);
-            const fotoCount=pf?totalFotoQualityCenter(pf):null;
+            const fotoCount=pf?totalFotoUnik(bagianQualityCenter(pf,divisiPengunggah||new Map())):null;
             const ketTunggu=ketTungguOf(p,woBuka.wo_id);
-            const nDok=woBuka.wo_id==null?0:wiList.filter((w:any)=>w.wo_id===woBuka.wo_id).length;
+            const dok=pisahDokumenPanel(woBuka.wo_id==null?[]:wiList.filter((w:any)=>w.wo_id===woBuka.wo_id),p);
+            const nDok=dok.milikPanel.length+dok.lainnya.length;
             return(
               <>
                 <div className="arf-kepala">
@@ -531,10 +566,10 @@ export function ArsipTab({user,refetchWO}:any){
                 )}
                 <div className="arf-grid">
                   <KotakFolder ikon="ti-folder" judul="Quality Center" sub={pf?<>{qi.label} · 📷 {fotoCount} foto</>:ketTunggu}
-                    nonaktif={!pf} title={pf?undefined:ketTunggu} onBuka={()=>{if(pf)setQcDetailPanel(pf);}}/>
+                    nonaktif={!pf} title={pf?undefined:ketTunggu} onBuka={()=>{if(pf){muatPengunggah();keJalur({wo:woBuka.wo_id,panel:p.id,folder:"qc"});}}}/>
                   <KotakFolder ikon="ti-folder" judul="Durasi pengerjaan" sub={pf?"Gantt proses & PDF":ketTunggu}
-                    nonaktif={!pf} title={pf?undefined:ketTunggu} onBuka={()=>{if(pf)openGanttDetail(pf);}}/>
-                  <KotakFolder ikon="ti-folder" judul="Gambar WO" sub={nDok+" dokumen (semua revisi)"} kosong={nDok===0}
+                    nonaktif={!pf} title={pf?undefined:ketTunggu} onBuka={()=>{if(pf){openGanttDetail(pf);keJalur({wo:woBuka.wo_id,panel:p.id,folder:"durasi"});}}}/>
+                  <KotakFolder ikon="ti-folder" judul="Gambar WO" sub={nDok?`${dok.milikPanel.length} gambar panel${dok.lainnya.length?` + ${dok.lainnya.length} lainnya`:""} · semua revisi`:"kosong"} kosong={nDok===0}
                     onBuka={()=>setJalur({wo:woBuka.wo_id,panel:p.id,folder:"gambar"})}/>
                   <KotakFolder ikon="ti-folder" judul="Rekap permintaan barang" sub="Menyusul (tahap berikutnya)" kosong
                     onBuka={()=>setJalur({wo:woBuka.wo_id,panel:p.id,folder:"rekap"})}/>
@@ -542,151 +577,28 @@ export function ArsipTab({user,refetchWO}:any){
               </>
             );
           })()
+        ):jalur.folder==="qc"?(
+          halamanQc(panelBuka)
+        ):jalur.folder==="durasi"?(
+          null /* halaman Durasi dirender di bawah (blok Gantt) */
         ):jalur.folder==="gambar"?(
-          dokumenWo(woBuka.wo_id)
+          (()=>{
+            const dok=pisahDokumenPanel(woBuka.wo_id==null?[]:wiList.filter((w:any)=>w.wo_id===woBuka.wo_id),panelBuka);
+            if(!dok.milikPanel.length&&!dok.lainnya.length)return <div className="arf-kosong">Belum ada dokumen gambar teknik untuk panel ini.</div>;
+            return(<>
+              <div className="arf-sub-j">Gambar panel ini</div>
+              {dok.milikPanel.length?daftarDokumen(dok.milikPanel):<div className="arf-kosong">Tidak ada gambar yang judulnya menyebut panel ini.</div>}
+              {dok.lainnya.length>0&&<>
+                <div className="arf-sub-j">Lainnya <span className="arf-rev-k">(dokumen tingkat WO / judul tidak sesuai pola "Gambar Teknik - Panel N - Nama")</span></div>
+                {daftarDokumen(dok.lainnya)}
+              </>}
+            </>);
+          })()
         ):(
           <div className="arf-kosong">Rekap permintaan barang panel ini akan tampil di sini pada tahap berikutnya.</div>
         )}
       </div>
-      {qcDetailPanel&&(()=>{
-        const cl=qcDetailPanel.qc_checklist||{};
-        const globalData=cl._global||{};
-        const status=globalData.status||"to_do";
-        const sb=QC_STATUS_LABEL[status]||QC_STATUS_LABEL.to_do;
-        const fmtTgl=(iso:string)=>iso?new Date(iso).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})+" "+new Date(iso).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):"";
-        const wiringItems=komponenWiringPanel(qcDetailPanel);
-        // BUG FIX (14 Agu 2026): section ini sebelumnya cuma nampilin pasang_komponen_photos
-        // (galeri panel-wide) - foto per-komponen (checklist[kode].fotoPemasangan) gak pernah
-        // ikut nongol di sini, padahal itu sumber foto utama sejak 8 Agu 2026. Digabung, pola
-        // sama kayak totalFotoQualityCenter di atas yang sudah benar gabungin keduanya -
-        // dedupe by url biar foto yang kebetulan ada di dua tempat gak dobel ditampilkan.
-        const pasangKomponenFoto=(()=>{
-          const seen=new Set<string>();
-          const out:any[]=[];
-          [...(qcDetailPanel.pasang_komponen_photos||[]),...Object.values(qcDetailPanel.checklist||{}).flatMap((c:any)=>c?.fotoPemasangan||[])].forEach((f:any)=>{
-            if(f?.url&&!seen.has(f.url)){seen.add(f.url);out.push(f);}
-          });
-          return out;
-        })();
-        const pasangKomponenPct=(()=>{try{return calcPanelProgress(qcDetailPanel)["PASANG KOMPONEN"]||0;}catch{return 0;}})();
-
-        const sectionCard=(label:string,icon:string,pct:number|null,fotoList:any[])=>(
-          <div key={label} style={{border:"1px solid #e2e8f0",borderRadius:8,padding:12}}>
-            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
-              <span style={{fontWeight:700,fontSize:12,color:"#1e293b"}}>{icon} {label}</span>
-              {pct!==null&&<span style={{fontWeight:800,fontSize:12,color:"#1d4ed8"}}>{pct}%</span>}
-            </div>
-            {fotoList.length>0?(
-              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(80px,1fr))",gap:6}}>
-                {fotoList.map((f:any,fi:number)=>{
-                  const fVideo=isVideoFoto(f)
-                  const fGeneric=isGenericFoto(f)
-                  return(
-                    <div key={fi} onClick={()=>{if(fGeneric)window.open(f.url,"_blank");else setLightbox({fotos:fotoList,index:fi,label})}}
-                      style={{position:"relative" as const,width:"100%",aspectRatio:"1",objectFit:"cover" as const,borderRadius:6,border:"1px solid #e2e8f0",cursor:"pointer",overflow:"hidden",background:"#f1f5f9",display:fGeneric?"flex":undefined,alignItems:fGeneric?"center" as const:undefined,justifyContent:fGeneric?"center" as const:undefined}}>
-                      {fVideo?(
-                        <><video src={f.url} muted style={{width:"100%",height:"100%",objectFit:"cover" as const}}/>
-                        <i className="ti ti-player-play-filled" style={{position:"absolute" as const,top:"50%",left:"50%",transform:"translate(-50%,-50%)",fontSize:20,color:"#fff",filter:"drop-shadow(0 1px 3px rgba(0,0,0,0.5))"}}/></>
-                      ):fGeneric?(
-                        <i className="ti ti-file-text" style={{fontSize:22,color:"#64748b"}}/>
-                      ):(
-                        <img src={f.thumb||f.url} loading="lazy" decoding="async" style={{width:"100%",height:"100%",objectFit:"cover" as const}}/>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            ):(
-              <div style={{fontSize:11,color:"#cbd5e1",fontStyle:"italic" as const}}>Belum ada foto</div>
-            )}
-          </div>
-        );
-
-        return(
-          <Modal title={"Detail Quality Center — "+qcDetailPanel.nama} onClose={()=>setQcDetailPanel(null)} width={620}>
-            <div style={{fontSize:11,color:"#94a3b8",marginBottom:14}}>
-              WO {qcDetailPanel.wo_number_snapshot} — {qcDetailPanel.proyek_snapshot}
-            </div>
-            <div style={{maxHeight:460,overflowY:"auto" as const,display:"flex",flexDirection:"column" as const,gap:14}}>
-
-              {/* QC */}
-              <div>
-                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
-                  <span style={{fontWeight:800,fontSize:13,color:"#1e293b"}}>🔍 QC</span>
-                  <span style={{background:sb.bg,color:sb.color,borderRadius:20,padding:"2px 10px",fontSize:10,fontWeight:700}}>{sb.label}</span>
-                </div>
-                {(globalData.todo_at||globalData.complete_at||globalData.updated_by)&&(
-                  <div style={{display:"flex",gap:14,fontSize:10,color:"#64748b",marginBottom:8,flexWrap:"wrap" as const}}>
-                    {globalData.todo_at&&<span>To Do: {fmtTgl(globalData.todo_at)}</span>}
-                    {globalData.complete_at&&<span>Selesai: {fmtTgl(globalData.complete_at)}</span>}
-                    {globalData.updated_by&&<span>oleh {globalData.updated_by}</span>}
-                  </div>
-                )}
-                <div style={{display:"flex",flexDirection:"column" as const,gap:8}}>
-                  {QC_ITEMS_ARSIP.map(item=>{
-                    const data=cl[item.key]||{};
-                    const fotoList=data.foto||[];
-                    return(
-                      <div key={item.key} style={{border:"1px solid #e2e8f0",borderRadius:8,padding:10}}>
-                        <div style={{fontWeight:700,fontSize:11,color:"#1e293b",marginBottom:6}}>{item.label}</div>
-                        {data.catatan&&(
-                          <div style={{fontSize:11,color:"#475569",background:"#f8fafc",borderRadius:6,padding:"6px 9px",marginBottom:8}}>{data.catatan}</div>
-                        )}
-                        {fotoList.length>0?(
-                          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(80px,1fr))",gap:6}}>
-                            {fotoList.map((f:any,fi:number)=>{
-                              const fVideo=isVideoFoto(f)
-                              const fGeneric=isGenericFoto(f)
-                              return(
-                                <div key={fi} onClick={()=>{if(fGeneric)window.open(f.url,"_blank");else setLightbox({fotos:fotoList,index:fi,label:item.label})}}
-                                  style={{position:"relative" as const,width:"100%",aspectRatio:"1",objectFit:"cover" as const,borderRadius:6,border:"1px solid #e2e8f0",cursor:"pointer",overflow:"hidden",background:"#f1f5f9",display:fGeneric?"flex":undefined,alignItems:fGeneric?"center" as const:undefined,justifyContent:fGeneric?"center" as const:undefined}}>
-                                  {fVideo?(
-                                    <><video src={f.url} muted style={{width:"100%",height:"100%",objectFit:"cover" as const}}/>
-                                    <i className="ti ti-player-play-filled" style={{position:"absolute" as const,top:"50%",left:"50%",transform:"translate(-50%,-50%)",fontSize:20,color:"#fff",filter:"drop-shadow(0 1px 3px rgba(0,0,0,0.5))"}}/></>
-                                  ):fGeneric?(
-                                    <i className="ti ti-file-text" style={{fontSize:22,color:"#64748b"}}/>
-                                  ):(
-                                    <img src={f.thumb||f.url} loading="lazy" decoding="async" style={{width:"100%",height:"100%",objectFit:"cover" as const}}/>
-                                  )}
-                                </div>
-                              )
-                            })}
-                          </div>
-                        ):(
-                          <div style={{fontSize:11,color:"#cbd5e1",fontStyle:"italic" as const}}>Belum ada foto</div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Nameplate / Yellowmark / Warehouse / QS - bentuk sama (progress + foto flat) */}
-              {QC_CENTER_SECTIONS_FLAT.map(s=>
-                sectionCard(s.label,s.icon,qcDetailPanel[s.progressField]??0,qcDetailPanel[s.fotoField]||[])
-              )}
-
-              {/* Assembling (Pasang Komponen) */}
-              {sectionCard("Assembling (Pasang Komponen)","🔧",pasangKomponenPct,pasangKomponenFoto)}
-
-              {/* Wiring Control - per komponen (Box Control/Pintu) */}
-              <div>
-                <div style={{fontWeight:800,fontSize:13,color:"#1e293b",marginBottom:8}}>🔌 Wiring Control</div>
-                {wiringItems.length===0?(
-                  <div style={{fontSize:11,color:"#cbd5e1",fontStyle:"italic" as const}}>Tidak ada komponen Box Control/Pintu di panel ini</div>
-                ):(
-                  <div style={{display:"flex",flexDirection:"column" as const,gap:8}}>
-                    {wiringItems.map((it:any)=>sectionCard(it.nama+" ("+it.kode+")","",it.pct,it.foto))}
-                  </div>
-                )}
-              </div>
-
-            </div>
-          </Modal>
-        );
-      })()}
-
-      {ganttDetailPanel&&(()=>{
+      {ganttDetailPanel&&jalur.folder==="durasi"&&panelBuka&&ganttDetailPanel.id===panelBuka.id&&(()=>{
         // Bar mulai->selesai (7 Okt 2026) - satu sumber dgn PDF/Excel (lib/ganttArsip.ts).
         const baris:BarisGantt[]=ganttData?hitungGanttArsip(ganttDetailPanel,ganttData):[];
         const rentang=rentangGantt(baris);
@@ -731,8 +643,8 @@ export function ArsipTab({user,refetchWO}:any){
         const exportBtnS:any={display:"inline-flex",alignItems:"center",gap:6,height:34,padding:"0 16px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer"};
 
         return(
-          <Modal width={1040} onClose={()=>setGanttDetailPanel(null)}
-            title={
+          <div className="arf-hal">
+            <div className="arf-hal-j">{
               <div style={{display:"flex",alignItems:"center",gap:10}}>
                 <div style={{width:32,height:32,borderRadius:8,background:"#1d4ed8",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
                   <i className="ti ti-chart-gantt" style={{fontSize:17,color:"#fff"}}/>
@@ -742,7 +654,7 @@ export function ArsipTab({user,refetchWO}:any){
                   <div style={{fontSize:10.5,fontWeight:500,color:"#64748b",marginTop:1}}>{ganttDetailPanel.nama} · WO {ganttDetailPanel.wo_number_snapshot} — {ganttDetailPanel.proyek_snapshot}</div>
                 </div>
               </div>
-            }>
+            }</div>
             <div style={{maxHeight:600,overflowY:"auto" as const}}>
               {ganttLoading?(
                 <div style={{textAlign:"center",padding:40,color:"#94a3b8",fontSize:12}}>Memuat data tracking...</div>
@@ -878,7 +790,7 @@ export function ArsipTab({user,refetchWO}:any){
                 </>
               )}
             </div>
-          </Modal>
+          </div>
         );
       })()}
 

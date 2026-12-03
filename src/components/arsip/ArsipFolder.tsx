@@ -51,6 +51,20 @@ export const CSS_ARSIP_FOLDER = `
 /* .arf = anak langsung .fi: globalCss gelap memaksa warna kartu -> kembalikan transparan (kotak folder tetap berlatar kartu) */
 [data-theme="dark"] .fi > div.arf{background-color:transparent!important;border-color:transparent!important}
 [data-theme="dark"] .arf .arf-hdr{background:linear-gradient(135deg,#16213a,#1b2b4d)!important;border-color:#2a3a5c!important}
+/* Tahap 3: isi folder Quality Center (grup + galeri), judul sub-bagian Gambar WO, halaman Durasi. */
+.arf-sub-j{font-weight:800;font-size:13px;color:var(--arf-fg);margin:12px 0 8px}
+.arf-grup{border:1px solid var(--arf-line);border-radius:10px;padding:10px;background:var(--arf-bg)}
+.arf-grup-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.arf-grup-h .jd{font-weight:800;font-size:12.5px;color:var(--arf-fg);overflow-wrap:anywhere;min-width:0}
+.arf-catatan{font-size:12px;color:var(--arf-fg);background:var(--arf-abu-bg);border-radius:6px;padding:6px 9px;margin-bottom:8px;overflow-wrap:anywhere}
+.arf-galeri{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
+.arf .arf-tile{position:relative;width:100%;aspect-ratio:1;border-radius:8px;border:1px solid var(--arf-line);overflow:hidden;background:var(--arf-abu-bg);
+  padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--arf-mute)}
+.arf-tile img,.arf-tile video{width:100%;height:100%;object-fit:cover;display:block}
+.arf-tile-ik{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:20px;color:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+.arf-hal{border:1px solid var(--arf-line);border-radius:12px;background:var(--arf-bg);padding:14px;min-width:0}
+.arf-hal-j{font-weight:800;font-size:15px;color:var(--arf-fg);margin-bottom:12px}
+@media (max-width:420px){.arf-galeri{grid-template-columns:repeat(3,minmax(0,1fr))}.arf-hal{padding:10px}}
 @media (max-width:420px){.arf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.arf .arf-f{min-height:110px;padding:12px}.arf-f .ik{font-size:32px}}
 `
 
