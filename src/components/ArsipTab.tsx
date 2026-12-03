@@ -12,6 +12,10 @@ import { siapkanKop, gambarKopPenuh, gambarKopRingkas, TINGGI_KOP_RINGKAS, type 
 import { fetchAllPaged } from '../lib/fetchAllPaged'
 import { muatDaftarArsip, muatPanelArsipPenuh, type PanelArsipRingan } from '../lib/arsipData'
 import { CSS_ARSIP_FOLDER, JalurArsip, KotakFolder, type LangkahJalur } from './arsip/ArsipFolder'
+import { muatItemRekap, type ItemRekap } from '../lib/rekapPermintaanArsip'
+import { muatKoreksiDisetujui, type KoreksiPermintaan } from '../lib/koreksiPermintaan'
+import { susunRekapTampil } from '../lib/rekapTampil'
+import { TabelRekapPermintaan } from './RekapPermintaanTabel'
 import { bagianQualityCenter, totalFotoUnik, pisahDokumenPanel, normNama, type FotoArsip, type GrupFoto, type KunciBagian } from '../lib/arsipFoto'
 import { labelDivisi, teksTeratasi } from '../lib/kendalaProduksi'
 
@@ -48,6 +52,21 @@ export function ArsipTab({user,refetchWO}:any){
   const[divisiPengunggah,setDivisiPengunggah]=useState<Map<string,string>|null>(null);
   const[galatPengunggah,setGalatPengunggah]=useState<string|null>(null);
   const muatPengunggahRef=useRef(false);
+  // (tahap 4) rekap permintaan barang per panel arsip - tabel BERSAMA dgn Rekap per Panel (components/RekapPermintaanTabel,
+  // lib/rekapTampil). Dimuat saat folder dibuka (permintaan.panel_id_arsip -> item 'submit', berhalaman) + koreksi disetujui.
+  const[rekapPanel,setRekapPanel]=useState<Record<number,{status:"muat"|"ok"|"galat";items:ItemRekap[];koreksi:Record<number,KoreksiPermintaan[]>;pesan?:string}>>({});
+  const muatRekapPanel=async(p:{id:number;nama:string;wo_id:number|null},paksa=false)=>{
+    if(!paksa&&rekapPanel[p.id]&&rekapPanel[p.id].status!=="galat")return;
+    setRekapPanel(r=>({...r,[p.id]:{status:"muat",items:[],koreksi:{}}}));
+    try{
+      const items=await muatItemRekap([{id:p.id,nama:p.nama,woId:Number(p.wo_id),arsip:true}]);
+      const koreksi=items.length?await muatKoreksiDisetujui(items.map(it=>it.id)):{};
+      setRekapPanel(r=>({...r,[p.id]:{status:"ok",items,koreksi}}));
+    }catch(e){
+      console.error("[Arsip] gagal memuat rekap permintaan panel",p.id,e);
+      setRekapPanel(r=>({...r,[p.id]:{status:"galat",items:[],koreksi:{},pesan:pesanGalat(e)}}));
+    }
+  };
   const muatPengunggah=async(paksa=false)=>{
     if((divisiPengunggah&&!paksa)||muatPengunggahRef.current)return;
     muatPengunggahRef.current=true;
@@ -581,8 +600,9 @@ export function ArsipTab({user,refetchWO}:any){
                     nonaktif={!pf} title={pf?undefined:ketTunggu} onBuka={()=>{if(pf){openGanttDetail(pf);keJalur({wo:woBuka.wo_id,panel:p.id,folder:"durasi"});}}}/>
                   <KotakFolder ikon="ti-folder" judul="Gambar WO" sub={nDok?`${dok.milikPanel.length} gambar panel${dok.lainnya.length?` + ${dok.lainnya.length} lainnya`:""} · semua revisi`:"kosong"} kosong={nDok===0}
                     onBuka={()=>setJalur({wo:woBuka.wo_id,panel:p.id,folder:"gambar"})}/>
-                  <KotakFolder ikon="ti-folder" judul="Rekap permintaan barang" sub="Menyusul (tahap berikutnya)" kosong
-                    onBuka={()=>setJalur({wo:woBuka.wo_id,panel:p.id,folder:"rekap"})}/>
+                  <KotakFolder ikon="ti-folder" judul="Rekap permintaan barang" sub={rekapPanel[p.id]?.status==="ok"?(rekapPanel[p.id].items.length?`${rekapPanel[p.id].items.length} pengeluaran · per merk`:"kosong"):"Barang keluar per merk + riwayat"}
+                    kosong={rekapPanel[p.id]?.status==="ok"&&rekapPanel[p.id].items.length===0}
+                    onBuka={()=>{muatRekapPanel(p);keJalur({wo:woBuka.wo_id,panel:p.id,folder:"rekap"});}}/>
                 </div>
               </>
             );
@@ -605,7 +625,17 @@ export function ArsipTab({user,refetchWO}:any){
             </>);
           })()
         ):(
-          <div className="arf-kosong">Rekap permintaan barang panel ini akan tampil di sini pada tahap berikutnya.</div>
+          (()=>{
+            const r=rekapPanel[panelBuka.id];
+            if(!r||r.status==="muat")return <div className="arf-kosong">Memuat rekap permintaan barang...</div>;
+            if(r.status==="galat")return <div role="alert" className="arf-galat">Gagal memuat rekap permintaan barang: {r.pesan} <button className="arfBtn arf-ulang" onClick={()=>muatRekapPanel(panelBuka,true)}>Coba lagi</button></div>;
+            if(!r.items.length)return <div className="arf-kosong">Belum ada permintaan barang yang sudah keluar dari Gudang untuk panel ini.</div>;
+            const t=susunRekapTampil(r.items,r.koreksi,"");
+            return(<>
+              <div className="arf-rev-k" style={{marginTop:0,marginBottom:8}}>Barang yang sudah keluar dari Gudang, dikelompokkan per divisi & merk yang dikeluarkan. Klik nama barang untuk riwayat keluarnya.</div>
+              <TabelRekapPermintaan items={r.items} rowsFull={t.rowsFull} rowsDisplayed={t.rowsDisplayed} grup={t.grup} namaPanel={()=>panelBuka.nama}/>
+            </>);
+          })()
         )}
       </div>
       {ganttDetailPanel&&jalur.folder==="durasi"&&panelBuka&&ganttDetailPanel.id===panelBuka.id&&(()=>{
