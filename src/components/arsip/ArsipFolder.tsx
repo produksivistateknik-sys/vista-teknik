@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 
 export const CSS_ARSIP_FOLDER = `
 .arf{--arf-bg:var(--card-bg,#fff);--arf-fg:var(--text-primary,#1e293b);--arf-mute:#5d6679;--arf-line:var(--border-color,#e2e8f0);
-  --arf-ikon:#d49a1c;--arf-hover:#f1f5ff;--arf-acc:#1d4ed8;--arf-merah:#b91c1c;--arf-merah-bg:#fef2f2;--arf-kuning:#92400e;--arf-kuning-bg:#fffbeb;
+  --arf-ikon:#b7791f;--arf-hover:#f1f5ff;--arf-acc:#1d4ed8;--arf-merah:#b91c1c;--arf-merah-bg:#fef2f2;--arf-kuning:#92400e;--arf-kuning-bg:#fffbeb;
   --arf-hijau:#15803d;--arf-hijau-bg:#f0fdf4;--arf-abu:#475569;--arf-abu-bg:#f1f5f9}
 [data-theme="dark"] .arf{--arf-mute:#9aa6bd;--arf-ikon:#f0c14b;--arf-hover:#1e2a44;--arf-acc:#93c5fd;--arf-merah:#fca5a5;--arf-merah-bg:#3b1414;
   --arf-kuning:#fcd34d;--arf-kuning-bg:#3b2c0e;--arf-hijau:#86efac;--arf-hijau-bg:#14301f;--arf-abu:#cbd5e1;--arf-abu-bg:#273244}
@@ -26,7 +26,7 @@ export const CSS_ARSIP_FOLDER = `
 .arf-f .ik{font-size:36px;color:var(--arf-ikon);line-height:1}
 .arf-f .jd{font-weight:800;font-size:13.5px;overflow-wrap:anywhere}
 .arf-f .sb{font-size:12px;color:var(--arf-mute);overflow-wrap:anywhere}
-.arf-lc{display:inline-block;font-size:11px;font-weight:800;border-radius:20px;padding:2px 8px;margin-top:2px;max-width:100%;overflow-wrap:anywhere}
+.arf-lc{display:inline-block;font-size:11px;font-weight:800;border-radius:10px;padding:2px 8px;margin-top:2px;max-width:100%;overflow-wrap:anywhere}
 .arf-lc.merah{background:var(--arf-merah-bg);color:var(--arf-merah)}
 .arf-lc.kuning{background:var(--arf-kuning-bg);color:var(--arf-kuning)}
 .arf-lc.hijau{background:var(--arf-hijau-bg);color:var(--arf-hijau)}
@@ -35,6 +35,20 @@ export const CSS_ARSIP_FOLDER = `
 .arf-kepala .nm{font-weight:800;font-size:15px;color:var(--arf-fg);overflow-wrap:anywhere;min-width:0}
 .arf-kepala .ket{font-size:12px;color:var(--arf-mute)}
 .arf-kosong{text-align:center;padding:40px 16px;color:var(--arf-mute);background:var(--arf-bg);border:1px solid var(--arf-line);border-radius:12px}
+/* Banner galat, tombol kecil, Unarchive, dokumen gambar (tahap 2, tinjauan): token terang/gelap - tidak memakai warna inline. */
+.arf .arf-galat{background:var(--arf-merah-bg);border:1px solid var(--arf-merah);color:var(--arf-merah);border-radius:10px;padding:8px 12px;margin:0 0 12px;font-size:12.5px;font-weight:600}
+.arf .arf-ulang{background:none;border:0;color:var(--arf-acc);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;min-height:40px;padding:0 8px;border-radius:6px}
+.arf .arf-unarsip{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:40px;padding:0 14px;border-radius:8px;
+  border:1px solid var(--arf-hijau);background:var(--arf-hijau-bg);color:var(--arf-hijau);cursor:pointer;font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap}
+.arf .arf-unarsip:disabled{opacity:.55;cursor:not-allowed}
+.arf-dok{display:flex;flex-direction:column;gap:8px}
+.arf-dok-i{border:1px solid var(--arf-line);border-radius:10px;padding:10px;background:var(--arf-bg)}
+.arf-dok-j{font-weight:800;font-size:12.5px;color:var(--arf-fg);margin-bottom:6px;overflow-wrap:anywhere}
+.arf-rev{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;border:1px solid var(--arf-line);background:var(--arf-abu-bg)}
+.arf-rev.ok{border-color:var(--arf-hijau);background:var(--arf-hijau-bg)}
+.arf-rev-k{font-size:11.5px;color:var(--arf-mute);margin-top:2px;overflow-wrap:anywhere}
+.arf .arf-lihat{background:none;border:0;color:var(--arf-acc);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;min-height:40px;padding:0 6px;white-space:nowrap;border-radius:6px}
+[data-theme="dark"] .arf .arf-hdr{background:linear-gradient(135deg,#16213a,#1b2b4d)!important;border-color:#2a3a5c!important}
 @media (max-width:420px){.arf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.arf .arf-f{min-height:110px;padding:12px}.arf-f .ik{font-size:32px}}
 `
 
