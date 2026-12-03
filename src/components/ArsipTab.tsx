@@ -82,13 +82,18 @@ export function ArsipTab({user,refetchWO}:any){
   // Detail QC, Durasi) dimuat MALAS saat kartu WO dibuka -> penuh[id]. Tampilan & fungsi lama tidak berubah.
   const[panelList,setPanelList]=useState<PanelArsipRingan[]>([]);
   const[galatDaftar,setGalatDaftar]=useState<string|null>(null);
+  const[galatDokumen,setGalatDokumen]=useState<string|null>(null); // terpisah: berhasil memuat daftar tidak menghapus galat dokumen
+  const[hilang,setHilang]=useState<Record<number,boolean>>({}); // panel tidak ada lagi di arsip (mis. di-Unarchive admin lain)
   const[penuh,setPenuh]=useState<Record<number,Record<string,unknown>>>({});
   const[muatWo,setMuatWo]=useState<Record<number,"muat"|"galat">>({});
   const[loading,setLoading]=useState(true);
   const[search,setSearch]=useState("");
   const[unarsipLoadingId,setUnarsipLoadingId]=useState<number|null>(null);
   const[expandedWo,setExpandedWo]=useState<Record<number,boolean>>({});
-  const[woArchivedMap,setWoArchivedMap]=useState<Record<number,boolean>>({});
+  // status WO utk badge Diarsipkan Penuh + penanda galat baca (satu state, satu setState per hasil)
+  const[statusWo,setStatusWo]=useState<{map:Record<number,boolean>;galat:boolean}>({map:{},galat:false});
+  const woArchivedMap=statusWo.map;
+  const galatStatusWo=statusWo.galat;
   const[qcDetailPanel,setQcDetailPanel]=useState<any>(null);
   const[lightbox,setLightbox]=useState<{fotos:any[],index:number,label:string}|null>(null);
 
@@ -256,45 +261,58 @@ export function ArsipTab({user,refetchWO}:any){
       ]);
       setWiList(wi||[]);
       setRevList(rev||[]);
-    }catch(e){console.error("[Arsip] gagal memuat dokumen gambar teknik:",e);setGalatDaftar(g=>g||"Gagal memuat dokumen gambar teknik: "+pesanGalat(e));}
+      setGalatDokumen(null);
+    }catch(e){console.error("[Arsip] gagal memuat dokumen gambar teknik:",e);setGalatDokumen("Gagal memuat dokumen gambar teknik: "+pesanGalat(e));}
   };
   useEffect(()=>{fetchDokumen();},[]);
 
-  const fetchPanelArsip=async()=>{
-    setLoading(true);
+  const fetchPanelArsip=async(awal=false)=>{
+    if(!awal)setLoading(true); // muat pertama: loading sudah true dari state awal
     try{
-      setPanelList(await muatDaftarArsip());
+      const daftar=await muatDaftarArsip();
+      setPanelList(daftar);
       setGalatDaftar(null);
+      setLoading(false);
+      return daftar;
     }catch(e){
       console.error("[Arsip] gagal memuat daftar panel arsip:",e);
       setGalatDaftar("Gagal memuat arsip: "+pesanGalat(e));
     }
     setLoading(false);
   };
+  // Coba lagi (banner galat): muat ulang daftar & dokumen; kartu WO yang sedang terbuka ikut memuat baris penuh panel baru.
+  const cobaLagi=async()=>{
+    fetchDokumen();
+    const daftar=await fetchPanelArsip();
+    if(daftar)Object.keys(expandedWo).filter(k=>expandedWo[Number(k)]).forEach(k=>muatPenuhWo(Number(k),daftar));
+  };
   // Baris penuh panel-panel satu WO (sekali per sesi; gagal -> pesan + bisa dicoba lagi).
-  const muatPenuhWo=async(woId:number)=>{
-    const ids=panelList.filter(p=>p.wo_id===woId&&!penuh[p.id]).map(p=>p.id);
+  const muatPenuhWo=async(woId:number,daftar:PanelArsipRingan[]=panelList)=>{
+    const ids=daftar.filter(p=>p.wo_id===woId&&!penuh[p.id]&&!hilang[p.id]).map(p=>p.id);
     if(!ids.length||muatWo[woId]==="muat")return;
     setMuatWo(m=>({...m,[woId]:"muat"}));
     try{
       const rows=await muatPanelArsipPenuh(ids);
       setPenuh(prev=>{const n={...prev};rows.forEach((r)=>{n[Number(r.id)]=r;});return n;});
+      const ada=new Set(rows.map(r=>Number(r.id)));
+      const tak=ids.filter(id=>!ada.has(id));
+      if(tak.length)setHilang(h=>{const n={...h};tak.forEach(id=>{n[id]=true;});return n;});
       setMuatWo(m=>{const n={...m};delete n[woId];return n;});
     }catch(e){
       console.error("[Arsip] gagal memuat rincian panel WO",woId,e);
       setMuatWo(m=>({...m,[woId]:"galat"}));
     }
   };
-  useEffect(()=>{fetchPanelArsip();},[]);
+  useEffect(()=>{fetchPanelArsip(true);},[]);
 
   useEffect(()=>{
     const woIds=[...new Set(panelList.map((p:any)=>p.wo_id).filter(Boolean))];
-    if(woIds.length===0){setWoArchivedMap({});return;}
+    if(woIds.length===0){setStatusWo({map:{},galat:false});return;}
     supabase.from("work_orders").select("id,is_archived").in("id",woIds).then(({data,error}:any)=>{
-      if(error){console.error("[Arsip] gagal memuat status WO (badge Diarsipkan Penuh):",error);return;}
+      if(error){console.error("[Arsip] gagal memuat status WO (badge Diarsipkan Penuh):",error);setStatusWo(st=>({...st,galat:true}));return;}
       const m:Record<number,boolean>={};
       (data??[]).forEach((w:any)=>{m[w.id]=!!w.is_archived;});
-      setWoArchivedMap(m);
+      setStatusWo({map:m,galat:false});
     });
   },[panelList]);
 
@@ -359,14 +377,14 @@ export function ArsipTab({user,refetchWO}:any){
         <div style={{position:"absolute" as const,right:60,bottom:-40,width:100,height:100,borderRadius:"50%",background:"#1d4ed812"}}/>
       </div>
 
-      {galatDaftar&&(
-        <div role="alert" style={{background:"#fef2f2",border:"1px solid #fecaca",color:"#b91c1c",borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:12.5,fontWeight:600}}>
-          {galatDaftar} <button onClick={()=>{setGalatDaftar(null);fetchPanelArsip();fetchDokumen();}} style={{marginLeft:8,background:"none",border:"none",color:"#1d4ed8",fontWeight:700,cursor:"pointer",textDecoration:"underline",fontFamily:"inherit"}}>Coba lagi</button>
+      {[galatDaftar,galatDokumen,galatStatusWo?"Gagal memuat status WO - badge Diarsipkan Penuh mungkin tidak tepat.":null].filter(Boolean).map((g,i)=>(
+        <div key={i} role="alert" style={{background:"#fef2f2",border:"1px solid #fecaca",color:"#b91c1c",borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:12.5,fontWeight:600}}>
+          {g} <button onClick={()=>{cobaLagi();}} style={{marginLeft:8,background:"none",border:"none",color:"#1d4ed8",fontWeight:700,cursor:"pointer",textDecoration:"underline",fontFamily:"inherit"}}>Coba lagi</button>
         </div>
-      )}
+      ))}
       {loading?(
         <div style={{textAlign:"center",padding:48,color:"#94a3b8"}}>Memuat arsip...</div>
-      ):filtered.length===0?(
+      ):filtered.length===0&&galatDaftar?null:filtered.length===0?(
         <div style={{textAlign:"center",padding:48,color:"#94a3b8",background:"#fff",borderRadius:10,border:"1px solid #e2e8f0"}}>
           <i className="ti ti-archive-off" style={{fontSize:32,display:"block",marginBottom:8}}/>
           Belum ada panel yang diarsipkan
@@ -411,21 +429,23 @@ export function ArsipTab({user,refetchWO}:any){
                           const qc=p.qc_status||"to_do";
                           const qcInfo=QC_STATUS_LABEL[qc]||QC_STATUS_LABEL.to_do;
                           const pf=penuh[p.id]; // baris penuh (dimuat saat kartu WO dibuka)
+                          const ketTunggu=hilang[p.id]?"Panel ini tidak ada lagi di arsip (mungkin sudah di-Unarchive) - muat ulang halaman":muatWo[g.wo_id]==="galat"?"Gagal memuat rincian panel - tekan Coba lagi di atas tabel":"Memuat rincian panel...";
+                          const nonaktif=pf?{}:{opacity:.5,cursor:"not-allowed" as const};
                           const fotoCount=pf?totalFotoQualityCenter(pf):null;
                           return(
                             <tr key={p.id} style={{background:i%2===0?"#fff":"#f8fafc"}}>
                               <td style={{...td,fontWeight:800,color:"#1e293b"}}>{p.nama}</td>
                               <td style={{...td,textAlign:"center",fontWeight:800,fontSize:13.5,color:"#1d4ed8"}}>{p.progress_snapshot??0}%</td>
                               <td style={{...td,textAlign:"center"}}>
-                                <button onClick={()=>{if(pf)setQcDetailPanel(pf);}} disabled={!pf} title={pf?undefined:"Memuat rincian panel..."}
-                                  style={{background:"none",border:"none",cursor:"pointer",display:"inline-flex",flexDirection:"column" as const,alignItems:"center",gap:2}}>
+                                <button onClick={()=>{if(pf)setQcDetailPanel(pf);}} disabled={!pf} title={pf?undefined:ketTunggu}
+                                  style={{background:"none",border:"none",cursor:"pointer",display:"inline-flex",flexDirection:"column" as const,alignItems:"center",gap:2,...nonaktif}}>
                                   <span style={{background:qcInfo.bg,color:qcInfo.color,borderRadius:20,padding:"3px 10px",fontSize:10.5,fontWeight:800}}>{qcInfo.label}</span>
                                   <span style={{fontSize:9,color:"#94a3b8",textDecoration:"underline"}}>📷 {fotoCount==null?"…":fotoCount} foto</span>
                                 </button>
                               </td>
                               <td style={{...td,textAlign:"center"}}>
-                                <button onClick={()=>{if(pf)openGanttDetail(pf);}} disabled={!pf} title={pf?undefined:"Memuat rincian panel..."}
-                                  style={{display:"inline-flex",alignItems:"center",gap:4,height:28,padding:"0 12px",borderRadius:7,border:"1px solid #bfdbfe",background:"#eff6ff",color:"#1d4ed8",fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap" as const}}>
+                                <button onClick={()=>{if(pf)openGanttDetail(pf);}} disabled={!pf} title={pf?undefined:ketTunggu}
+                                  style={{display:"inline-flex",alignItems:"center",gap:4,height:28,padding:"0 12px",borderRadius:7,border:"1px solid #bfdbfe",background:"#eff6ff",color:"#1d4ed8",fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap" as const,...nonaktif}}>
                                   <i className="ti ti-clock-hour-4" style={{fontSize:13}}/> Lihat Durasi
                                 </button>
                               </td>
