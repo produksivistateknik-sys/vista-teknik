@@ -4,7 +4,7 @@ import { activityLogService } from '../services/activityLogService'
 import { DIVISI_CONFIG } from '../constants/panelTypes'
 import { FotoZoomViewer } from './FotoZoomViewer'
 import { isVideoFoto, isGenericFoto, ekstensiMedia } from '../lib/mediaThumb'
-import { unduhZipArsip, sanitizeNamaFile, BATAS_ZIP_FILE, type ItemZipArsip } from '../lib/downloadHelpers'
+import { unduhZipArsip, segmenZipAman, BATAS_ZIP_FILE, type ItemZipArsip } from '../lib/downloadHelpers'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { buildDayColumns, colIndexForDate, gambarTimelineGanttPdf, type BarisGanttPdf } from '../lib/ganttArsipPdf'
@@ -53,35 +53,50 @@ export function ArsipTab({user,refetchWO}:any){
   const[divisiPengunggah,setDivisiPengunggah]=useState<Map<string,string>|null>(null);
   const[galatPengunggah,setGalatPengunggah]=useState<string|null>(null);
   const muatPengunggahRef=useRef(false);
+  const galatPengunggahRef=useRef(false); // dipakai ZIP: catat bila divisi pengunggah tak terbaca
   // (tahap 4) rekap permintaan barang per panel arsip - tabel BERSAMA dgn Rekap per Panel (components/RekapPermintaanTabel,
   // lib/rekapTampil). Dimuat saat folder dibuka (permintaan.panel_id_arsip -> item 'submit', berhalaman) + koreksi disetujui.
   const[rekapPanel,setRekapPanel]=useState<Record<number,{status:"muat"|"ok"|"galat";items:ItemRekap[];koreksi:Record<number,KoreksiPermintaan[]>;pesan?:string}>>({});
+  const rekapTokenRef=useRef<Record<number,number>>({}); // hasil muat lama (Coba lagi saat masih memuat) dibuang
   const muatRekapPanel=async(p:{id:number;nama:string;wo_id:number|null},paksa=false)=>{
     if(!paksa&&rekapPanel[p.id]&&rekapPanel[p.id].status!=="galat")return;
+    const token=(rekapTokenRef.current[p.id]||0)+1;rekapTokenRef.current[p.id]=token;
+    const basi=()=>rekapTokenRef.current[p.id]!==token;
     setRekapPanel(r=>({...r,[p.id]:{status:"muat",items:[],koreksi:{}}}));
     try{
-      const items=await muatItemRekap([{id:p.id,nama:p.nama,woId:Number(p.wo_id),arsip:true}]);
+      // woId tidak dipakai muatItemRekap utk panel arsip (dicari lewat permintaan.panel_id_arsip); 0 = tanpa WO
+      const items=await muatItemRekap([{id:p.id,nama:p.nama,woId:p.wo_id??0,arsip:true}]);
       const koreksi=items.length?await muatKoreksiDisetujui(items.map(it=>it.id)):{};
+      if(basi())return;
       setRekapPanel(r=>({...r,[p.id]:{status:"ok",items,koreksi}}));
     }catch(e){
+      if(basi())return;
       console.error("[Arsip] gagal memuat rekap permintaan panel",p.id,e);
       setRekapPanel(r=>({...r,[p.id]:{status:"galat",items:[],koreksi:{},pesan:pesanGalat(e)}}));
     }
   };
-  const muatPengunggah=async(paksa=false):Promise<Map<string,string>|null>=>{
-    if(divisiPengunggah&&!paksa)return divisiPengunggah;
-    if(muatPengunggahRef.current)return null;
+  const janjiPengunggahRef=useRef<Promise<Map<string,string>>|null>(null);
+  const muatPengunggah=(paksa=false):Promise<Map<string,string>>=>{
+    if(divisiPengunggah&&!paksa)return Promise.resolve(divisiPengunggah);
+    if(janjiPengunggahRef.current)return janjiPengunggahRef.current; // sedang dimuat -> tunggu muatan yang sama
+    const janji=muatPengunggahIsi();
+    janjiPengunggahRef.current=janji;
+    janji.finally(()=>{janjiPengunggahRef.current=null;});
+    return janji;
+  };
+  const muatPengunggahIsi=async():Promise<Map<string,string>>=>{
     muatPengunggahRef.current=true;
     try{
       const rows=await fetchAllPaged((from,to)=>supabase.from("pekerja").select("id,nama,divisi").order("id").range(from,to));
       const m=new Map<string,string>();
       (rows||[]).forEach((r:{nama?:string|null;divisi?:string|null})=>{const k=normNama(r.nama);if(k&&r.divisi&&!m.has(k))m.set(k,r.divisi);});
-      setDivisiPengunggah(m);setGalatPengunggah(null);
+      setDivisiPengunggah(m);setGalatPengunggah(null);galatPengunggahRef.current=false;
       return m;
     }catch(e){
       console.error("[Arsip] gagal memuat divisi pengunggah foto:",e);
       setGalatPengunggah("Divisi pengunggah galeri panel gagal dibaca - foto galeri panel ditampilkan di Lainnya. "+pesanGalat(e));
       const kosong=new Map<string,string>();
+      galatPengunggahRef.current=true;
       setDivisiPengunggah(kosong);
       return kosong;
     }finally{muatPengunggahRef.current=false;}
@@ -89,36 +104,51 @@ export function ArsipTab({user,refetchWO}:any){
   // (tahap 5) ZIP foto Quality Center - per panel (semua bagian) & per bagian; unduh di browser langsung dari R2 (lib/downloadHelpers
   // unduhZipArsip: maks 200 berkas / 300 MB, tanpa kompresi, video > 50 MB dilewati, URL ganda sekali). Hak unduh = hak lihat Arsip.
   const[zipProg,setZipProg]=useState<{label:string;selesai:number;total:number}|null>(null);
+  const[zipPesan,setZipPesan]=useState(""); // teks wilayah status (selalu ada; pembaca layar)
+  const zipJalanRef=useRef(false); // penjaga klik ganda (state zipProg baru terbaca setelah render)
   const isiZip=(bagian:BagianQc[]):ItemZipArsip[]=>bagian.flatMap(b=>b.grup.flatMap(g=>g.foto.map((f,i)=>({
     url:f.url,video:isVideoFoto(f as any),
-    path:`${sanitizeNamaFile(b.label)}/${sanitizeNamaFile(g.judul)}/${String(i+1).padStart(3,"0")}.${ekstensiMedia(f as any)}`,
+    path:`${segmenZipAman(b.label)}/${segmenZipAman(g.judul)}/${String(i+1).padStart(3,"0")}.${ekstensiMedia(f as any)}`,
   }))));
   const unduhZip=async(p:any,kunci:KunciBagian|null)=>{
-    if(zipProg)return;
+    if(zipJalanRef.current)return;
     const pf=penuh[p.id];if(!pf)return;
-    const peta=(await muatPengunggah())||divisiPengunggah||new Map<string,string>();
-    const semua=bagianQualityCenter(pf,peta);
-    const pilih=kunci?semua.filter(b=>b.kunci===kunci):semua;
-    const items=isiZip(pilih);
-    if(!items.length){alert("Tidak ada foto untuk diunduh.");return;}
-    const nama=sanitizeNamaFile(`Arsip_WO-${p.wo_number_snapshot||"tanpa"}_${p.nama}${kunci?"_"+(pilih[0]?.label||kunci):""}`)+".zip";
-    const label=kunci?`${p.nama} - ${pilih[0]?.label||kunci}`:p.nama;
-    setZipProg({label,selesai:0,total:items.length});
+    zipJalanRef.current=true;
+    const label0=p.nama;
+    setZipProg({label:label0,selesai:0,total:0});setZipPesan(`Menyiapkan ZIP ${label0}…`);
     try{
-      const h=await unduhZipArsip(items,nama,(selesai,total)=>setZipProg({label,selesai,total}));
-      if(h.ditolak)alert("ZIP tidak dibuat: "+h.ditolak);
-      else if(h.dilewati.length)alert(`ZIP berisi ${h.berhasil} berkas. ${h.dilewati.length} berkas dilewati (lihat _catatan-unduhan.txt di dalam ZIP).`);
+      const peta=await muatPengunggah();
+      const semua=bagianQualityCenter(pf,peta);
+      const pilih=kunci?semua.filter(b=>b.kunci===kunci):semua;
+      const items=isiZip(pilih);
+      if(!items.length){setZipPesan("Tidak ada foto untuk diunduh.");return;}
+      const nama=segmenZipAman(`Arsip_WO-${p.wo_number_snapshot||"tanpa"}_${p.nama}${kunci?"_"+(pilih[0]?.label||kunci):""}`)+".zip";
+      const label=kunci?`${p.nama} - ${pilih[0]?.label||kunci}`:p.nama;
+      const catatan=galatPengunggahRef.current?["Divisi pengunggah galeri panel tidak terbaca saat ZIP dibuat - foto galeri panel ada di folder Lainnya."]:[];
+      setZipProg({label,selesai:0,total:items.length});
+      const h=await unduhZipArsip(items,nama,(selesai,total)=>{
+        setZipProg({label,selesai,total});
+        if(selesai===total||selesai%10===0)setZipPesan(`Menyiapkan ZIP ${label}: ${selesai}/${total} berkas…`); // dibacakan per 10 berkas
+      },catatan);
+      if(h.ditolak){setZipPesan("ZIP tidak dibuat: "+h.ditolak);alert("ZIP tidak dibuat: "+h.ditolak);}
+      else{
+        const ket=`ZIP ${label} selesai: ${h.berhasil} berkas.`+(h.dilewati.length?` ${h.dilewati.length} berkas dilewati (lihat _catatan-unduhan.txt di dalam ZIP).`:"");
+        setZipPesan(ket);
+        if(h.dilewati.length)alert(ket);
+      }
     }catch(e){
       console.error("[Arsip] gagal membuat ZIP:",e);
+      setZipPesan("Gagal membuat ZIP: "+pesanGalat(e));
       alert("Gagal membuat ZIP: "+pesanGalat(e));
-    }finally{setZipProg(null);}
+    }finally{setZipProg(null);zipJalanRef.current=false;}
   };
-  const tombolZip=(p:any,kunci:KunciBagian|null,teks:string)=>(
+  const tombolZip=(p:any,kunci:KunciBagian|null,teks:string)=>(<>
     <button className="arfBtn arf-zip-btn" disabled={!!zipProg||!penuh[p.id]} onClick={()=>unduhZip(p,kunci)}
       title={`Unduh foto sebagai ZIP (maks ${BATAS_ZIP_FILE} berkas / 300 MB; video > 50 MB dilewati)`}>
       <i className="ti ti-file-zip" aria-hidden="true"/> {teks}
     </button>
-  );
+    {!penuh[p.id]&&<span className="ket">Memuat rincian panel…</span>}
+  </>);
   const memuatRef=useRef<Set<number|null>>(new Set()); // WO yang baris penuhnya sedang dimuat (penjaga klik ganda)
   const genRef=useRef<Record<string,number>>({}); // generasi muat per WO: Coba lagi membatalkan hasil muat lama
   // status WO utk badge Diarsipkan Penuh + penanda galat baca (satu state, satu setState per hasil)
@@ -325,7 +355,7 @@ export function ArsipTab({user,refetchWO}:any){
     fetchDokumen();
     const daftar=await fetchPanelArsip();
     if(!daftar)return;
-    setPenuh({});setHilang({});setMuatWo({});
+    setPenuh({});setHilang({});setMuatWo({});setRekapPanel({}); // rekap panel ikut dimuat ulang saat dibuka
     Object.keys(expandedWo).filter(k=>expandedWo[k]).forEach(k=>muatPenuhWo(k==="null"?null:Number(k),daftar,true));
   };
   // Baris penuh panel-panel satu WO (sekali per sesi; gagal -> pesan + bisa dicoba lagi).
@@ -552,7 +582,8 @@ export function ArsipTab({user,refetchWO}:any){
           return <JalurArsip langkah={langkah}/>;
         })()}
 
-        {zipProg&&<div role="status" aria-live="polite" className="arf-zip">Menyiapkan ZIP {zipProg.label}: {zipProg.selesai}/{zipProg.total} berkas… (jangan tutup halaman)</div>}
+        <div role="status" aria-live="polite" className="arf-sr">{zipPesan}</div>
+        {zipProg&&<div aria-hidden="true" className="arf-zip">Menyiapkan ZIP {zipProg.label}: {zipProg.selesai}/{zipProg.total||"…"} berkas… (jangan tutup halaman)</div>}
         {loading?(
           <div className="arf-kosong">Memuat arsip...</div>
         ):!woBuka?(

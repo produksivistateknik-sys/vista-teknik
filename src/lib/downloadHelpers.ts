@@ -90,16 +90,32 @@ export const BATAS_ZIP_VIDEO_BYTE = 50 * 1024 * 1024
 export type ItemZipArsip = { url: string; path: string; video?: boolean }
 export type HasilZipArsip = { berhasil: number; dilewati: { path: string; alasan: string }[]; ditolak?: string }
 
-/** Rencana isi ZIP: buang URL ganda; tolak bila jumlah berkas > batas (pemanggil menyarankan unduh per bagian). */
-export function rencanaZipArsip(items: ItemZipArsip[]): { isi: ItemZipArsip[]; ditolak?: string } {
-  const lihat = new Set<string>()
-  const isi = items.filter((it) => it.url && !lihat.has(it.url) && (lihat.add(it.url), true))
-  if (isi.length > BATAS_ZIP_FILE) return { isi, ditolak: `Isi ${isi.length} berkas melebihi batas ${BATAS_ZIP_FILE} berkas per ZIP - unduh per bagian.` }
-  return { isi }
+// Segmen nama aman (tahap 5, tinjauan): tanpa karakter terlarang/kontrol, tanpa titik/spasi di ujung, bukan "."/"..", maks 80 huruf.
+export const segmenZipAman = (nama: string): string => {
+  // eslint-disable-next-line no-control-regex -- sengaja membuang karakter kontrol dari nama berkas
+  const s =(nama || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/[. ]+$/g, '').trim().slice(0, 80)
+  return !s || s === '.' || s === '..' ? 'tanpa_nama' : s
 }
 
-export async function unduhZipArsip(items: ItemZipArsip[], namaZip: string, onProgres?: (selesai: number, total: number) => void): Promise<HasilZipArsip> {
-  const { isi, ditolak } = rencanaZipArsip(items)
+/** Rencana isi ZIP: URL ganda hanya sekali (dicatat: "sama dgn <path pertama>"), path bentrok diberi akhiran -2/-3;
+ *  tolak bila jumlah berkas > batas (pemanggil menyarankan unduh per bagian). */
+export function rencanaZipArsip(items: ItemZipArsip[]): { isi: ItemZipArsip[]; ganda: { path: string; alasan: string }[]; ditolak?: string } {
+  const pertama = new Map<string, string>(), pathDipakai = new Set<string>()
+  const isi: ItemZipArsip[] = [], ganda: { path: string; alasan: string }[] = []
+  for (const it of items) {
+    if (!it.url) continue
+    const awal = pertama.get(it.url)
+    if (awal) { ganda.push({ path: it.path, alasan: `foto yang sama dgn ${awal} (dipakai bersama, disimpan sekali)` }); continue }
+    let path = it.path
+    if (pathDipakai.has(path)) { const titik = path.lastIndexOf('.'); let n = 2; const dasar = titik > 0 ? path.slice(0, titik) : path, ext = titik > 0 ? path.slice(titik) : ''; while (pathDipakai.has(`${dasar}-${n}${ext}`)) n++; path = `${dasar}-${n}${ext}` }
+    pathDipakai.add(path); pertama.set(it.url, path); isi.push({ ...it, path })
+  }
+  if (isi.length > BATAS_ZIP_FILE) return { isi, ganda, ditolak: `Isi ${isi.length} berkas melebihi batas ${BATAS_ZIP_FILE} berkas per ZIP - unduh per bagian.` }
+  return { isi, ganda }
+}
+
+export async function unduhZipArsip(items: ItemZipArsip[], namaZip: string, onProgres?: (selesai: number, total: number) => void, catatanAwal: string[] = []): Promise<HasilZipArsip> {
+  const { isi, ganda, ditolak } = rencanaZipArsip(items)
   if (ditolak) return { berhasil: 0, dilewati: [], ditolak }
   const zip = new JSZip()
   const dilewati: { path: string; alasan: string }[] = []
@@ -126,8 +142,9 @@ export async function unduhZipArsip(items: ItemZipArsip[], namaZip: string, onPr
     }
     onProgres?.(i + 1, isi.length)
   }
-  if (dilewati.length) zip.file('_catatan-unduhan.txt', 'Berkas yang TIDAK ikut di ZIP ini:\r\n' + dilewati.map((d) => `- ${d.path}: ${d.alasan}`).join('\r\n') + '\r\n')
-  if (berhasil === 0) return { berhasil, dilewati, ditolak: 'Tidak ada berkas yang berhasil diunduh.' }
+  const baris = [...catatanAwal.map((c) => `* ${c}`), ...[...dilewati, ...ganda].map((d) => `- ${d.path}: ${d.alasan}`)]
+  if (baris.length) zip.file('_catatan-unduhan.txt', 'Catatan unduhan (berkas yang tidak ikut / disimpan sekali):\r\n' + baris.join('\r\n') + '\r\n')
+  if (berhasil === 0) return { berhasil, dilewati, ditolak: 'Tidak ada berkas yang berhasil diunduh' + (dilewati.length ? ': ' + dilewati.slice(0, 3).map((d) => d.alasan).join('; ') : '.') }
   const content = await zip.generateAsync({ type: 'blob', compression: 'STORE' })
   const blobUrl = URL.createObjectURL(content)
   const a = document.createElement('a')

@@ -67,6 +67,7 @@ export const CSS_ARSIP_FOLDER = `
 .arf .arf-zip-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--arf-acc);
   background:var(--arf-bg);color:var(--arf-acc);cursor:pointer;font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap}
 .arf .arf-zip-btn:disabled{opacity:.55;cursor:not-allowed}
+.arf-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .arf-zip{margin:0 0 12px;padding:8px 12px;border-radius:10px;border:1px solid var(--arf-acc);color:var(--arf-fg);background:var(--arf-hover);font-size:12.5px;font-weight:600}
 /* Halaman Durasi (Gantt lama, warna inline dirancang utk latar terang = sama dgn PDF): di mode gelap tetap berlatar terang. */
 [data-theme="dark"] .fi .arf .arf-hal.gantt{background:#fff!important;color:#1e293b!important;border-color:#cbd5e1!important;color-scheme:light}

@@ -45,7 +45,7 @@ export function TabelRekapPermintaan({ items, rowsFull, rowsDisplayed, grup, car
   return (
     <>
     <style>{PERMINTAAN_TABEL_CSS}</style>
-    <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflowX: 'auto' as const }}>
+    <div className="rekap-kotak" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflowX: 'auto' as const }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 640 }}>
         <thead>
           <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #e2e8f0' }}>
@@ -60,7 +60,7 @@ export function TabelRekapPermintaan({ items, rowsFull, rowsDisplayed, grup, car
         <tbody key={g.divisi}>
           <tr style={{ background: '#f8fafc', borderTop: gi > 0 ? '1.5px solid #e2e8f0' : 'none', borderBottom: '1px solid #e2e8f0' }}>
             <td colSpan={5} style={{ padding: '8px 14px', fontWeight: 800, fontSize: 11, color: '#475569', textTransform: 'uppercase' as const, letterSpacing: 0.4 }}>
-              {g.label} <span style={{ fontWeight: 600, color: '#94a3b8', textTransform: 'none' as const, letterSpacing: 0 }}>({g.rows.length} item)</span>
+              {g.label} <span style={{ fontWeight: 600, color: '#64748b', textTransform: 'none' as const, letterSpacing: 0 }}>({g.rows.length} item)</span>
             </td>
           </tr>
           {g.rows.map((r, ri) => { const buka = petaBuka[r.key]; const idRinci = `rekap-rinci-${gi}-${ri}`; return (<Fragment key={r.key}>
