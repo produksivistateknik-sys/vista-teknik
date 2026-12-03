@@ -132,6 +132,21 @@ export const PERMINTAAN_TABEL_CSS = `
 [data-theme="dark"] .rekap-rinci td{color:var(--text-primary,#e5e7eb)}
 .pbt-merk-coret{color:#5d6b7e;font-weight:500;text-decoration:line-through}
 [data-theme="dark"] .pbt-merk-coret{color:#9aa6bd}
+/* (4 Des 2026) tabel rekap (.rekap-kotak, Rekap per Panel & folder Arsip): latar & warna inline dirancang terang -> di mode gelap
+   kotak tetap TERANG utuh (sebelumnya bisa campur: kotak putih + teks/rincian bertema gelap). Satu aturan utk kedua layar. */
+[data-theme="dark"] .rekap-kotak{background:#fff!important;border-color:#cbd5e1!important;color-scheme:light;--text-primary:#1e293b}
+[data-theme="dark"] .rekap-kotak .pbt-merk-kosong,[data-theme="dark"] .rekap-kotak .pbt-merk-coret,[data-theme="dark"] .rekap-kotak .rekap-nama .rekap-panah{color:#64748b}
+[data-theme="dark"] .rekap-kotak .pbt-merk-ganti{background:#ffedd5;color:#9a3412}
+[data-theme="dark"] .rekap-kotak .pbt-merk-alasan{color:#9a3412}
+[data-theme="dark"] .rekap-kotak .rekap-nama{color:#1e293b}
+[data-theme="dark"] .rekap-kotak .rekap-nama .rekap-nama-teks{text-decoration-color:#cbd5e1}
+[data-theme="dark"] .rekap-kotak .rekap-nama:focus-visible,[data-theme="dark"] .rekap-kotak .rekap-ulang:focus-visible{outline-color:#1d4ed8}
+[data-theme="dark"] .rekap-kotak .rekap-rinci-sel{background:#f8fafc}
+[data-theme="dark"] .rekap-kotak .rekap-pesan,[data-theme="dark"] .rekap-kotak .rekap-rinci th,[data-theme="dark"] .rekap-kotak .rekap-rinci .ket{color:#475569}
+[data-theme="dark"] .rekap-kotak .rekap-galat{color:#b91c1c}
+[data-theme="dark"] .rekap-kotak .rekap-ulang{color:#1d4ed8}
+[data-theme="dark"] .rekap-kotak .rekap-rinci th,[data-theme="dark"] .rekap-kotak .rekap-rinci td{border-bottom-color:#e2e8f0}
+[data-theme="dark"] .rekap-kotak .rekap-rinci td{color:#1e293b}
 .pbt-merk-ganti{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;padding:1px 6px;border-radius:5px;background:#ffedd5;color:#9a3412;white-space:normal}
 [data-theme="dark"] .pbt-merk-ganti{background:#431407;color:#fdba74}
 .pbt-merk-alasan{display:block;margin-top:2px;font-size:12px;font-weight:500;color:#9a3412;overflow-wrap:anywhere}

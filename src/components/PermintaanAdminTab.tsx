@@ -1,17 +1,18 @@
-import { Fragment, useState, useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { supabase } from '../lib/supabase'
-import { gabungDenganArsip, muatItemRekap, muatPermintaanTanpaRincian, kelompokRekapPerMerk, muatRincianRekap, type WoRekap, type PermintaanTanpaRincian, type ItemRekap, type RincianRekap } from '../lib/rekapPermintaanArsip'
-import { labelMerkGanti, TEKS_MERK_KOSONG } from '../lib/merkPermintaan'
-import { muatKoreksiDisetujui, teksTandaKoreksi, rantaiKoreksi, type KoreksiPermintaan } from '../lib/koreksiPermintaan'
+import { gabungDenganArsip, muatItemRekap, muatPermintaanTanpaRincian, muatRincianRekap, type WoRekap, type PermintaanTanpaRincian, type ItemRekap, type RincianRekap } from '../lib/rekapPermintaanArsip'
+import { TEKS_MERK_KOSONG } from '../lib/merkPermintaan'
+import { muatKoreksiDisetujui, rantaiKoreksi, type KoreksiPermintaan } from '../lib/koreksiPermintaan'
 import { KartuKoreksi } from './KartuKoreksi'
 import { Btn, Modal, Badge, Lbl, Inp, Sel } from './ui/Primitives'
 import { halamanCetakBerkop } from '../lib/kopSuratKonfig'
 import { asetKopHtml } from '../lib/kopSuratAsetUrl'
-import { bandingDivisiProduksi } from '../lib/urutanDivisi'
 import { fetchAllPaged, fetchAllPagedPerPotongan } from '../lib/fetchAllPaged'
 import { statusTampilPermintaan, LABEL_STATUS_TAMPIL, statusDitolak } from '../lib/statusPermintaanTampil'
 import { PERMINTAAN_TABEL_CSS } from '../styles/permintaanTabelCss'
 import { SelMerk, BarisMerk } from './MerkPermintaanTampil'
+import { TabelRekapPermintaan } from './RekapPermintaanTabel'
+import { susunRekapTampil, DIVISI_LABEL_REKAP, bandingDivisiRekap, dimintaBermerk, labelMerkDiRekap, fmtTglKeluar } from '../lib/rekapTampil'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PERMINTAAN BARANG - APPROVAL ADMIN (7 Sep 2026) - fitur baru "wajib approval admin sebelum
@@ -32,23 +33,10 @@ import { SelMerk, BarisMerk } from './MerkPermintaanTampil'
 // dipakai Gudang buat dot notifikasi "item baru muncul" (bukan lagi permintaan.created_at).
 // ─────────────────────────────────────────────────────────────────────────────
 
-const DIVISI_LABEL: Record<string, string> = {
-  mekanik: 'Mekanik', painting: 'Painting', assembling: 'Assembling',
-  wiring_ctrl: 'Wiring Control', wiring_pwr: 'Wiring Power',
-  qc: 'QC', nameplate: 'Nameplate', komponen: 'QS', gudang: 'Gudang', // label "Komponen"->"QS" (23 Sep 2026), key TETAP "komponen"
-  admin: 'Admin', // permintaan yang diajukan LANGSUNG oleh admin (16 Sep 2026, lihat submitAjukanAdmin)
-}
-
-// Urutan kelompok divisi di Rekap + tab Menunggu Persetujuan & Riwayat - urutan proses produksi,
-// SATU sumber di lib/urutanDivisi.ts (dipakai juga tabel Maintenance Rutin).
-const bandingDivisiRekap = (a: string, b: string) => bandingDivisiProduksi(a, b, (k) => DIVISI_LABEL[k] || k)
+// (4 Des 2026) label & urutan divisi, label merk rekap, tanggal keluar = lib/rekapTampil (satu sumber dgn tabel rekap bersama & Arsip).
+const DIVISI_LABEL = DIVISI_LABEL_REKAP
 
 
-// (2 Des 2026) baris rekap yang merknya diganti/dipilih Gudang: merk diminta yang bukan "-" & label ("dipilih" bila semua tanpa merk).
-const dimintaBermerk = (daftar: string[]) => daftar.filter(m => m !== TEKS_MERK_KOSONG)
-const labelMerkDiRekap = (daftar: string[]) => labelMerkGanti(dimintaBermerk(daftar)[0] ?? null)
-// Tanggal keluar di rincian rekap (3 Des 2026) - lengkap dgn tahun, WIB.
-const fmtTglKeluar = (d: string | null) => d ? new Date(d).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'
 const fmtDateTime = (d: string) => d ? new Date(d).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'
 
 const todayStr = () => new Date().toISOString().slice(0, 10)
@@ -60,13 +48,7 @@ const fmtJam = (d: string) => d ? new Date(d).toLocaleTimeString('id-ID', { hour
 // ditulis mentah ke string HTML, WAJIB di-escape biar gak ada karakter yang kebaca sebagai tag.
 const escapeHtml = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
 
-// Header tabel Rekap TAMPILAN LAYAR (14 Sep 2026, ikut gaya Quality Center - abu terang, BUKAN
-// biru tua #1e3a8a lagi) - dokumen PRINT (openPrintWindow, string HTML terpisah di bawah) TETAP
-// pakai header biru tua formal seperti sebelumnya, TIDAK disentuh sama sekali oleh constant ini.
-const rekapThS: CSSProperties = {
-  padding: '10px 14px', fontWeight: 800, fontSize: 11, color: '#475569',
-  textTransform: 'uppercase', letterSpacing: 0.4, textAlign: 'left', whiteSpace: 'nowrap',
-}
+// (4 Des 2026) header tabel rekap layar (rekapThS) pindah ke components/RekapPermintaanTabel.
 
 // Item Menunggu Persetujuan yang dipakai aksi massal (18 Nov 2026, Tahap 2).
 type ItemAksi = { id: number; permintaan_id?: number; nama_komponen?: string; qty?: number; satuan?: string | null
@@ -466,9 +448,7 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
   // (22 Okt 2026) koreksi qty disetujui per item (lib/koreksiPermintaan) - tanda "✎ dikoreksi" di Rekap; angka tidak berubah
   const [rekapKoreksiPeta, setRekapKoreksiPeta] = useState<Record<number, KoreksiPermintaan[]>>({})
   const [rekapRawItems, setRekapRawItems] = useState<ItemRekap[]>([])
-  // (3 Des 2026) rincian per baris rekap (accordion, dimuat malas saat dibuka; boleh beberapa terbuka). Kunci = key baris rekap.
-  // Terikat ke cakupan item (dasar): bila data/cakupan panel berubah, semua rincian otomatis tertutup & hasil muat lama dibuang.
-  const [rekapBukaS, setRekapBukaS] = useState<{ dasar: ItemRekap[] | null; peta: Record<string, { status: 'muat' | 'ok' | 'galat'; rows: RincianRekap[]; pesan?: string }> }>({ dasar: null, peta: {} })
+  // (4 Des 2026) state & logika accordion rincian pindah ke components/RekapPermintaanTabel (dipakai juga folder Arsip).
   const [rekapCetakRincian, setRekapCetakRincian] = useState(false) // cetak: "Sertakan rincian" (bawaan mati)
   const [rekapMenyiapkanCetak, setRekapMenyiapkanCetak] = useState(false)
   // (17 Okt 2026) rekap ikut sampai ARSIP - WO/panel aktif (woData) digabung panel arsip & WO arsip
@@ -542,50 +522,17 @@ export function PermintaanAdminTab({ user, woData = [] }: any) {
   // (3 Des 2026) dipecah juga per MERK YANG DIKELUARKAN - satu fungsi bersama kelompokRekapPerMerk (lib/rekapPermintaanArsip,
   // salinan identik di Rekap Gudang vista-pekerja). Total qty tidak berubah, hanya dipecah per merk.
   const rekapItemsCakupan = useMemo(() => rekapScopePanelId ? rekapRawItems.filter(it => it.panel_id === rekapScopePanelId) : rekapRawItems, [rekapRawItems, rekapScopePanelId])
-  const rekapRowsFull = useMemo(() =>
-    kelompokRekapPerMerk(rekapItemsCakupan).map(v => ({ ...v, koreksi: teksTandaKoreksi(v.ids, rekapKoreksiPeta, v.satuan) })),
-  [rekapItemsCakupan, rekapKoreksiPeta])
-  const rekapBuka = rekapBukaS.dasar === rekapItemsCakupan ? rekapBukaS.peta : {}
-  const rekapTokenRef = useRef<Record<string, number>>({}) // hasil muat hanya dipakai bila masih permintaan TERBARU utk baris itu
+  // (4 Des 2026) baris, pencarian & kelompok divisi = lib/rekapTampil (satu sumber; layar, cetak, folder Arsip)
+  const rekapTampil = useMemo(() => susunRekapTampil(rekapItemsCakupan, rekapKoreksiPeta, rekapSearch), [rekapItemsCakupan, rekapKoreksiPeta, rekapSearch])
+  const rekapRowsFull = rekapTampil.rowsFull
   const rekapNamaPanel = (id: number) => rekapPanelsInWo.find(p => p.id === id)?.nama || `#${id}`
   const itemsBarisRekap = (ids: number[]) => { const set = new Set(ids); return rekapItemsCakupan.filter(it => set.has(it.id)) }
-  const toggleRincianRekap = async (key: string, ids: number[], ulang = false) => {
-    const dasar = rekapItemsCakupan
-    const token = (rekapTokenRef.current[key] || 0) + 1
-    rekapTokenRef.current[key] = token
-    const petaDari = (s: typeof rekapBukaS) => s.dasar === dasar ? s.peta : {}
-    if (rekapBuka[key] && !ulang) { setRekapBukaS(s => { const n = { ...petaDari(s) }; delete n[key]; return { dasar, peta: n } }); return }
-    setRekapBukaS(s => ({ dasar, peta: { ...petaDari(s), [key]: { status: 'muat', rows: [] } } }))
-    // hasil hanya dipakai bila cakupan sama & baris masih terbuka
-    const pasang = (v: { status: 'ok' | 'galat'; rows: RincianRekap[]; pesan?: string }) =>
-      setRekapBukaS(s => s.dasar === dasar && s.peta[key] && rekapTokenRef.current[key] === token ? { dasar, peta: { ...s.peta, [key]: v } } : s)
-    try {
-      const rows = await muatRincianRekap(itemsBarisRekap(ids))
-      pasang({ status: 'ok', rows })
-    } catch (e) {
-      console.error('[Rekap] gagal memuat rincian:', e)
-      const pesan = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)
-      pasang({ status: 'galat', rows: [], pesan })
-    }
-  }
 
   // Filter search box (poin A) - CLIENT-SIDE doang, gak nyentuh rekapRawItems/query. Dipakai
   // buat render tabel DAN print sekaligus (array yang sama) - biar WYSIWYG, cetak persis yang
   // lagi kelihatan di layar kalau search sedang aktif, bukan seluruh data mentah.
-  const rekapRowsDisplayed = useMemo(() => {
-    const q = rekapSearch.trim().toLowerCase()
-    if (!q) return rekapRowsFull
-    return rekapRowsFull.filter(r => [r.nama, r.merk, ...r.merkDimintaDiganti].some(v => (v || '').toLowerCase().includes(q)))
-  }, [rekapRowsFull, rekapSearch])
-
-  // Kelompok per divisi (29 Sep 2026) - MURNI urutan render dari rekapRowsDisplayed yang sama
-  // (data/query/agregasi gak berubah). Grup diurut pakai bandingDivisiRekap; item DI DALAM grup
-  // tetap urutan asli (A-Z nama). Dipakai tabel layar DAN dokumen print biar tetap WYSIWYG.
-  const rekapGrup = useMemo(() => {
-    const map: Record<string, typeof rekapRowsDisplayed> = {}
-    rekapRowsDisplayed.forEach(r => { (map[r.divisi] ||= []).push(r) })
-    return Object.keys(map).sort(bandingDivisiRekap).map(divisi => ({ divisi, label: DIVISI_LABEL[divisi] || divisi, rows: map[divisi] }))
-  }, [rekapRowsDisplayed])
+  const rekapRowsDisplayed = rekapTampil.rowsDisplayed
+  const rekapGrup = rekapTampil.grup
 
   // Print (REVISI 11 Sep 2026, audit "sidebar ikut ke-print") - dulu window.print() langsung di
   // halaman utama + CSS .no-print buat nyembunyiin toolbar. TERNYATA gak cukup - sidebar/navbar
@@ -1094,7 +1041,7 @@ ${kop.body}
                 Sertakan rincian di cetakan
               </label>
               {rekapPanelsInWo.length > 1 && (
-                <select value={rekapScopePanelId ?? ''} onChange={(e: any) => { setRekapBukaS({ dasar: null, peta: {} }); setRekapScopePanelId(e.target.value ? Number(e.target.value) : null) }}
+                <select value={rekapScopePanelId ?? ''} onChange={(e: any) => { setRekapScopePanelId(e.target.value ? Number(e.target.value) : null) }}
                   style={{ height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12.5, fontWeight: 600, color: '#1e293b', background: '#fff', fontFamily: 'inherit', cursor: 'pointer' }}>
                   <option value="">Semua panel di WO ini ({rekapPanelsInWo.length})</option>
                   {rekapPanelsInWo.map((p: any) => <option key={p.id} value={p.id}>Cuma panel: {p.nama}{p.arsip ? ' (arsip)' : ''}</option>)}
@@ -1160,91 +1107,8 @@ ${kop.body}
                  baris) - SENGAJA beda dari header biru tua dokumen print (openPrintWindow di atas,
                  string HTML terpisah, TIDAK disentuh sama sekali) - style baru ini cuma buat
                  tampilan di layar aplikasi. */
-              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflowX: 'auto' as const }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 640 }}>
-                  <thead>
-                    <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #e2e8f0' }}>
-                      <th style={rekapThS}>Divisi</th>
-                      <th style={rekapThS}>Nama Item</th>
-                      <th style={rekapThS}>Merk</th>
-                      <th style={{ ...rekapThS, textAlign: 'right' }}>Total Qty</th>
-                      <th style={{ ...rekapThS, textAlign: 'center' }}>Satuan</th>
-                    </tr>
-                  </thead>
-                  {rekapGrup.map((g, gi) => (
-                  <tbody key={g.divisi}>
-                    <tr style={{ background: '#f8fafc', borderTop: gi > 0 ? '1.5px solid #e2e8f0' : 'none', borderBottom: '1px solid #e2e8f0' }}>
-                      <td colSpan={5} style={{ padding: '8px 14px', fontWeight: 800, fontSize: 11, color: '#475569', textTransform: 'uppercase' as const, letterSpacing: 0.4 }}>
-                        {g.label} <span style={{ fontWeight: 600, color: '#94a3b8', textTransform: 'none' as const, letterSpacing: 0 }}>({g.rows.length} item)</span>
-                      </td>
-                    </tr>
-                    {g.rows.map((r, ri) => { const buka = rekapBuka[r.key]; const idRinci = `rekap-rinci-${gi}-${ri}`; return (<Fragment key={r.key}>
-                      <tr style={{ borderBottom: ri < g.rows.length - 1 || buka ? '1px solid #f1f5f9' : 'none' }}>
-                        <td style={{ padding: '11px 14px', color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' as const }}>{DIVISI_LABEL[r.divisi] || r.divisi}</td>
-                        <td style={{ padding: '11px 14px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <i className="ti ti-box" style={{ fontSize: 15, color: '#94a3b8', flexShrink: 0 }} />
-                            <button type="button" className="rekap-nama" aria-expanded={!!buka} aria-controls={buka ? idRinci : undefined} onClick={() => toggleRincianRekap(r.key, r.ids)}
-                              title="Lihat riwayat keluar barang ini">
-                              <span aria-hidden="true" className="rekap-panah">▸</span>
-                              <span className="rekap-nama-teks">{r.nama}</span>
-                            </button>
-                            {r.koreksi && <span title={r.koreksi} style={{ fontSize: 10.5, fontWeight: 700, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '1px 7px', whiteSpace: 'nowrap' as const, cursor: 'help' }}>✎ dikoreksi</span>}
-                          </div>
-                          {r.koreksi && <div style={{ fontSize: 10.5, color: '#b45309', marginTop: 2, marginLeft: 23 }}>{r.koreksi}</div>}
-                        </td>
-                        <td style={{ padding: '11px 14px', overflowWrap: 'anywhere' as const }}>
-                          {r.merk ? <span className="pbt-merk">{r.merk}</span> : <span className="pbt-merk-kosong">{TEKS_MERK_KOSONG}</span>}
-                          {r.jumlahDiganti > 0 && <span className="pbt-merk-alasan">
-                            <span className="pbt-merk-ganti" style={{ marginLeft: 0 }}>{labelMerkDiRekap(r.merkDimintaDiganti)}</span>{' '}
-                            {dimintaBermerk(r.merkDimintaDiganti).length > 0 && <>diminta <s className="pbt-merk-coret">{dimintaBermerk(r.merkDimintaDiganti).join(', ')}</s></>}{r.jumlahDiganti < r.ids.length ? ` (${r.jumlahDiganti} dari ${r.ids.length} pengeluaran)` : ''}
-                          </span>}
-                        </td>
-                        <td style={{ padding: '11px 14px', textAlign: 'right', fontWeight: 700, color: '#1e293b' }}>{r.totalQty.toLocaleString('id-ID')}</td>
-                        <td style={{ padding: '11px 14px', textAlign: 'center', color: '#64748b' }}>{r.satuan}</td>
-                      </tr>
-                      {buka && (
-                        <tr id={idRinci}>
-                          <td colSpan={5} className="rekap-rinci-sel">
-                            {buka.status === 'muat' ? <div role="status" className="rekap-pesan">Memuat riwayat...</div>
-                            : buka.status === 'galat' ? <div role="alert" className="rekap-galat">
-                                Gagal memuat riwayat: {buka.pesan}{' '}
-                                <button type="button" className="rekap-ulang" onClick={() => toggleRincianRekap(r.key, r.ids, true)}>Coba lagi</button>
-                              </div>
-                            : buka.rows.length === 0 ? <div className="rekap-pesan">Tidak ada rincian pengeluaran.</div>
-                            : <div style={{ overflowX: 'auto' as const }}>
-                                <table className="rekap-rinci">
-                                  <thead><tr>
-                                    {['Tanggal keluar', 'Qty', 'Panel', 'Peminta', 'Penyetuju', 'Disiapkan oleh', 'Keterangan'].map(h => <th key={h} className={h === 'Qty' ? 'num' : undefined}>{h}</th>)}
-                                  </tr></thead>
-                                  <tbody>{buka.rows.map(x => (
-                                    <tr key={x.id}>
-                                      <td style={{ whiteSpace: 'nowrap' as const }}>{fmtTglKeluar(x.tanggal_keluar)}</td>
-                                      <td className="num">{x.qty.toLocaleString('id-ID')} {x.satuan}</td>
-                                      <td>{rekapNamaPanel(x.panel_id)}</td>
-                                      <td>{x.peminta || '-'}</td>
-                                      <td>{x.penyetuju || '-'}</td>
-                                      <td>{x.penyiap || '-'}</td>
-                                      <td className="ket">{x.keterangan || '-'}</td>
-                                    </tr>
-                                  ))}</tbody>
-                                </table>
-                              </div>}
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>) })}
-                  </tbody>
-                  ))}
-                  <tfoot>
-                    <tr>
-                      <td colSpan={5} style={{ padding: '11px 14px', background: '#eff6ff', color: '#1d4ed8', fontWeight: 700, fontSize: 12.5, borderTop: '2px solid #dbeafe' }}>
-                        Total {rekapRowsDisplayed.length} jenis item{rekapSearch ? ` (dari ${rekapRowsFull.length} total)` : ''}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+              <TabelRekapPermintaan key={rekapScopePanelId ?? 'semua'} items={rekapItemsCakupan} rowsFull={rekapRowsFull} rowsDisplayed={rekapRowsDisplayed}
+                grup={rekapGrup} cari={rekapSearch} namaPanel={rekapNamaPanel} />
             )}
             {rekapSearch && rekapRowsDisplayed.length > 0 && (
               <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 8 }}>
