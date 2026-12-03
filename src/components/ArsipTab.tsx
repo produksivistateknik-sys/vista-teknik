@@ -13,6 +13,7 @@ import { hitungGanttArsip, rentangGantt, TEKS_KEADAAN, LEGENDA_GANTT, teksSelesa
 import { siapkanKop, gambarKopPenuh, gambarKopRingkas, TINGGI_KOP_RINGKAS, type AsetKop } from '../lib/kopSurat'
 import { fetchAllPaged } from '../lib/fetchAllPaged'
 import { muatDaftarArsip, muatPanelArsipPenuh, type PanelArsipRingan } from '../lib/arsipData'
+import { CSS_ARSIP_FOLDER, JalurArsip, KotakFolder, type LangkahJalur } from './arsip/ArsipFolder'
 import { labelDivisi, teksTeratasi } from '../lib/kendalaProduksi'
 
 const QC_STATUS_LABEL:Record<string,{label:string,color:string,bg:string}>={
@@ -89,7 +90,9 @@ export function ArsipTab({user,refetchWO}:any){
   const[loading,setLoading]=useState(true);
   const[search,setSearch]=useState("");
   const[unarsipLoadingId,setUnarsipLoadingId]=useState<number|null>(null);
-  const[expandedWo,setExpandedWo]=useState<Record<number,boolean>>({});
+  const[expandedWo,setExpandedWo]=useState<Record<number,boolean>>({}); // (tahap 2) = WO yang foldernya pernah dibuka (utk Coba lagi)
+  // (3 Des 2026, tahap 2) lokasi folder: Arsip > WO > Panel > folder isi (Gambar WO / Rekap). Quality Center & Durasi masih modal lama.
+  const[jalur,setJalur]=useState<{wo?:number;panel?:number;folder?:"gambar"|"rekap"}>({});
   // status WO utk badge Diarsipkan Penuh + penanda galat baca (satu state, satu setState per hasil)
   const[statusWo,setStatusWo]=useState<{map:Record<number,boolean>;galat:boolean}>({map:{},galat:false});
   const woArchivedMap=statusWo.map;
@@ -353,13 +356,48 @@ export function ArsipTab({user,refetchWO}:any){
     !search||g.wo_number?.toLowerCase().includes(search.toLowerCase())||g.proyek?.toLowerCase().includes(search.toLowerCase())||
     g.panels.some((p:any)=>p.nama?.toLowerCase().includes(search.toLowerCase()))
   );
+  // Folder yang sedang dibuka (hilang bila panel/WO sudah tidak ada di arsip, mis. di-Unarchive) -> naik ke tingkat yang masih ada.
+  const woBuka=jalur.wo!=null?grouped.find(g=>g.wo_id===jalur.wo)||null:null;
+  const panelBuka=woBuka&&jalur.panel!=null?woBuka.panels.find((p:any)=>p.id===jalur.panel)||null:null;
+  const bukaWo=(woId:number)=>{setSearch("");setJalur({wo:woId});setExpandedWo(prev=>({...prev,[woId]:true}));muatPenuhWo(woId);};
+  const qcLabelOf=(p:{qc_status?:string|null})=>(QC_STATUS_LABEL[p.qc_status||"to_do"]||QC_STATUS_LABEL.to_do);
+  const nadaQc=(st:string|null|undefined)=>st==="complete"?"hijau":st==="in_progress"?"kuning":"abu";
+  const ketTungguOf=(p:{id:number},woId:number)=>hilang[p.id]?"Panel ini tidak ada lagi di arsip (mungkin sudah di-Unarchive) - muat ulang halaman":muatWo[woId]==="galat"?"Gagal memuat rincian panel - tekan Coba lagi":"Memuat rincian panel...";
+  // Daftar dokumen gambar teknik satu WO (semua revisi, Berlaku hijau) - tampilan sama dgn sebelumnya.
+  const dokumenWo=(woId:number)=>{
+    const docs=wiList.filter((w:any)=>w.wo_id===woId);
+    if(docs.length===0)return <div className="arf-kosong">Belum ada dokumen gambar teknik untuk WO ini.</div>;
+    return(
+      <div style={{display:"flex",flexDirection:"column" as const,gap:8}}>
+        {docs.map((wi:any)=>{
+          const revs=revList.filter((r:any)=>r.work_instruction_id===wi.id).sort((a:any,b:any)=>b.revision_number-a.revision_number);
+          return(
+            <div key={wi.id} style={{border:"1.5px solid #e2e8f0",borderRadius:8,padding:10,background:"#fff"}}>
+              <div style={{fontWeight:800,fontSize:11.5,color:"#1e293b",marginBottom:6}}>{wi.judul}</div>
+              <div style={{display:"flex",flexDirection:"column" as const,gap:5}}>
+                {revs.map((r:any)=>(
+                  <div key={r.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"5px 8px",background:r.is_current?"#f0fdf4":"#f8fafc",borderRadius:6,border:"1.5px solid "+(r.is_current?"#bbf7d0":"#e2e8f0")}}>
+                    <div style={{minWidth:0}}>
+                      <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap" as const}}>
+                        <span style={{fontSize:10,fontWeight:800,color:r.is_current?"#16a34a":"#64748b",background:r.is_current?"#dcfce7":"#f1f5f9",borderRadius:20,padding:"2px 9px"}}>{r.is_current?"Berlaku":"Tidak Berlaku"}</span>
+                        {r.rev_mark&&<span style={{fontSize:10,color:"#94a3b8"}}>{r.rev_mark}</span>}
+                      </div>
+                      <div style={{fontSize:10,color:"#94a3b8",marginTop:2}}>oleh {r.uploaded_by} · {r.uploaded_at?new Date(r.uploaded_at).toLocaleDateString("id-ID"):"—"}</div>
+                    </div>
+                    <button onClick={()=>window.open(r.file_url,"_blank")}
+                      style={{background:"none",border:"none",fontSize:11,fontWeight:600,color:"#94a3b8",cursor:"pointer",whiteSpace:"nowrap" as const,padding:0}}>Lihat →</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
-  // Redesign "enterprise" (15 Sep 2026) - garis pembatas/tipografi/badge disamakan ke pola yang
-  // sudah dipakai di LaporanQCView (banner header, header tabel kapital+letter-spacing, border
-  // row lebih tegas). thS/td dipakai bareng modal QC/Durasi juga (spread {...thS}/{...td}) - efek
-  // ikutannya cuma visual (padding/border/fontSize), fungsi modal-modal itu tidak disentuh.
-  const thS:any={padding:"10px 12px",textAlign:"left",fontSize:10.5,color:"#475569",fontWeight:800,background:"#f8fafc",textTransform:"uppercase" as const,letterSpacing:.4};
-  const td:any={padding:"10px 12px",borderTop:"1px solid #e2e8f0",fontSize:12.5,verticalAlign:"middle"};
+  // (3 Des 2026, tahap 2) daftar kartu WO + tabel panel (gaya "enterprise" 15 Sep) diganti tampilan FOLDER (components/arsip/
+  // ArsipFolder): Arsip > WO > Panel > Quality Center / Durasi pengerjaan / Gambar WO / Rekap permintaan barang. thS/td tabel lama dihapus.
 
   return(
     <div className="fi">
@@ -369,10 +407,10 @@ export function ArsipTab({user,refetchWO}:any){
         </div>
         <div style={{flex:"1 1 220px",minWidth:200,zIndex:1}}>
           <div style={{fontSize:19,fontWeight:800,color:"#1e293b"}}>Arsip</div>
-          <div style={{fontSize:12.5,fontWeight:500,color:"#334155",marginTop:2}}>WO yang punya panel diarsipkan - klik untuk lihat rincian panelnya</div>
+          <div style={{fontSize:12.5,fontWeight:500,color:"#334155",marginTop:2}}>Buka folder WO, lalu panel - isi arsip per panel ada di dalamnya</div>
         </div>
-        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Cari WO/proyek/panel..."
-          style={{height:36,padding:"0 14px",border:"1px solid #e2e8f0",borderRadius:8,fontSize:12.5,fontWeight:500,width:240,outline:"none",fontFamily:"inherit",background:"#fff",color:"#1e293b",zIndex:1}}/>
+        {(!woBuka||!panelBuka)&&<input value={search} onChange={e=>setSearch(e.target.value)} placeholder={woBuka?"🔍 Cari panel di WO ini...":"🔍 Cari WO/proyek/panel..."} aria-label={woBuka?"Cari panel":"Cari WO, proyek, atau panel"}
+          style={{height:36,padding:"0 14px",border:"1px solid #e2e8f0",borderRadius:8,fontSize:12.5,fontWeight:500,width:240,outline:"none",fontFamily:"inherit",background:"#fff",color:"#1e293b",zIndex:1,maxWidth:"100%"}}/>}
         <div style={{position:"absolute" as const,right:-24,top:-30,width:150,height:150,borderRadius:"50%",background:"#1d4ed81a"}}/>
         <div style={{position:"absolute" as const,right:60,bottom:-40,width:100,height:100,borderRadius:"50%",background:"#1d4ed812"}}/>
       </div>
@@ -382,129 +420,115 @@ export function ArsipTab({user,refetchWO}:any){
           {g} <button onClick={()=>{cobaLagi();}} style={{marginLeft:8,background:"none",border:"none",color:"#1d4ed8",fontWeight:700,cursor:"pointer",textDecoration:"underline",fontFamily:"inherit"}}>Coba lagi</button>
         </div>
       ))}
-      {loading?(
-        <div style={{textAlign:"center",padding:48,color:"#94a3b8"}}>Memuat arsip...</div>
-      ):filtered.length===0&&galatDaftar?null:filtered.length===0?(
-        <div style={{textAlign:"center",padding:48,color:"#94a3b8",background:"#fff",borderRadius:10,border:"1px solid #e2e8f0"}}>
-          <i className="ti ti-archive-off" style={{fontSize:32,display:"block",marginBottom:8}}/>
-          Belum ada panel yang diarsipkan
-        </div>
-      ):(
-        <div style={{display:"flex",flexDirection:"column" as const,gap:8}}>
-          {filtered.map(g=>{
-            const isExp=!!expandedWo[g.wo_id];
-            const woPenuh=!!woArchivedMap[g.wo_id];
-            return(
-              <div key={g.wo_id} style={{background:"#fff",border:"1.5px solid #cbd5e1",borderRadius:10,overflow:"hidden"}}>
-                <div onClick={()=>{if(!isExp)muatPenuhWo(g.wo_id);setExpandedWo(prev=>({...prev,[g.wo_id]:!prev[g.wo_id]}));}}
-                  style={{display:"flex",alignItems:"center",gap:10,padding:"12px 16px",cursor:"pointer",background:isExp?"#f8faff":"#fff"}}>
-                  <span style={{fontSize:12,color:"#94a3b8"}}>{isExp?"▼":"▶"}</span>
-                  <div style={{flex:1,minWidth:0,textAlign:"left"}}>
-                    <div style={{fontWeight:800,fontSize:13.5,color:"#1e293b"}}>WO {g.wo_number} — {g.proyek}</div>
-                    <div style={{fontSize:11,fontWeight:600,color:"#64748b",marginTop:2}}>{g.panels.length} panel diarsipkan</div>
-                  </div>
-                  <span style={{background:woPenuh?"#fef2f2":"#fffbeb",color:woPenuh?"#dc2626":"#d97706",
-                    border:`1.5px solid ${woPenuh?"#fecaca":"#fde68a"}`,borderRadius:20,padding:"4px 12px",fontSize:10.5,fontWeight:800,whiteSpace:"nowrap" as const}}>
-                    {woPenuh?"📦 Diarsipkan Penuh":"⚠ Sebagian Diarsip - WO masih aktif"}
-                  </span>
-                </div>
-                {isExp&&muatWo[g.wo_id]==="galat"&&(
-                  <div role="alert" style={{borderTop:"1.5px solid #cbd5e1",padding:"8px 16px",fontSize:12,color:"#b91c1c",background:"#fef2f2"}}>
-                    Gagal memuat rincian panel (jumlah foto, Detail QC, Durasi). <button onClick={()=>muatPenuhWo(g.wo_id)} style={{background:"none",border:"none",color:"#1d4ed8",fontWeight:700,cursor:"pointer",textDecoration:"underline",fontFamily:"inherit"}}>Coba lagi</button>
-                  </div>
-                )}
-                {isExp&&(
-                  <div style={{overflowX:"auto",borderTop:"1.5px solid #cbd5e1"}}>
-                    <table style={{width:"100%",borderCollapse:"collapse"}}>
-                      <thead><tr style={{borderBottom:"1.5px solid #cbd5e1"}}>
-                        <th style={thS}>Nama Panel</th>
-                        <th style={{...thS,textAlign:"center"}}>Progress</th>
-                        <th style={{...thS,textAlign:"center"}}>Quality Center</th>
-                        <th style={{...thS,textAlign:"center"}}>Durasi</th>
-                        <th style={thS}>Diarsipkan</th>
-                        {canUnarsip&&<th style={{...thS,textAlign:"center"}}>Aksi</th>}
-                      </tr></thead>
-                      <tbody>
-                        {g.panels.map((p:any,i:number)=>{
-                          const qc=p.qc_status||"to_do";
-                          const qcInfo=QC_STATUS_LABEL[qc]||QC_STATUS_LABEL.to_do;
-                          const pf=penuh[p.id]; // baris penuh (dimuat saat kartu WO dibuka)
-                          const ketTunggu=hilang[p.id]?"Panel ini tidak ada lagi di arsip (mungkin sudah di-Unarchive) - muat ulang halaman":muatWo[g.wo_id]==="galat"?"Gagal memuat rincian panel - tekan Coba lagi di atas tabel":"Memuat rincian panel...";
-                          const nonaktif=pf?{}:{opacity:.5,cursor:"not-allowed" as const};
-                          const fotoCount=pf?totalFotoQualityCenter(pf):null;
-                          return(
-                            <tr key={p.id} style={{background:i%2===0?"#fff":"#f8fafc"}}>
-                              <td style={{...td,fontWeight:800,color:"#1e293b"}}>{p.nama}</td>
-                              <td style={{...td,textAlign:"center",fontWeight:800,fontSize:13.5,color:"#1d4ed8"}}>{p.progress_snapshot??0}%</td>
-                              <td style={{...td,textAlign:"center"}}>
-                                <button onClick={()=>{if(pf)setQcDetailPanel(pf);}} disabled={!pf} title={pf?undefined:ketTunggu}
-                                  style={{background:"none",border:"none",cursor:"pointer",display:"inline-flex",flexDirection:"column" as const,alignItems:"center",gap:2,...nonaktif}}>
-                                  <span style={{background:qcInfo.bg,color:qcInfo.color,borderRadius:20,padding:"3px 10px",fontSize:10.5,fontWeight:800}}>{qcInfo.label}</span>
-                                  <span style={{fontSize:9,color:"#94a3b8",textDecoration:"underline"}}>📷 {fotoCount==null?"…":fotoCount} foto</span>
-                                </button>
-                              </td>
-                              <td style={{...td,textAlign:"center"}}>
-                                <button onClick={()=>{if(pf)openGanttDetail(pf);}} disabled={!pf} title={pf?undefined:ketTunggu}
-                                  style={{display:"inline-flex",alignItems:"center",gap:4,height:28,padding:"0 12px",borderRadius:7,border:"1px solid #bfdbfe",background:"#eff6ff",color:"#1d4ed8",fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap" as const,...nonaktif}}>
-                                  <i className="ti ti-clock-hour-4" style={{fontSize:13}}/> Lihat Durasi
-                                </button>
-                              </td>
-                              <td style={{...td,color:"#64748b",fontSize:11,fontWeight:600}}>{p.diarsipkan_oleh} · {p.diarsipkan_pada?new Date(p.diarsipkan_pada).toLocaleDateString("id-ID"):"—"}</td>
-                              {canUnarsip&&(
-                                <td style={{...td,textAlign:"center"}}>
-                                  <button onClick={()=>unarsipkan(p)} disabled={unarsipLoadingId===p.id}
-                                    style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:4,height:28,padding:"0 12px",borderRadius:7,border:"1px solid #bbf7d0",background:"#f0fdf4",color:"#16a34a",cursor:"pointer",fontSize:11,fontWeight:700,whiteSpace:"nowrap" as const}}>
-                                    {unarsipLoadingId===p.id?"⏳...":"↩ Unarchive"}
-                                  </button>
-                                </td>
-                              )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                    {(()=>{
-                      const docs=wiList.filter((w:any)=>w.wo_id===g.wo_id);
-                      if(docs.length===0)return null;
-                      return(
-                        <div style={{padding:"12px 16px",borderTop:"2px solid #cbd5e1",background:"#fafbff"}}>
-                          <div style={{fontWeight:800,fontSize:12,color:"#1e293b",marginBottom:8}}>📄 Dokumen Gambar Teknik</div>
-                          <div style={{display:"flex",flexDirection:"column" as const,gap:8}}>
-                            {docs.map((wi:any)=>{
-                              const revs=revList.filter((r:any)=>r.work_instruction_id===wi.id).sort((a:any,b:any)=>b.revision_number-a.revision_number);
-                              return(
-                                <div key={wi.id} style={{border:"1.5px solid #e2e8f0",borderRadius:8,padding:10,background:"#fff"}}>
-                                  <div style={{fontWeight:800,fontSize:11.5,color:"#1e293b",marginBottom:6}}>{wi.judul}</div>
-                                  <div style={{display:"flex",flexDirection:"column" as const,gap:5}}>
-                                    {revs.map((r:any)=>(
-                                      <div key={r.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"5px 8px",background:r.is_current?"#f0fdf4":"#f8fafc",borderRadius:6,border:"1.5px solid "+(r.is_current?"#bbf7d0":"#e2e8f0")}}>
-                                        <div style={{minWidth:0}}>
-                                          <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap" as const}}>
-                                            <span style={{fontSize:10,fontWeight:800,color:r.is_current?"#16a34a":"#64748b",background:r.is_current?"#dcfce7":"#f1f5f9",borderRadius:20,padding:"2px 9px"}}>{r.is_current?"Berlaku":"Tidak Berlaku"}</span>
-                                            {r.rev_mark&&<span style={{fontSize:10,color:"#94a3b8"}}>{r.rev_mark}</span>}
-                                          </div>
-                                          <div style={{fontSize:10,color:"#94a3b8",marginTop:2}}>oleh {r.uploaded_by} · {r.uploaded_at?new Date(r.uploaded_at).toLocaleDateString("id-ID"):"—"}</div>
-                                        </div>
-                                        <button onClick={()=>window.open(r.file_url,"_blank")}
-                                          style={{background:"none",border:"none",fontSize:11,fontWeight:600,color:"#94a3b8",cursor:"pointer",whiteSpace:"nowrap" as const,padding:0}}>Lihat →</button>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <div className="arf">
+        <style>{CSS_ARSIP_FOLDER}</style>
+        {(()=>{
+          const langkah:LangkahJalur[]=[{label:"Arsip",onBuka:()=>setJalur({})}];
+          if(woBuka)langkah.push({label:"WO "+woBuka.wo_number+(woBuka.proyek?" — "+woBuka.proyek:""),onBuka:()=>setJalur({wo:woBuka.wo_id})});
+          if(woBuka&&panelBuka)langkah.push({label:panelBuka.nama,onBuka:()=>setJalur({wo:woBuka.wo_id,panel:panelBuka.id})});
+          if(woBuka&&panelBuka&&jalur.folder)langkah.push({label:jalur.folder==="gambar"?"Gambar WO":"Rekap permintaan barang"});
+          return <JalurArsip langkah={langkah}/>;
+        })()}
 
+        {loading?(
+          <div className="arf-kosong">Memuat arsip...</div>
+        ):!woBuka?(
+          /* AKAR: folder per WO */
+          filtered.length===0?(galatDaftar?null:
+            <div className="arf-kosong">
+              <i className="ti ti-archive-off" style={{fontSize:32,display:"block",marginBottom:8}}/>
+              {search?`Tidak ada WO/proyek/panel yang cocok dengan "${search}".`:"Belum ada panel yang diarsipkan"}
+            </div>
+          ):(
+            <div className="arf-grid">
+              {filtered.map(g=>{
+                const woPenuh=!!woArchivedMap[g.wo_id];
+                return(
+                  <KotakFolder key={g.wo_id} judul={"WO "+g.wo_number} sub={<>{g.proyek||"—"}<br/>{g.panels.length} panel diarsipkan</>}
+                    lencana={[woPenuh?{teks:"Diarsipkan Penuh",nada:"merah"}:{teks:"Sebagian Diarsip - WO masih aktif",nada:"kuning"}]}
+                    onBuka={()=>bukaWo(g.wo_id)}/>
+                );
+              })}
+            </div>
+          )
+        ):!panelBuka?(
+          /* WO: folder per panel */
+          <>
+            <div className="arf-kepala">
+              <span className="nm">WO {woBuka.wo_number}{woBuka.proyek?" — "+woBuka.proyek:""}</span>
+              <span className={"arf-lc "+(woArchivedMap[woBuka.wo_id]?"merah":"kuning")}>{woArchivedMap[woBuka.wo_id]?"Diarsipkan Penuh":"Sebagian Diarsip - WO masih aktif"}</span>
+              <span className="ket">{woBuka.panels.length} panel diarsipkan</span>
+            </div>
+            {muatWo[woBuka.wo_id]==="galat"&&(
+              <div role="alert" style={{background:"#fef2f2",border:"1px solid #fecaca",color:"#b91c1c",borderRadius:10,padding:"8px 12px",marginBottom:12,fontSize:12}}>
+                Gagal memuat rincian panel (jumlah foto, Detail QC, Durasi). <button className="arfBtn" onClick={()=>muatPenuhWo(woBuka.wo_id)} style={{background:"none",border:"none",color:"#1d4ed8",fontWeight:700,cursor:"pointer",textDecoration:"underline",fontFamily:"inherit"}}>Coba lagi</button>
+              </div>
+            )}
+            {(()=>{
+              const q=search.trim().toLowerCase();
+              const daftar=woBuka.panels.filter((p)=>!q||String(p.nama||"").toLowerCase().includes(q));
+              if(!daftar.length)return <div className="arf-kosong">Tidak ada panel yang cocok dengan "{search}".</div>;
+              return(
+                <div className="arf-grid">
+                  {daftar.map((p)=>{
+                    const qi=qcLabelOf(p);
+                    return(
+                      <KotakFolder key={p.id} judul={p.nama}
+                        sub={<>{p.progress_snapshot??0}% · {p.diarsipkan_oleh||"—"}<br/>{p.diarsipkan_pada?new Date(p.diarsipkan_pada).toLocaleDateString("id-ID"):"—"}</>}
+                        lencana={[{teks:"QC: "+qi.label,nada:nadaQc(p.qc_status)}]}
+                        onBuka={()=>{setSearch("");setJalur({wo:woBuka.wo_id,panel:p.id});}}/>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </>
+        ):!jalur.folder?(
+          /* PANEL: 4 folder */
+          (()=>{
+            const p=panelBuka;
+            const pf=penuh[p.id];
+            const qi=qcLabelOf(p);
+            const fotoCount=pf?totalFotoQualityCenter(pf):null;
+            const ketTunggu=ketTungguOf(p,woBuka.wo_id);
+            const nDok=wiList.filter((w:any)=>w.wo_id===woBuka.wo_id).length;
+            return(
+              <>
+                <div className="arf-kepala">
+                  <span className="nm">{p.nama}</span>
+                  <span className={"arf-lc "+nadaQc(p.qc_status)}>QC: {qi.label}</span>
+                  <span className="ket">Progres {p.progress_snapshot??0}% · diarsipkan {p.diarsipkan_oleh||"—"} · {p.diarsipkan_pada?new Date(p.diarsipkan_pada).toLocaleDateString("id-ID"):"—"}</span>
+                  {canUnarsip&&(
+                    <button className="arfBtn" onClick={()=>unarsipkan(p)} disabled={unarsipLoadingId===p.id}
+                      style={{marginLeft:"auto",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:4,minHeight:36,padding:"0 14px",borderRadius:8,border:"1px solid #bbf7d0",background:"#f0fdf4",color:"#15803d",cursor:"pointer",fontSize:12,fontWeight:700,whiteSpace:"nowrap" as const,fontFamily:"inherit"}}>
+                      {unarsipLoadingId===p.id?"⏳...":"↩ Unarchive"}
+                    </button>
+                  )}
+                </div>
+                {muatWo[woBuka.wo_id]==="galat"&&(
+                  <div role="alert" style={{background:"#fef2f2",border:"1px solid #fecaca",color:"#b91c1c",borderRadius:10,padding:"8px 12px",marginBottom:12,fontSize:12}}>
+                    Gagal memuat rincian panel. <button className="arfBtn" onClick={()=>muatPenuhWo(woBuka.wo_id)} style={{background:"none",border:"none",color:"#1d4ed8",fontWeight:700,cursor:"pointer",textDecoration:"underline",fontFamily:"inherit"}}>Coba lagi</button>
+                  </div>
+                )}
+                <div className="arf-grid">
+                  <KotakFolder ikon="ti-folder" judul="Quality Center" sub={<>{qi.label} · 📷 {fotoCount==null?"…":fotoCount} foto</>}
+                    nonaktif={!pf} title={pf?undefined:ketTunggu} onBuka={()=>{if(pf)setQcDetailPanel(pf);}}/>
+                  <KotakFolder ikon="ti-folder" judul="Durasi pengerjaan" sub="Gantt proses & PDF"
+                    nonaktif={!pf} title={pf?undefined:ketTunggu} onBuka={()=>{if(pf)openGanttDetail(pf);}}/>
+                  <KotakFolder ikon="ti-folder" judul="Gambar WO" sub={nDok+" dokumen (semua revisi)"} kosong={nDok===0}
+                    onBuka={()=>setJalur({wo:woBuka.wo_id,panel:p.id,folder:"gambar"})}/>
+                  <KotakFolder ikon="ti-folder" judul="Rekap permintaan barang" sub="Menyusul (tahap berikutnya)" kosong
+                    onBuka={()=>setJalur({wo:woBuka.wo_id,panel:p.id,folder:"rekap"})}/>
+                </div>
+              </>
+            );
+          })()
+        ):jalur.folder==="gambar"?(
+          dokumenWo(woBuka.wo_id)
+        ):(
+          <div className="arf-kosong">Rekap permintaan barang panel ini akan tampil di sini pada tahap berikutnya.</div>
+        )}
+      </div>
       {qcDetailPanel&&(()=>{
         const cl=qcDetailPanel.qc_checklist||{};
         const globalData=cl._global||{};
