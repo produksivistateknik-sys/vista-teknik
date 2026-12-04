@@ -194,7 +194,7 @@ export function ArsipTab({user,refetchWO}:any){
     let allTimer:any[]=[];
     let from=0;
     for(;;){
-      const{data,error}=await supabase.from("fcs_timer_kerja_archived").select("proses,tahap,kode_komponen,mulai,selesai,progress").eq("panel_id",p.id).range(from,from+pageSize-1);
+      const{data,error}=await supabase.from("fcs_timer_kerja_archived").select("proses,tahap,kode_komponen,mulai,selesai,progress").eq("panel_id",p.id).order("id",{ascending:true}).range(from,from+pageSize-1);
       if(basi())return;
       if(error){console.error("[Arsip Gantt] gagal memuat timer:",error);setGanttGalat("Gagal memuat data timer: "+error.message);setGanttLoading(false);return;}
       allTimer=allTimer.concat(data??[]);
@@ -206,7 +206,7 @@ export function ArsipTab({user,refetchWO}:any){
     let allCp:any[]=[];
     from=0;
     for(;;){
-      const{data,error}=await supabase.from("progress_checkpoint_log_archived").select("proses,kode_komponen,checkpoint,ts,tanggal").eq("panel_id",p.id).range(from,from+pageSize-1);
+      const{data,error}=await supabase.from("progress_checkpoint_log_archived").select("proses,kode_komponen,checkpoint,ts,tanggal").eq("panel_id",p.id).order("id",{ascending:true}).range(from,from+pageSize-1);
       if(basi())return;
       if(error){console.error("[Arsip Gantt] gagal memuat checkpoint:",error);setGanttGalat("Gagal memuat data pasang komponen: "+error.message);setGanttLoading(false);return;}
       allCp=allCp.concat(data??[]);
