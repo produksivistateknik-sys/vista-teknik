@@ -147,6 +147,15 @@ export const PERMINTAAN_TABEL_CSS = `
 [data-theme="dark"] .rekap-kotak .rekap-ulang{color:#1d4ed8}
 [data-theme="dark"] .rekap-kotak .rekap-rinci th,[data-theme="dark"] .rekap-kotak .rekap-rinci td{border-bottom-color:#e2e8f0}
 [data-theme="dark"] .rekap-kotak .rekap-rinci td{color:#1e293b}
+/* (4 Des 2026, perbaikan) aturan global tema gelap (globalCss.ts) memaksa latar td/th/thead GELAP dgn !important -> di dalam kotak terang
+   teks gelap di atas sel gelap. Di sini latar sel dikembalikan ke latar baris/kotak terang (spesifisitas di atas aturan global; hanya
+   di dalam .rekap-kotak, tidak merembet ke tabel lain). Mode terang tidak tersentuh (semua aturan berawalan [data-theme="dark"]). */
+[data-theme="dark"] .rekap-kotak table{background:transparent!important}
+[data-theme="dark"] .rekap-kotak table thead tr:nth-child(n){background:#f8fafc!important}
+[data-theme="dark"] .rekap-kotak table tr:nth-child(n) th{background:transparent!important;color:#475569!important;border-color:#e2e8f0!important}
+[data-theme="dark"] .rekap-kotak table tbody tr:nth-child(n) td{background:transparent!important;border-color:#e2e8f0!important;color:#1e293b!important}
+[data-theme="dark"] .rekap-kotak table tbody tr:nth-child(n) td.rekap-rinci-sel{background:#f8fafc!important}
+[data-theme="dark"] .rekap-kotak table tfoot tr:nth-child(n) td{background:#eff6ff!important;color:#1d4ed8!important;border-color:#dbeafe!important}
 .pbt-merk-ganti{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;padding:1px 6px;border-radius:5px;background:#ffedd5;color:#9a3412;white-space:normal}
 [data-theme="dark"] .pbt-merk-ganti{background:#431407;color:#fdba74}
 .pbt-merk-alasan{display:block;margin-top:2px;font-size:12px;font-weight:500;color:#9a3412;overflow-wrap:anywhere}

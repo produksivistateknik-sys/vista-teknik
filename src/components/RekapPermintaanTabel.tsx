@@ -69,7 +69,7 @@ export function TabelRekapPermintaan({ items, rowsFull, rowsDisplayed, grup, car
               <td style={{ padding: '11px 14px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <i className="ti ti-box" style={{ fontSize: 15, color: '#94a3b8', flexShrink: 0 }} />
-                  <button type="button" className="rekap-nama" aria-expanded={!!buka} aria-controls={buka ? idRinci : undefined} onClick={() => toggleRincian(r.key, r.ids)}
+                  <button type="button" className="rekap-nama rekapBtn" aria-expanded={!!buka} aria-controls={buka ? idRinci : undefined} onClick={() => toggleRincian(r.key, r.ids)}
                     title="Lihat riwayat keluar barang ini">
                     <span aria-hidden="true" className="rekap-panah">▸</span>
                     <span className="rekap-nama-teks">{r.nama}</span>
@@ -94,7 +94,7 @@ export function TabelRekapPermintaan({ items, rowsFull, rowsDisplayed, grup, car
                   {buka.status === 'muat' ? <div role="status" className="rekap-pesan">Memuat riwayat...</div>
                   : buka.status === 'galat' ? <div role="alert" className="rekap-galat">
                       Gagal memuat riwayat: {buka.pesan}{' '}
-                      <button type="button" className="rekap-ulang" onClick={() => toggleRincian(r.key, r.ids, true)}>Coba lagi</button>
+                      <button type="button" className="rekap-ulang rekapBtn" onClick={() => toggleRincian(r.key, r.ids, true)}>Coba lagi</button>
                     </div>
                   : buka.rows.length === 0 ? <div className="rekap-pesan">Tidak ada rincian pengeluaran.</div>
                   : <div style={{ overflowX: 'auto' as const }}>
