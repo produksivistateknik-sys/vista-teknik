@@ -49,7 +49,7 @@ export function muatArsipTracking(dari: string, sampai: string): Promise<DataArs
   const ada = cacheSesi.get(kunci)
   if (ada && Date.now() - ada.t < MASA_CACHE_MS) return Promise.resolve(ada.d)
   const jalan = sedangDimuat.get(kunci)
-  if (jalan) return jalan.janji
+  if (jalan && !jalan.abort.signal.aborted) return jalan.janji // muatan yang sudah dibatalkan tidak dipakai lagi (rentang X->Y->X cepat)
   // muat rentang LAIN yang masih berjalan dibatalkan (hanya satu rentang dimuat pada satu waktu)
   for (const [k, v] of sedangDimuat) if (k !== kunci) v.abort.abort()
   const abort = new AbortController()

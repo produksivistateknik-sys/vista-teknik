@@ -110,14 +110,20 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
       if(!dateFrom&&!dateTo){setArsip(null);return;}
       const kunci=`${effectiveFrom}|${effectiveTo}`;
       setArsip({kunci,status:"muat",data:null});
+      const dibatalkan=(e:unknown)=>(e as {name?:string})?.name==="AbortError";
       try{
-        const data=await muatArsipTracking(effectiveFrom,effectiveTo);
+        let data:DataArsipTracking;
+        try{data=await muatArsipTracking(effectiveFrom,effectiveTo);}
+        catch(e){
+          // rentang ini masih aktif tapi muatannya terbatalkan (pindah rentang cepat) -> muat ulang SEKALI (bukan diam/macet)
+          if(batal||!dibatalkan(e))throw e;
+          data=await muatArsipTracking(effectiveFrom,effectiveTo);
+        }
         if(!batal)setArsip({kunci,status:"ok",data});
       }catch(e){
         if(batal)return;
         console.error("[Tracking Pekerja] gagal memuat data arsip:",e);
-        if((e as {name?:string})?.name==="AbortError")return;
-        setArsip({kunci,status:"galat",data:null,pesan:pesanGalatTk(e)});
+        setArsip({kunci,status:"galat",data:null,pesan:dibatalkan(e)?"muatan terbatalkan, silakan coba lagi":pesanGalatTk(e)});
       }
     },600);
     return()=>{batal=true;clearTimeout(tunda);};
