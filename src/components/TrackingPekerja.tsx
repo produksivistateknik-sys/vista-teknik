@@ -7,6 +7,10 @@ import { daftarOperatorHarian, namaDariCheckpoint } from '../lib/operatorHarian'
 import { getProgressAsOfDate } from '../lib/panelHelpers'
 import { Modal, Btn } from './ui/Primitives'
 
+import { muatLiveRentang, muatArsipTracking, gabungPerId, tanggalWajar, kosongkanCacheArsipTracking, type DataArsipTracking, type MetaPanelArsip } from '../lib/trackingArsip'
+
+const pesanGalatTk=(e:unknown)=>e instanceof Error?e.message:String((e as {message?:string})?.message??e)
+
 export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,livePanelTypes}:any){
   const getEffCfg=(tipe:string)=>(livePanelTypes?.[tipe]?.wps?.length>0)?livePanelTypes[tipe]:(PANEL_TYPES as any)[tipe];
   const [selPekerja,setSelPekerja]=useState<any>(null);
@@ -15,8 +19,12 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
   const [dateFrom,setDateFrom]=useState("");
   const [dateTo,setDateTo]=useState("");
   const [delId,setDelId]=useState<any>(null);
-  const [timerData,setTimerData]=useState<any[]>([]);
-  const [checkpointLogData,setCheckpointLogData]=useState<any[]>([]);
+  // (4 Des 2026) timer/checkpoint = LIVE + ARSIP (lib/trackingArsip): panel terarsip memindah timer & checkpoint-nya ke *_archived,
+  // dulu hilang dari halaman ini (mis. seluruh September). Live dimuat & tampil dulu; arsip menyusul (berurutan, cache sesi).
+  const [timerLive,setTimerLive]=useState<any[]>([]);
+  const [cpLive,setCpLive]=useState<any[]>([]);
+  const [galatLive,setGalatLive]=useState<string|null>(null);
+  const [arsip,setArsip]=useState<{kunci:string;status:"muat"|"ok"|"galat";data:DataArsipTracking|null;pesan?:string}|null>(null);
 
   // Rentang efektif buat query (audit egress 6 Sep 2026) - dateFrom/dateTo kosong (default,
   // "Semua periode") dibulatkan ke window renhar bersama (RENHAR_WINDOW_DAYS_BACK/FORWARD di
@@ -26,6 +34,12 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
   const renharWindow=useMemo(()=>getRenharWindowRange(),[]);
   const effectiveFrom=dateFrom||renharWindow.from;
   const effectiveTo=dateTo||renharWindow.to;
+  const kunciArsipKini=(dateFrom||dateTo)?`${effectiveFrom}|${effectiveTo}`:"";
+  const arsipKini=arsip&&arsip.kunci===kunciArsipKini?arsip:null; // status rentang lama tidak ditampilkan
+  const arsipData=arsipKini?.data||null;
+  const timerData=useMemo(()=>gabungPerId(timerLive,arsipData?.timer||[]),[timerLive,arsipData]);
+  const checkpointLogData=useMemo(()=>gabungPerId(cpLive,arsipData?.cp||[]),[cpLive,arsipData]);
+  const metaArsip:Map<number,MetaPanelArsip>=useMemo(()=>arsipData?.meta||new Map(),[arsipData]);
 
   // renhar TAMBAHAN (6 Sep 2026) - `renhar` prop cuma window default (dibagi bareng komponen
   // lain, lihat useRenhar.ts). Kalau admin pilih tanggal DI LUAR window itu, fetch tambahan
@@ -54,21 +68,6 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
   // JUGA terus bertambah tiap ada yang mulai/selesai timer atau simpan progress di SELURUH
   // pabrik, sama kelasnya kayak renhar. Di-scope ke effectiveFrom/effectiveTo (kolom "tanggal"
   // di kedua tabel) - refetch tiap rentang itu berubah (lihat useEffect di bawah).
-  const fetchAllRows=async(table:string,select:string,dateRange?:{from:string,to:string})=>{
-    let all:any[]=[];
-    let from=0;
-    const step=1000;
-    while(true){
-      let q=supabase.from(table as any).select(select);
-      if(dateRange){q=q.gte("tanggal",dateRange.from).lte("tanggal",dateRange.to);}
-      const{data}=await q.range(from,from+step-1);
-      if(!data)break;
-      all=all.concat(data);
-      if(data.length<step)break;
-      from+=step;
-    }
-    return all;
-  };
 
   // Merge 1 row (bukan refetch SELURUH tabel) tiap ada event realtime (audit egress Agu 2026) -
   // dulu SETIAP timer/checkpoint di seluruh pabrik nge-trigger fetchAllRows() ulang (ribuan baris)
@@ -87,21 +86,51 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
     });
   };
 
+  // Muat berurutan (4 Des 2026, beban server): checkpoint live -> timer live (tampil) -> arsip (timer -> checkpoint -> meta panel).
+  // Galat tampil sbg pesan (dulu diam -> tampak "tidak ada data"). Arsip hanya utk rentang yang DIPILIH (tanpa pilihan tanggal =
+  // jendela default 90 hari tanpa arsip, supaya membuka halaman tidak menarik ribuan baris arsip).
+  const [ulangMuat,setUlangMuat]=useState(0);
   useEffect(()=>{
-    fetchAllRows("progress_checkpoint_log","*",{from:effectiveFrom,to:effectiveTo}).then(setCheckpointLogData);
+    let batal=false;
+    if(!tanggalWajar(effectiveFrom)||!tanggalWajar(effectiveTo)||effectiveFrom>effectiveTo)return; // tanggal belum lengkap/terbalik
+    const tunda=setTimeout(async()=>{ // (tinjauan) jeda 600 ms: ketikan tanggal bertahap tidak memicu banyak muatan
+      try{
+        const cp=await muatLiveRentang("progress_checkpoint_log",effectiveFrom,effectiveTo);
+        if(batal)return;
+        setCpLive(cp);
+        const tm=await muatLiveRentang("fcs_timer_kerja",effectiveFrom,effectiveTo);
+        if(batal)return;
+        setTimerLive(tm);setGalatLive(null);
+      }catch(e){
+        if(batal)return;
+        console.error("[Tracking Pekerja] gagal memuat timer/checkpoint:",e);
+        setGalatLive("Gagal memuat data timer/progres: "+pesanGalatTk(e));
+        return;
+      }
+      if(!dateFrom&&!dateTo){setArsip(null);return;}
+      const kunci=`${effectiveFrom}|${effectiveTo}`;
+      setArsip({kunci,status:"muat",data:null});
+      try{
+        const data=await muatArsipTracking(effectiveFrom,effectiveTo);
+        if(!batal)setArsip({kunci,status:"ok",data});
+      }catch(e){
+        if(batal)return;
+        console.error("[Tracking Pekerja] gagal memuat data arsip:",e);
+        if((e as {name?:string})?.name==="AbortError")return;
+        setArsip({kunci,status:"galat",data:null,pesan:pesanGalatTk(e)});
+      }
+    },600);
+    return()=>{batal=true;clearTimeout(tunda);};
+  },[effectiveFrom,effectiveTo,dateFrom,dateTo,ulangMuat]);
+  useEffect(()=>{
     const ch=supabase.channel("realtime-checkpoint-log-tracking")
-      .on("postgres_changes",{event:"*",schema:"public",table:"progress_checkpoint_log"},(payload:any)=>mergeRow(setCheckpointLogData,payload))
+      .on("postgres_changes",{event:"*",schema:"public",table:"progress_checkpoint_log"},(payload:any)=>mergeRow(setCpLive,payload))
       .subscribe();
-    return()=>{supabase.removeChannel(ch);};
-  },[effectiveFrom,effectiveTo]);
-
-  useEffect(()=>{
-    fetchAllRows("fcs_timer_kerja","*",{from:effectiveFrom,to:effectiveTo}).then(setTimerData);
-    const ch=supabase.channel("realtime-timer-kerja-tracking")
-      .on("postgres_changes",{event:"*",schema:"public",table:"fcs_timer_kerja"},(payload:any)=>mergeRow(setTimerData,payload))
+    const ch2=supabase.channel("realtime-timer-kerja-tracking")
+      .on("postgres_changes",{event:"*",schema:"public",table:"fcs_timer_kerja"},(payload:any)=>mergeRow(setTimerLive,payload))
       .subscribe();
-    return()=>{supabase.removeChannel(ch);};
-  },[effectiveFrom,effectiveTo]);
+    return()=>{supabase.removeChannel(ch);supabase.removeChannel(ch2);};
+  },[]);
 
   const getKpiPerPekerja=(pkrId:number)=>{
     const sesiPekerja=timerData.filter((t:any)=>{
@@ -179,14 +208,22 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
     const tambah=(pid:any,kode:string,proses:string,tanggal:string)=>{
       const key=`${pid}|${kode}|${proses}|${tanggal}`;
       if(hasil.has(key))return;
-      const meta=metaKode.get(`${pid}|${proses}|${kode}`)||metaPanel.get(`${pid}|${proses}`);
+      let meta=metaKode.get(`${pid}|${proses}|${kode}`)||metaPanel.get(`${pid}|${proses}`);
+      if(!meta){ // (4 Des 2026) panel terarsip: renhar-nya dihapus saat arsip -> nama dari snapshot panels_archived, progres tidak dihitung
+        const ma=metaArsip.get(Number(pid));
+        if(ma){
+          const cfgA=ma.tipe?getEffCfg(ma.tipe):null;
+          const wpA=cfgA?.wps?.find((w:any)=>(w.items||[]).some((it:any)=>it.kode===kode))?.wp||"-";
+          meta={panel_id:Number(pid),panelId:Number(pid),panel:ma.nama||`Panel #${pid}`,proyek:ma.proyek_snapshot||"-",wo_id:ma.wo_id,wp:wpA,_arsip:true,_tipeArsip:ma.tipe};
+        }
+      }
       if(!meta)return; // panel di luar rentang renhar yang dimuat - tidak bisa diberi nama proyek/panel
       hasil.set(key,{tugas:{...meta,id:null,_dariTimer:true,tanggal,proses,komponen:[kode],_komponenSpesifik:kode},daftar:pengerjaHarian(pid,kode,proses,tanggal,[])});
     };
     for(const t of timerData)tambah(t.panel_id,t.kode_komponen,t.proses,t.tanggal);
     for(const c of checkpointLogData)tambah(c.panel_id,c.kode_komponen,c.proses,c.tanggal);
     return[...hasil.values()];
-  },[effectiveRenhar,indeksHarian,namaPekerjaById]);
+  },[effectiveRenhar,indeksHarian,namaPekerjaById,metaArsip]);
   const getKomponenIndividualPerPekerja=(pkrId:number)=>{
     const nama=String(namaPekerjaById(pkrId)||"").toUpperCase();
     return semuaTugasHarian.filter(({daftar})=>daftar.pengerja.some((e:any)=>e.id!=null?Number(e.id)===Number(pkrId):(nama!==""&&e.nama.toUpperCase()===nama))).map(({tugas})=>tugas);
@@ -305,23 +342,24 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
       byDate[t.tanggal].push(t);
     });
     return Object.entries(byDate).sort((a,b)=>b[0].localeCompare(a[0])).map(([tgl,tasks])=>{
-      const progList=tasks.map(t=>getProgressKomponenSpesifik(t));
+      const progList=tasks.filter(t=>!t._arsip).map(t=>getProgressKomponenSpesifik(t)); // panel terarsip: progres tidak dihitung
       const avgProg=progList.length?Math.round(progList.reduce((a,b)=>a+b,0)/progList.length):0;
       const selesai=progList.filter(p=>p>=100).length;
-      return{tanggal:tgl,tasks,avgProg,selesai,total:tasks.length};
+      return{tanggal:tgl,tasks,avgProg,avgAda:progList.length>0,selesai,total:tasks.length,arsip:tasks.length-progList.length};
     });
   };
 
   // Stats per pekerja - berbasis komponen individual
   const getStatsPekerja=(pkrId:number)=>{
     const tugas=filterTugas(getKomponenIndividualPerPekerja(pkrId));
-    const progList=tugas.map(t=>getProgressKomponenSpesifik(t));
+    const progList=tugas.filter(t=>!t._arsip).map(t=>getProgressKomponenSpesifik(t)); // panel terarsip: progres tidak dihitung
+    const arsipN=tugas.filter(t=>t._arsip).length;
     const selesai=progList.filter(p=>p>=100).length;
     const onProg=progList.filter(p=>p>0&&p<100).length;
     const belum=progList.filter(p=>p===0).length;
     const avg=progList.length?Math.round(progList.reduce((a,b)=>a+b,0)/progList.length):0;
     const hariKerja=new Set(tugas.map(t=>t.tanggal)).size;
-    return{total:tugas.length,selesai,onProg,belum,avg,hariKerja};
+    return{total:tugas.length,selesai,onProg,belum,avg,avgAda:progList.length>0,hariKerja,arsip:arsipN};
   };
 
   // Download PDF per pekerja
@@ -349,7 +387,8 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
     txt+='Tercapai      : '+stats.selesai+'\n';
     txt+='On Progress   : '+stats.onProg+'\n';
     txt+='Belum Mulai   : '+stats.belum+'\n';
-    txt+='Avg Progress  : '+stats.avg+'%\n';
+    if(stats.arsip)txt+='Panel Arsip   : '+stats.arsip+' (progres tidak dihitung)\n';
+    txt+='Avg Progress  : '+(stats.avgAda?stats.avg+'%':'-')+'\n';
     txt+='Hari Kerja    : '+stats.hariKerja+' hari\n\n';
 
     txt+='─────────────────────────────────────────────────\n';
@@ -357,12 +396,12 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
     txt+='─────────────────────────────────────────────────\n';
     rekap.forEach(r=>{
       txt+='\n📅 '+fmtDate(r.tanggal)+'\n';
-      txt+='   Tugas: '+r.total+' | Selesai: '+r.selesai+' | Avg: '+r.avgProg+'%\n';
+      txt+='   Tugas: '+r.total+' | Selesai: '+r.selesai+(r.arsip?' | Arsip: '+r.arsip:'')+' | Avg: '+(r.avgAda?r.avgProg+'%':'-')+'\n';
       r.tasks.forEach((t:any,i:number)=>{
-        const pct=getProgressTugas(t);
-        const st=getStatus(pct);
+        const pct=t._arsip?null:getProgressTugas(t);
+        const st=pct==null?null:getStatus(pct);
         txt+='   '+(i+1)+'. '+t.proyek+' - '+t.panel+'\n';
-        txt+='      Proses: '+t.proses+' | WP: '+t.wp+' | Progress: '+pct+'% ['+st.label+']\n';
+        txt+='      Proses: '+t.proses+' | WP: '+t.wp+' | Progress: '+(pct==null||!st?'Arsip (panel diarsipkan, progres tidak dihitung)':pct+'% ['+st.label+']')+'\n';
         if(t.komponen?.length){
           const panel=woData.flatMap((w:any)=>w.panels||[]).find((p:any)=>String(p.id)===String(t.panel_id||t.panelId));
           const cfg=panel?getEffCfg(panel.tipe):null;
@@ -393,6 +432,14 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
 
   return(
     <div className="fi">
+      <div>
+      {galatLive&&<div role="alert" style={{background:"#fef2f2",border:"1px solid #fecaca",color:"#b91c1c",borderRadius:10,padding:"8px 12px",marginBottom:10,fontSize:12,fontWeight:600}}>
+        {galatLive} - angka di halaman ini belum lengkap. <button onClick={()=>setUlangMuat(x=>x+1)} style={{background:"none",border:"none",color:"#1d4ed8",fontWeight:700,cursor:"pointer",textDecoration:"underline",fontFamily:"inherit",minHeight:32}}>Coba lagi</button>
+      </div>}
+      {arsipKini?.status==="galat"&&<div role="alert" style={{background:"#fffbeb",border:"1px solid #fde68a",color:"#92400e",borderRadius:10,padding:"8px 12px",marginBottom:10,fontSize:12,fontWeight:600}}>
+        Gagal memuat data panel terarsip ({arsipKini.pesan}) - yang tampil hanya panel aktif. <button onClick={()=>setUlangMuat(x=>x+1)} style={{background:"none",border:"none",color:"#1d4ed8",fontWeight:700,cursor:"pointer",textDecoration:"underline",fontFamily:"inherit",minHeight:32}}>Coba lagi</button>
+      </div>}
+      </div>
       {/* Filter bar */}
       <div style={{background:"var(--card-bg,#fff)",borderRadius:10,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px",marginBottom:12,display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center"}}>
         <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Cari nama pekerja..."
@@ -404,6 +451,9 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
           <span>Sampai:</span>
           <input type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}
             style={{height:28,padding:"0 8px",border:"1px solid #e2e8f0",borderRadius:7,fontSize:11,background:"#f8fafc",outline:"none",fontFamily:"inherit"}}/>
+          {(dateFrom||dateTo)&&arsipKini?.status==="muat"&&<span role="status" style={{fontSize:11,color:"#475569",fontWeight:600}}>memuat arsip…</span>}
+          {(dateFrom||dateTo)&&arsipKini?.status==="ok"&&arsipData&&arsipData.timer.length>0&&<span style={{fontSize:11,color:"#475569"}}>+ data panel terarsip ({arsipData.meta.size} panel) <button onClick={()=>{kosongkanCacheArsipTracking();setUlangMuat(x=>x+1);}} style={{background:"none",border:"none",color:"#1d4ed8",cursor:"pointer",textDecoration:"underline",fontSize:11,fontFamily:"inherit",minHeight:28}}>Muat ulang</button></span>}
+          {!dateFrom&&!dateTo&&<span style={{fontSize:11,color:"#64748b"}} title="Data panel yang sudah diarsipkan dimuat hanya bila rentang tanggal dipilih (hemat beban server)">Panel terarsip ikut bila tanggal dipilih</span>}
           {(dateFrom||dateTo)&&(
             <button onClick={()=>{setDateFrom("");setDateTo("");}}
               style={{height:28,padding:"0 10px",border:"1px solid #fecaca",background:"#fef2f2",color:"#dc2626",borderRadius:7,fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>
@@ -487,7 +537,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                       <div style={{flex:1,height:5,background:"#e2e8f0",borderRadius:99,overflow:"hidden",minWidth:60}}>
                         <div style={{width:stats.avg+"%",height:"100%",background:stats.avg>=75?"#16a34a":stats.avg>=50?"#f59e0b":"#dc2626",borderRadius:99}}/>
                       </div>
-                      <span style={{fontSize:11,fontWeight:700,color:stats.avg>=75?"#16a34a":stats.avg>=50?"#f59e0b":"#dc2626",minWidth:32}}>{stats.avg}%</span>
+                      <span style={{fontSize:11,fontWeight:700,color:!stats.avgAda?"#64748b":stats.avg>=75?"#16a34a":stats.avg>=50?"#f59e0b":"#dc2626",minWidth:32}}>{stats.avgAda?stats.avg+"%":"-"}</span>
                     </div>
                   </td>
                   <td style={{...td,textAlign:"center" as const}}>
@@ -539,7 +589,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                   {l:"Tercapai",v:stats.selesai,c:"#86efac"},
                   {l:"On Progress",v:stats.onProg,c:"#fde68a"},
                   {l:"Hari Kerja",v:stats.hariKerja,c:"#bfdbfe"},
-                  {l:"Avg %",v:stats.avg+"%",c:"#fff"},
+                  {l:"Avg %",v:stats.avgAda?stats.avg+"%":"-",c:"#fff"},
                 ].map((s,i)=>(
                   <div key={i} style={{textAlign:"center" as const}}>
                     <div style={{fontSize:20,fontWeight:800,color:s.c}}>{s.v}</div>
@@ -549,7 +599,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                 {(()=>{
                   const allKontribusi=rekap.flatMap((r:any)=>r.tasks.map((t:any)=>{
                     const kode=t._komponenSpesifik;
-                    if(!kode)return null;
+                    if(!kode||t._arsip)return null; // panel terarsip: kontribusi tidak dihitung (sama dgn sel "Arsip")
                     return getKontribusiOperator(t.panel_id||t.panelId,kode,t.proses,r.tanggal,selPekerja.nama);
                   })).filter(Boolean);
                   const totalKontribusi=allKontribusi.reduce((s:number,k:any)=>s+k.kontribusi,0);
@@ -595,7 +645,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                       <div style={{width:80,height:4,background:"#e2e8f0",borderRadius:99,overflow:"hidden"}}>
                         <div style={{width:r.avgProg+"%",height:"100%",background:r.avgProg>=75?"#16a34a":r.avgProg>=50?"#f59e0b":"#dc2626",borderRadius:99}}/>
                       </div>
-                      <span style={{fontSize:11,fontWeight:700,color:r.avgProg>=75?"#16a34a":r.avgProg>=50?"#f59e0b":"#dc2626"}}>{r.avgProg}%</span>
+                      <span style={{fontSize:11,fontWeight:700,color:!r.avgAda?"#64748b":r.avgProg>=75?"#16a34a":r.avgProg>=50?"#f59e0b":"#dc2626"}}>{r.avgAda?r.avgProg+"%":"-"}</span>
                     </div>
                   </div>
 
@@ -612,7 +662,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                           const pct=getProgressKomponenSpesifik(t);
                           const st=getStatus(pct);
                           const panelData=woData.flatMap((w:any)=>w.panels||[]).find((p:any)=>String(p.id)===String(t.panel_id||t.panelId));
-                          const cfg=panelData?getEffCfg(panelData.tipe):null;
+                          const cfg=panelData?getEffCfg(panelData.tipe):t._tipeArsip?getEffCfg(t._tipeArsip):null;
                           const pc=PROSES_COLOR[t.proses]||"#64748b";
                           const wc=WP_COLOR[t.wp]||"#64748b";
                           const rBg2=ti%2===0?"#fff":"#f8fafc";
@@ -633,7 +683,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                               </td>
                               <td style={{...td2,textAlign:"center" as const,fontWeight:700,color:durasiMenit>0?"#1d4ed8":"#cbd5e1"}}>{durasiLabel}</td>
                               <td style={td2}>
-                                {(()=>{
+                                {t._arsip?<span title="Panel sudah diarsipkan - progres tidak dihitung" style={{background:"#f1f5f9",color:"#475569",border:"1px solid #cbd5e1",borderRadius:6,padding:"1px 7px",fontSize:10,fontWeight:700}}>Arsip</span>:(()=>{
                                   const kontrib=getKontribusiOperator(t.panel_id||t.panelId,kode,t.proses,r.tanggal,selPekerja.nama);
                                   if(!kontrib){
                                     return(
@@ -671,7 +721,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                                 })()}
                               </td>
                               <td style={td2}>
-                                {(()=>{
+                                {t._arsip?<span style={{fontSize:9.5,color:"#64748b"}}>panel diarsipkan</span>:(()=>{
                                   const ip=infoProgresTugas(t);
                                   if(ip&&!ip.tercatat&&ip.pct<100)return(<span title="Hari itu ada timer, tapi progres/qty komponen tidak disimpan pada tanggal ini" style={{display:"inline-flex",flexDirection:"column",gap:1}}>
                                     <span style={{background:"#fffbeb",color:"#b45309",border:"1px solid #f59e0b30",borderRadius:20,padding:"2px 8px",fontSize:9.5,fontWeight:700,whiteSpace:"nowrap" as const}}>Belum selesai</span>
@@ -686,7 +736,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                                 {t.id!=null?<button onClick={()=>setDelId(t)}
                                   style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:5,padding:"3px 7px",cursor:"pointer",fontSize:10,color:"#dc2626"}}>
                                   🗑
-                                </button>:<span title="Dikerjakan (ada timer/simpan progres) tapi komponen ini sudah tidak ada di rencana harian tanggal itu - tidak ada baris rencana untuk dihapus" style={{fontSize:9,color:"#94a3b8"}}>dari timer</span>}
+                                </button>:t._arsip?<span title="Panel sudah diarsipkan - rencana hariannya dihapus saat arsip" style={{fontSize:9,color:"#64748b"}}>arsip</span>:<span title="Dikerjakan (ada timer/simpan progres) tapi komponen ini sudah tidak ada di rencana harian tanggal itu - tidak ada baris rencana untuk dihapus" style={{fontSize:9,color:"#94a3b8"}}>dari timer</span>}
                               </td>
                             </tr>
                           );
