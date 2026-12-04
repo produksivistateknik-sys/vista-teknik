@@ -453,7 +453,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
             style={{height:28,padding:"0 8px",border:"1px solid #e2e8f0",borderRadius:7,fontSize:11,background:"#f8fafc",outline:"none",fontFamily:"inherit"}}/>
           {(dateFrom||dateTo)&&arsipKini?.status==="muat"&&<span role="status" style={{fontSize:11,color:"#475569",fontWeight:600}}>memuat arsip…</span>}
           {(dateFrom||dateTo)&&arsipKini?.status==="ok"&&arsipData&&arsipData.timer.length>0&&<span style={{fontSize:11,color:"#475569"}}>+ data panel terarsip ({arsipData.meta.size} panel) <button onClick={()=>{kosongkanCacheArsipTracking();setUlangMuat(x=>x+1);}} style={{background:"none",border:"none",color:"#1d4ed8",cursor:"pointer",textDecoration:"underline",fontSize:11,fontFamily:"inherit",minHeight:28}}>Muat ulang</button></span>}
-          {!dateFrom&&!dateTo&&<span style={{fontSize:11,color:"#64748b"}} title="Data panel yang sudah diarsipkan dimuat hanya bila rentang tanggal dipilih (hemat beban server)">Panel terarsip ikut bila tanggal dipilih</span>}
+          {!dateFrom&&!dateTo&&<span style={{fontSize:11,color:"#64748b"}} title="Data panel yang sudah diarsipkan dimuat hanya bila rentang tanggal dipilih (hemat beban server)">Belum termasuk panel terarsip. Pilih tanggal untuk menyertakannya.</span>}
           {(dateFrom||dateTo)&&(
             <button onClick={()=>{setDateFrom("");setDateTo("");}}
               style={{height:28,padding:"0 10px",border:"1px solid #fecaca",background:"#fef2f2",color:"#dc2626",borderRadius:7,fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>
@@ -495,7 +495,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
             <th style={{...thS,textAlign:"center" as const}}>On Progress</th>
             <th style={{...thS,textAlign:"center" as const}}>Hari Kerja</th>
             <th style={{...thS,minWidth:100}}>Avg Progress</th>
-            <th style={{...thS,textAlign:"center" as const}}>⏱ Total Jam</th>
+            <th style={{...thS,textAlign:"center" as const}}>⏱ Total Jam{!dateFrom&&!dateTo&&<div style={{fontSize:9,fontWeight:500,textTransform:"none" as const,letterSpacing:0,whiteSpace:"normal" as const,maxWidth:150,margin:"2px auto 0",color:"#64748b"}}>Belum termasuk panel terarsip. Pilih tanggal untuk menyertakannya.</div>}</th>
             <th style={{...thS,textAlign:"center" as const}}>Aksi</th>
           </tr></thead>
           <tbody>
