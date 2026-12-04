@@ -598,7 +598,7 @@ export function ArsipTab({user,refetchWO}:any){
               {filtered.map(g=>{
                 const woPenuh=!!woArchivedMap[g.wo_id];
                 return(
-                  <KotakFolder key={String(g.wo_id)} judul={g.wo_number?"WO "+g.wo_number:"Tanpa WO"} sub={<>{g.proyek||"—"}<br/>{g.panels.length} panel diarsipkan</>}
+                  <KotakFolder key={String(g.wo_id)} judul={g.proyek||"Tanpa nama proyek"} sub={<>{g.wo_number?"WO "+g.wo_number:"Tanpa WO"}<br/>{g.panels.length} panel diarsipkan</>} /* (4 Des 2026) nama proyek = judul tebal, sama dgn nama panel */
                     lencana={statusWo.dimuat&&g.wo_id!=null?[woPenuh?{teks:"Diarsipkan Penuh",nada:"merah"}:{teks:"Sebagian Diarsip - WO masih aktif",nada:"kuning"}]:[]}
                     onBuka={()=>bukaWo(g.wo_id)}/>
                 );
