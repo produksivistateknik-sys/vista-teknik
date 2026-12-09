@@ -28,6 +28,7 @@ const CSS = TOKEN_KARTU_STATUS + `
 .akp-top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
 .akp h2{margin:0;font-size:20px;font-weight:700;color:var(--akp-fg);text-align:left}
 .akp-sub{margin:2px 0 0;color:var(--akp-mute);font-size:13px}
+.akp-arsip{display:inline-block;margin-left:6px;vertical-align:middle;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:6px;background:var(--akp-soft);color:var(--akp-mute);border:1px solid var(--akp-line)}
 .akp-sub b{color:var(--akp-fg);font-size:15px}
 .akp-live{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--akp-mute)}
 .akp-dot{width:8px;height:8px;border-radius:50%;background:var(--akp-done)}
@@ -230,7 +231,7 @@ function Kartu({ k, buka, onToggle, lampau, petaWo }: { k: KartuAktivitas; buka:
     <div className={`akp-kartu n-${nadaKartu(k.jumlah)}${k.jumlah.berjalan > 0 ? ' jalan' : ''}`} data-buka={buka ? '1' : '0'}>
       <button type="button" className="akpBtnKartu" aria-expanded={buka} onClick={onToggle}>
         <div className="akp-r1">
-          <div><div className="akp-nama">{k.nama}</div><div className="akp-pj">WO {k.wo} · {k.proyek}{(() => { const w = petaWo.perPanel.get(Number(k.panelId)); return w ? <> <ChipDeadline target={w.target} selesai={w.selesai} /></> : null })()}</div></div>
+          <div><div className="akp-nama">{k.nama}{k.arsip && <span className="akp-arsip">Arsip</span>}</div><div className="akp-pj">WO {k.wo} · {k.proyek}{(() => { const w = petaWo.perPanel.get(Number(k.panelId)); return w ? <> <ChipDeadline target={w.target} selesai={w.selesai} /></> : null })()}</div></div>
           <span className="akp-chev" aria-hidden="true">▾</span>
         </div>
         <div className="akp-pg"><span>{lampau ? 'Progres saat ini' : 'Progres panel'}</span><span className="akp-tr"><i style={{ width: k.progres + '%' }} /></span><b>{k.progres}%</b></div>
@@ -271,11 +272,26 @@ export function AktivitasPanelTab({ woData, pekerja, ccpMap, aktif }: { woData: 
     const iv = setInterval(() => setHariIni(hariKerjaWib()), 30000)
     return () => clearInterval(iv)
   }, [aktif])
-  const { timer, checkpoint, termuat, diperbaruiPada, galat } = useAktivitasPanel(supabase, tanggal, aktif)
+  const { timer, checkpoint, panelArsip, statusArsip, ulangArsip, termuat, diperbaruiPada, galat } = useAktivitasPanel(supabase, tanggal, aktif, hariIni)
+  // (9 Des 2026) hari lampau: panel arsip (snapshot) digabung ke woData sbg WO snapshot; panel yang masih aktif menang (id sama).
+  const woDataGabung = useMemo(() => {
+    if (!panelArsip.length) return woData
+    const idAktif = new Set<number>(); for (const w of woData || []) for (const p of w.panels || []) idAktif.add(Number(p.id))
+    const perWo = new Map<string, any>()
+    for (const p of panelArsip as any[]) {
+      if (idAktif.has(Number(p.id))) continue
+      idAktif.add(Number(p.id)) // pengaman id arsip ganda (data 9 Des: 0)
+      const kunci = `${p.wo_id ?? ''}|${p.wo_number_snapshot ?? ''}`
+      if (!perWo.has(kunci)) perWo.set(kunci, { id: `arsip-${kunci}`, wo: p.wo_number_snapshot || '-', proyek: p.proyek_snapshot || '-', panels: [] })
+      perWo.get(kunci).panels.push({ ...p, _arsip: true })
+    }
+    return [...(woData || []), ...perWo.values()]
+  }, [woData, panelArsip])
   const petaNama = useMemo(() => new Map((pekerja || []).map((p: any) => [Number(p.id), p.nama as string])), [pekerja])
   const namaById = useCallback((id: any) => petaNama.get(Number(id)) as string | undefined, [petaNama])
   const petaWo = useMemo(() => bangunPetaWo(woData, (w) => woOverallCcpAware(w, ccpMap)), [woData, ccpMap]) // persen WO sama dgn Manajemen WO
-  const hasil = useMemo(() => susunAktivitasHari({ woData, timer, checkpoint, tanggal, hariIni, ccpMap, namaById }), [woData, timer, checkpoint, tanggal, hariIni, ccpMap, namaById])
+  const hasil = useMemo(() => susunAktivitasHari({ woData: woDataGabung, timer, checkpoint, tanggal, hariIni, ccpMap, namaById }), [woDataGabung, timer, checkpoint, tanggal, hariIni, ccpMap, namaById])
+  const jumlahKartuArsip = hasil.kartu.filter((k) => k.arsip).length
   const kartu = hasil.kartu.filter((k) => filter === 'semua' || k.jumlah[filter] > 0)
   const lampau = tanggal < hariIni
   const semuaTerbuka = kartu.length > 0 && kartu.every((k) => terbuka.has(k.panelId))
@@ -307,18 +323,22 @@ export function AktivitasPanelTab({ woData, pekerja, ccpMap, aktif }: { woData: 
       </div>
       {galat && <div className="akp-galat" role="alert">Gagal memperbarui data: {galat}. Data terakhir tetap ditampilkan dan dicoba lagi otomatis.</div>}
       <div className="akp-sum">
-        <div><b>{hasil.kartu.length}</b><span>Panel aktif</span></div>
+        <div><b>{hasil.kartu.length}</b><span>{lampau ? 'Panel' : 'Panel aktif'}</span></div>
         <div><b>{hasil.jumlah.berjalan}</b><span>Berjalan</span></div>
         <div><b>{hasil.jumlah.selesai}</b><span>Selesai</span></div>
         <div><b>{hasil.jumlah.progres}</b><span>In progress</span></div>
       </div>
-      <div className="akp-note">
-        Hanya panel aktif. Panel yang sudah diarsipkan tidak tampil, jadi angka hari lampau bisa lebih sedikit dari kenyataan.
+      {statusArsip.status === 'galat' && <div className="akp-galat" role="alert">Gagal memuat data panel arsip: {statusArsip.pesan}. Yang tampil hanya panel aktif. <button type="button" className="akpBtn" onClick={ulangArsip}>Coba lagi</button></div>}
+      <div className="akp-note" role="status">
+        {!lampau ? 'Hari ini: hanya panel aktif.'
+          : statusArsip.status === 'muat' ? 'Memuat arsip… (panel yang sudah diarsipkan menyusul)'
+            : statusArsip.status === 'ok' ? `Termasuk ${jumlahKartuArsip} panel arsip (bertanda Arsip).`
+              : 'Panel yang sudah diarsipkan belum termuat.'}
         {lampau ? ' Di hari lampau, progres panel adalah kondisi saat ini.' : ''}
         {hasil.timerDiLuar > 0 ? ` ${hasil.timerDiLuar} timer milik panel di luar daftar aktif tidak ditampilkan.` : ''}
       </div>
       {!termuat ? <div className="akp-kosong">Memuat aktivitas...</div>
-        : kartu.length === 0 ? <div className="akp-kosong">{hasil.kartu.length === 0 ? 'Tidak ada panel aktif pada hari ini.' : 'Tidak ada panel yang cocok dengan filter.'}</div>
+        : kartu.length === 0 ? <div className="akp-kosong">{hasil.kartu.length === 0 ? (lampau ? 'Tidak ada aktivitas panel pada hari itu.' : 'Tidak ada panel aktif pada hari ini.') : 'Tidak ada panel yang cocok dengan filter.'}</div>
           : <div className="akp-grid">{kartu.map((k) => <Kartu key={k.panelId} k={k} lampau={lampau} petaWo={petaWo} buka={terbuka.has(k.panelId)} onToggle={() => toggle(k.panelId)} />)}</div>}
     </div>
   )

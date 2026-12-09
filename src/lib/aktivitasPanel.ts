@@ -19,7 +19,8 @@
 // PROSES SPESIAL (CLAUDE.md B.2): BUSBAR ikut jalur sel (pseudo-komponen di checklist; ccp tidak dipakai, lewat
 // getCcpAwareValue). QC TEST/PACKING/NAMEPLATE/YELLOWMARK = baris satu panel dari waktu TERAKHIR yang tersimpan di tabel panels:
 // tampil di hari yang memuat waktu itu, tanpa riwayat per hari ("berdasarkan waktu terakhir", keputusan user).
-// Hanya panel aktif (woData): panel arsip tidak ikut (keputusan user versi pertama), layar memberi catatan.
+// Panel aktif (woData). (9 Des 2026) Hari lampau: panel ARSIP ikut bila pemanggil menambahkannya ke woData (panel bertanda
+// _arsip: true, checklist dari panels_archived) -> kartu bertanda arsip. Rumus tidak berubah.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ALL_PROSES } from '../constants/panelTypes'
 import {
@@ -44,7 +45,7 @@ export type BarisAktivitas = {
 }
 export type TahapAktivitas = { proses: string; baris: BarisAktivitas[] }
 export type JumlahAktivitas = { berjalan: number; selesai: number; progres: number; lagi: number; dimulai: number }
-export type KartuAktivitas = { panelId: number; nama: string; wo: string; proyek: string; progres: number; jumlah: JumlahAktivitas; tahap: TahapAktivitas[] }
+export type KartuAktivitas = { panelId: number; nama: string; wo: string; proyek: string; progres: number; jumlah: JumlahAktivitas; tahap: TahapAktivitas[]; arsip?: boolean }
 export type HasilAktivitas = { kartu: KartuAktivitas[]; jumlah: JumlahAktivitas; timerDiLuar: number }
 // Warna kartu (hanya tampilan): status terpenting berjalan > in progress > selesai > belum ada progres.
 // 'Dikerjakan lagi' dihitung in progress: pekerjaan berlangsung tanpa hasil selesai baru hari itu.
@@ -195,7 +196,7 @@ export function susunAktivitasHari(o: {
     baris.forEach((b) => { jumlah[b.kategori]++ })
     const prosesAda = [...new Set(baris.map((b) => b.proses))].sort((x, y) => URUTAN_TAHAP.indexOf(x) - URUTAN_TAHAP.indexOf(y))
     kartu.push({
-      panelId: panel.id, nama: panel.nama, wo: w.wo, proyek: w.proyek, progres: panelOverallCcpAware(panel, undefined, ccpMap), jumlah,
+      panelId: panel.id, nama: panel.nama, wo: w.wo, proyek: w.proyek, progres: panelOverallCcpAware(panel, undefined, ccpMap), jumlah, arsip: !!panel._arsip,
       tahap: prosesAda.map((proses) => ({
         proses,
         baris: baris.filter((b) => b.proses === proses).sort((x, y) => URUTAN_KATEGORI[x.kategori] - URUTAN_KATEGORI[y.kategori] || x.kode.localeCompare(y.kode, undefined, { numeric: true })),

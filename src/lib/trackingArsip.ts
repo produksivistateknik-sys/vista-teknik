@@ -81,3 +81,41 @@ export function gabungPerId<T extends { id?: unknown }>(live: T[], arsip: T[]): 
   const idLive = new Set(live.map((r) => String(r.id)))
   return [...live, ...arsip.filter((r) => !idLive.has(String(r.id)))]
 }
+
+// ── AKTIVITAS PANEL HARI LAMPAU (9 Des 2026) ──
+// Satu TANGGAL: timer & checkpoint arsip tanggal itu + baris panel arsip (kolom yang dipakai lib/aktivitasPanel saja: checklist
+// utk progres per tanggal & riwayat shift, qc_checklist/packing/nameplate/yellowmark utk baris satu panel) HANYA utk panel yang
+// punya timer/checkpoint di tanggal itu. Berurutan, .in() per 200 id, urut id, galat dilempar, cache sesi per tanggal (10 menit,
+// maks 10 tanggal), muatan yang sedang berjalan dipakai bersama. TIDAK membatalkan muatan Tracking (fungsi terpisah).
+export const KOLOM_PANEL_AKTIVITAS_ARSIP = 'id,wo_id,nama,tipe,checklist,qc_checklist,busbar_progress,packing_done,packing_done_at,packing_done_by,nameplate_progress,nameplate_updated_at,nameplate_updated_by,yellowmark_progress,yellowmark_updated_at,yellowmark_updated_by,wo_number_snapshot,proyek_snapshot'
+export type DataAktivitasArsip = { timer: Record<string, unknown>[]; cp: Record<string, unknown>[]; panel: Record<string, unknown>[] }
+const cacheHari = new Map<string, { t: number; d: DataAktivitasArsip }>()
+const hariDimuat = new Map<string, Promise<DataAktivitasArsip>>()
+export function muatAktivitasArsipHari(tanggal: string, paksa = false): Promise<DataAktivitasArsip> {
+  const ada = cacheHari.get(tanggal)
+  if (ada && !paksa && Date.now() - ada.t < MASA_CACHE_MS) return Promise.resolve(ada.d)
+  const jalan = hariDimuat.get(tanggal)
+  if (jalan) return jalan
+  const janji = (async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const dariTabel = (t: string) => supabase.from(t as any) as any
+    const timer = await berhalaman((a, b) => dariTabel('fcs_timer_kerja_archived').select(KOLOM_TIMER_ARSIP).eq('tanggal', tanggal).order('id', { ascending: true }).range(a, b))
+    const cp = await berhalaman((a, b) => dariTabel('progress_checkpoint_log_archived').select(KOLOM_CP_ARSIP).eq('tanggal', tanggal).order('id', { ascending: true }).range(a, b))
+    // + panel arsip yang PACKING/QC/NAMEPLATE/YELLOWMARK-nya tercatat di hari kerja itu (tanpa timer/checkpoint hari itu; data
+    //   9 Des: ~separuh baris satu panel arsip). Rentang hari kerja WIB [D 07.00, D+1 07.00) = [D 00.00Z, D+1 00.00Z). Hanya id.
+    const dariUtc = `${tanggal}T00:00:00.000Z`, sampaiUtc = new Date(Date.parse(dariUtc) + 86400000).toISOString()
+    const idPenanda: Record<string, unknown>[] = []
+    for (const kolom of ['packing_done_at', 'nameplate_updated_at', 'yellowmark_updated_at', 'qc_checklist->_global->>complete_at', 'qc_checklist->_global->>updated_at'])
+      idPenanda.push(...await berhalaman((a, b) => dariTabel('panels_archived').select('id').gte(kolom, dariUtc).lt(kolom, sampaiUtc).order('id', { ascending: true }).range(a, b)))
+    const ids = [...new Set([...timer, ...cp].map((r) => Number(r.panel_id)).concat(idPenanda.map((r) => Number(r.id))).filter((x) => Number.isFinite(x)))]
+    const panel: Record<string, unknown>[] = []
+    for (const bagian of potong(ids)) panel.push(...await berhalaman((a, b) => dariTabel('panels_archived').select(KOLOM_PANEL_AKTIVITAS_ARSIP).in('id', bagian).order('id', { ascending: true }).range(a, b)))
+    const d = { timer, cp, panel }
+    cacheHari.set(tanggal, { t: Date.now(), d })
+    while (cacheHari.size > 10) cacheHari.delete(cacheHari.keys().next().value as string)
+    return d
+  })()
+  hariDimuat.set(tanggal, janji)
+  janji.finally(() => hariDimuat.delete(tanggal)).catch(() => {})
+  return janji
+}
