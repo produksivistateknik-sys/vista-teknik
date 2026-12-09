@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { woOverallCcpAware, panelOverallCcpAware } from '../lib/panelHelpers'
+import { woOverallCcpAware } from '../lib/panelHelpers'
 import { useCcpMap } from '../lib/componentProcessProgress'
 import { isDelayed, isUrgent, daysUntil } from '../lib/dateHelpers'
 import { Btn } from './ui/Primitives'
 import { KalenderTab } from './KalenderTab'
 import { AktivitasPanelTab } from './AktivitasPanelTab'
+import { RekapTahunanTab } from './RekapTahunanTab'
 
 export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:any[];aktif?:boolean}){
   const [activeTab,setActiveTab]=useState("wo");
@@ -18,9 +19,6 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
   },[activeTab]);
   const [woSearch,setWoSearch]=useState("");
   const [woStatus,setWoStatus]=useState("semua");
-  const [panelSearch,setPanelSearch]=useState("");
-  const [panelWO,setPanelWO]=useState("semua");
-  const [panelProgress,setPanelProgress]=useState("semua");
   const [alertType,setAlertType]=useState("semua");
 
   // FASE 9 (21 Sep 2026) - component_process_progress. useCcpMap (lib/componentProcessProgress.ts,
@@ -50,14 +48,6 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
     return matchS&&matchQ;
   });
 
-  const allPanels=woData.flatMap(w=>(w.panels||[]).map(p=>({...p,wo:w.wo,proyek:w.proyek,woId:w.id,target:w.target})));
-  const filteredPanels=allPanels.filter(p=>{
-    const pct=panelOverallCcpAware(p,undefined,ccpMap);
-    const matchWO=panelWO==="semua"||(p.wo||"")===panelWO;
-    const matchQ=!panelSearch||(p.nama||"").toLowerCase().includes(panelSearch.toLowerCase())||(p.proyek||"").toLowerCase().includes(panelSearch.toLowerCase());
-    const matchP=panelProgress==="semua"||(panelProgress==="0-25"&&pct<=25)||(panelProgress==="26-50"&&pct>25&&pct<=50)||(panelProgress==="51-75"&&pct>50&&pct<=75)||(panelProgress==="76-100"&&pct>75);
-    return matchWO&&matchQ&&matchP;
-  });
 
   const filteredAlerts=alerts.filter(w=>{
     if(alertType==="semua") return true;
@@ -150,7 +140,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
           {[
             {id:"aktivitas",label:"Aktivitas Panel"},
             {id:"wo",label:"Work Order"},
-            {id:"panel",label:"Panel List"},
+            {id:"panel",label:"Rekap Tahunan"},
             {id:"alert",label:"Peringatan"+(alerts.length>0?" ("+alerts.length+")":"")},
             {id:"kalender",label:"Kalender"},
           ].map(t=>(
@@ -229,54 +219,8 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
           </div>
         </>}
 
-        {/* ── TAB: PANEL LIST ── */}
-        {activeTab==="panel"&&<>
-          <div style={{padding:"9px 13px",borderBottom:"1px solid #f0f2f5",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap" as const}}>
-            <span style={{fontSize:13,fontWeight:600,color:"#0f172a"}}>Daftar Panel</span>
-            <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap" as const}}>
-              <input style={{...inpS,width:160,paddingLeft:26,backgroundImage:"url('%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2394a3b8%22 stroke-width=%222%22%3E%3Ccircle cx=%2211%22 cy=%2211%22 r=%228%22/%3E%3Cpath d=%22m21 21-4.35-4.35%22/%3E%3C/svg%3E')",backgroundRepeat:"no-repeat",backgroundPosition:"7px center"}}
-                placeholder="Cari panel..." value={panelSearch} onChange={e=>setPanelSearch(e.target.value)}/>
-              <select style={selS} value={panelWO} onChange={e=>setPanelWO(e.target.value)}>
-                <option value="semua">Semua WO</option>
-                {woData.map(w=><option key={w.id} value={w.wo}>WO {w.wo}</option>)}
-              </select>
-              <select style={selS} value={panelProgress} onChange={e=>setPanelProgress(e.target.value)}>
-                <option value="semua">Semua Progress</option>
-                <option value="0-25">0 - 25%</option>
-                <option value="26-50">26 - 50%</option>
-                <option value="51-75">51 - 75%</option>
-                <option value="76-100">76 - 100%</option>
-              </select>
-            </div>
-          </div>
-          <div style={{overflowX:"auto" as const}}>
-            <table style={{width:"100%",borderCollapse:"collapse"}}>
-              <thead><tr>
-                {["No WO","Proyek","Nama Panel","Progress","Status"].map(h=><th key={h} style={thS}>{h}</th>)}
-              </tr></thead>
-              <tbody>
-                {filteredPanels.length===0&&<tr><td colSpan={5} style={{...tdS,textAlign:"center",color:"#94a3b8",padding:"24px"}}>Tidak ada data</td></tr>}
-                {filteredPanels.map((p,i)=>{
-                  const pct=panelOverallCcpAware(p,undefined,ccpMap);
-                  const late=isDelayed(p.target);
-                  const urg=isUrgent(p.target);
-                  const s=pct===100?"Selesai":late?"Terlambat":urg?"Mendesak":"On Track";
-                  const c=pct===100?"#16a34a":late?"#dc2626":urg?"#d97706":"#16a34a";
-                  const bg=pct===100?"#f0fdf4":late?"#fef2f2":urg?"#fffbeb":"#f0fdf4";
-                  return(
-                    <tr key={i}>
-                      <td style={tdS}><span style={{color:"#2563eb",fontWeight:700,fontFamily:"ui-monospace,monospace",fontSize:11}}>WO {p.wo}</span></td>
-                      <td style={{...tdS,color:"#475569"}}>{p.proyek}</td>
-                      <td style={{...tdS,fontWeight:500,color:"#1e293b"}}>{p.nama}</td>
-                      <td style={tdS}><PBar pct={pct}/></td>
-                      <td style={tdS}><span style={{background:bg,color:c,borderRadius:4,padding:"2px 7px",fontSize:9.5,fontWeight:600}}>{s}</span></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>}
+        {/* ── TAB: REKAP TAHUNAN (9 Des 2026, menggantikan Panel List) ── */}
+        {activeTab==="panel"&&<RekapTahunanTab/>}
 
         {/* ── TAB: PERINGATAN ── */}
         {activeTab==="alert"&&<>
