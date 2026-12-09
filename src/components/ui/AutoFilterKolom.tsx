@@ -53,12 +53,14 @@ export function AutoFilterKolom({ judul, nilaiBaris, kunciUrut, tersembunyi, onU
     if (buka) { tutup(); return }
     const r = tombolRef.current?.getBoundingClientRect()
     if (!r) return
-    const kiri = Math.max(8, Math.min(r.left, window.innerWidth - LEBAR_PANEL - 8))
-    const ruangBawah = window.innerHeight - r.bottom - 12, ruangAtas = r.top - 12
+    // ukuran area tampil TANPA bilah gulir (acuan position:fixed)
+    const lebarLayar = document.documentElement.clientWidth, tinggiLayar = document.documentElement.clientHeight
+    const kiri = Math.max(8, Math.min(r.left, lebarLayar - LEBAR_PANEL - 8))
+    const ruangBawah = tinggiLayar - r.bottom - 12, ruangAtas = r.top - 12
     setDraf(new Set(tersembunyi || [])); setCari('')
-    const lebar = Math.min(LEBAR_PANEL, window.innerWidth - 16)
+    const lebar = Math.min(LEBAR_PANEL, lebarLayar - 16)
     // ruang bawah sempit & ruang atas lebih lega -> buka ke ATAS (OK/Batal tidak keluar layar)
-    if (ruangBawah < 300 && ruangAtas > ruangBawah) setPosisi({ position: 'fixed', left: kiri, bottom: window.innerHeight - r.top + 4, width: lebar, maxHeight: ruangAtas })
+    if (ruangBawah < 300 && ruangAtas > ruangBawah) setPosisi({ position: 'fixed', left: kiri, bottom: tinggiLayar - r.top + 4, width: lebar, maxHeight: ruangAtas })
     else setPosisi({ position: 'fixed', left: kiri, top: r.bottom + 4, width: lebar, maxHeight: Math.max(160, ruangBawah) })
   }
   const ubahSatu = (v: string) => setDraf(d => { const n = new Set(d); if (n.has(v)) n.delete(v); else n.add(v); return n })
