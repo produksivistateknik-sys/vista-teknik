@@ -23,6 +23,9 @@ const CSS_REKAP_TAHUNAN = `
 [data-theme="dark"] .rktBtn:not(.rkt-di-galat){color:#93c5fd}
 [data-theme="dark"] .rktBtn:focus-visible,[data-theme="dark"] .rkt-ringkas:focus-visible{outline-color:#93c5fd}
 .rkt-ringkas{cursor:pointer;font-weight:700;min-height:32px;display:list-item;padding:4px 0}
+.rktUnduhBtn{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #15803d;background:#15803d;color:#fff;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
+.rktUnduhBtn:disabled{background:#e2e8f0;color:#475569;border-color:#cbd5e1;cursor:wait}
+.rktUnduhBtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
 .rkt-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .rkt-kendali{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:10px 13px;font-size:12px}
 .rkt-kendali label{display:inline-flex;align-items:center;gap:6px;min-height:36px}
@@ -86,6 +89,28 @@ export function RekapTahunanTab() {
   const maksBulan = Math.max(1, ...bulanan.map(b => b.panel))
   const cellNol = useMemo(() => muat.baris.filter(b => b.cell === 0), [muat.baris])
   const adaSaringan = Object.values(saringan).some(s => s.size > 0)
+  // Tahap 3: unduh Excel = data yang sedang tampil (tahun, dasar, opsi, saringan); modul Excel & JSZip dimuat saat diklik
+  const [unduh, setUnduh] = useState<{ jalan: boolean; pesan?: string }>({ jalan: false })
+  const unduhExcel = async () => {
+    if (unduh.jalan) return
+    setUnduh({ jalan: true })
+    try {
+      const { buatExcelRekap } = await import('../lib/rekapTahunanExcel')
+      const ket = Object.entries(saringan).filter(([, v]) => v.size > 0)
+      const keteranganSaringan = ket.length ? `Saringan kolom aktif: ${ket.map(([k, v]) => `${k} (${v.size} nilai disembunyikan)`).join('; ')}.` : 'Tanpa saringan kolom.'
+      const waktu = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' WIB'
+      const blob = await buatExcelRekap({ baris, semua: muat.baris, tahun, dasar, sertakanPerkiraan, keteranganSaringan, diunduhPada: waktu })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = `Rekap_Tahunan_${tahun}_${dasar === 'wo' ? 'Tanggal_WO' : 'Tanggal_Selesai'}.xlsx`
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 30000)
+      setUnduh({ jalan: false, pesan: `Excel diunduh: ${baris.length} panel.` })
+    } catch (e) {
+      console.error('[Rekap Tahunan] gagal membuat Excel:', e)
+      setUnduh({ jalan: false, pesan: 'Gagal membuat Excel: ' + (e instanceof Error ? e.message : String(e)) })
+    }
+  }
   const labelDasar = dasar === 'wo' ? 'tanggal WO' : 'tanggal selesai'
 
   return (
@@ -124,6 +149,8 @@ export function RekapTahunanTab() {
           </label>
           {dasar === 'selesai' && <label><input type="checkbox" checked={sertakanPerkiraan} onChange={e => setSertakanPerkiraan(e.target.checked)} />Sertakan perkiraan dari tanggal arsip</label>}
           {adaSaringan && <button className="rktBtn" onClick={() => setSaringan({})}>Hapus semua saringan kolom</button>}
+          <button className="rktUnduhBtn" onClick={() => void unduhExcel()} disabled={unduh.jalan} aria-describedby="rkt-unduh-ket">{unduh.jalan ? 'Menyiapkan Excel…' : '⬇ Unduh Excel'}</button>
+          <span id="rkt-unduh-ket" role="status" className="rkt-redup" style={{ fontSize: 11 }}>{unduh.pesan || `Berisi ${baris.length} panel yang tampil di tabel.`}</span>
         </div>
 
         <div className="rkt-kartu-baris" role="group" aria-label={`Ringkasan ${tahun} berdasarkan ${labelDasar}`}>
