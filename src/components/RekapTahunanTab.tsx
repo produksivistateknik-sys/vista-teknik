@@ -26,6 +26,17 @@ const CSS_REKAP_TAHUNAN = `
 .rktUnduhBtn{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #15803d;background:#15803d;color:#fff;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
 .rktUnduhBtn:disabled{background:#e2e8f0;color:#475569;border-color:#cbd5e1;cursor:wait}
 .rktUnduhBtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+.rkt-tabel{width:100%;min-width:1100px;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-primary,#1e293b)}
+.rkt-tabel th,.rkt-tabel td{border:1px solid var(--border-color,#e2e8f0);padding:6px 8px;height:34px;box-sizing:border-box;text-align:center;vertical-align:middle;line-height:1.35;font-size:12px;font-weight:400}
+.rkt-tabel th{position:relative;padding:6px 30px;background:var(--bg-tertiary,#f1f5f9);color:var(--text-primary,#1e293b);font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0}
+.rkt-tabel td.rkt-nw{white-space:nowrap}
+/* tanpa transform: induk ber-transform menjadikan panel AutoFilter (position:fixed) salah posisi & terpotong */
+.rkt-th-filter{position:absolute;right:2px;top:0;bottom:0;display:flex;align-items:center}
+.rkt-tabel .afBtn:not([data-aktif="1"]){color:#475569}
+[data-theme="dark"] .rkt-tabel .afBtn:not([data-aktif="1"]){color:#cbd5e1}
+.rkt-tabel td.rkt-bungkus{overflow-wrap:anywhere}
+[data-theme="dark"] .rkt-tabel tr:nth-child(n) th{background:var(--bg-tertiary)!important;color:var(--text-primary)!important;border-color:var(--border-color)!important}
+[data-theme="dark"] .rkt-tabel tbody tr:nth-child(n) td{background:var(--card-bg)!important;color:var(--text-primary)!important;border-color:var(--border-color)!important}
 .rkt-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .rkt-kendali{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:10px 13px;font-size:12px}
 .rkt-kendali label{display:inline-flex;align-items:center;gap:6px;min-height:36px}
@@ -42,16 +53,13 @@ const CSS_REKAP_TAHUNAN = `
 .rkt-batang-label{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;padding:3px 13px 0;font-size:10px;text-align:center}
 [data-theme="dark"] .rkt-batang{background:#60a5fa}
 `
-const thS: CSSProperties = { background: '#f8fafc', color: '#475569', fontWeight: 700, padding: '7px 10px', fontSize: 10.5, textAlign: 'left', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap', textTransform: 'uppercase', letterSpacing: 0.3 }
-const tdS: CSSProperties = { padding: '7px 10px', borderBottom: '1px solid #f1f5f9', fontSize: 12, verticalAlign: 'top' }
-const tanda = (bg: string, fg: string): CSSProperties => ({ display: 'inline-block', marginTop: 2, fontSize: 10, fontWeight: 700, borderRadius: 5, padding: '1px 6px', background: bg, color: fg, whiteSpace: 'nowrap' })
+const tanda = (bg: string, fg: string): CSSProperties => ({ display: 'inline-block', fontSize: 'inherit', fontWeight: 400, borderRadius: 5, padding: '0 6px', background: bg, color: fg, whiteSpace: 'nowrap' })
 const WARNA_STATUS: Record<StatusRekap, [string, string]> = {
   'Terpacking': ['#dcfce7', '#166534'],
   'Dalam proses': ['#dbeafe', '#1e40af'],
   'Diarsipkan tanpa packing': ['#f1f5f9', '#475569'],
 }
 const KOLOM = ['No', 'Nomor WO', 'Tanggal WO', 'Nama Proyek', 'Nama Panel', 'Tipe Panel', 'QTY', 'Jumlah Cell', 'Tanggal Selesai', 'Durasi', 'Status', 'Arsip', 'Penanda data']
-const KANAN = new Set(['No', 'QTY', 'Jumlah Cell', 'Durasi'])
 const fmtAngka = (n: number) => n.toLocaleString('id-ID')
 
 
@@ -187,13 +195,14 @@ export function RekapTahunanTab() {
         )}
         <div className="rkt-redup" style={{ fontSize: 11, padding: '8px 13px 0' }}>Menampilkan {baris.length} dari {hasilTahun.baris.length} panel ({tahun}, {labelDasar}).</div>
         <div style={{ overflowX: 'auto', marginTop: 6, minHeight: 320 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
+          <table className="rkt-tabel">
             <caption className="rkt-sr">Rekap Tahunan Produksi {tahun} berdasarkan {labelDasar}: {baris.length} panel</caption>
             <thead><tr>
               {KOLOM.map(h => (
-                <th key={h} scope="col" style={{ ...thS, textAlign: KANAN.has(h) ? 'right' : 'left' }}>
-                  {h === 'No' ? h : (
-                    <span className="af-wadah">{h}
+                <th key={h} scope="col">
+                  <span className="rkt-th-teks">{h}</span>
+                  {h !== 'No' && (
+                    <span className="rkt-th-filter">
                       <AutoFilterKolom judul={h} tersembunyi={saringan[h]}
                         {...(() => { const sumber = terapkanSaringan([...hasilTahun.baris, ...hasilTahun.tanpaTanggalPacking], saringan, nilaiKolomRekap, h); /* + baris tanpa tgl packing: kartu kuning ikut tersaring penuh */ return { nilaiBaris: sumber.map(b => nilaiKolomRekap(b, h)), kunciUrut: sumber.map(b => kunciUrutKolomRekap(b, h)) } })()}
                         onUbah={s => setSaringan(prev => ({ ...prev, [h]: s }))} />
@@ -203,33 +212,33 @@ export function RekapTahunanTab() {
               ))}
             </tr></thead>
             <tbody>
-              {baris.length === 0 && <tr><td colSpan={KOLOM.length} style={{ ...tdS, textAlign: 'center', padding: 24 }}>Tidak ada data untuk pilihan ini</td></tr>}
+              {baris.length === 0 && <tr><td colSpan={KOLOM.length} style={{ padding: 24 }}>Tidak ada data untuk pilihan ini</td></tr>}
               {baris.map((b, i) => {
                 const [bg, fg] = WARNA_STATUS[b.status]
                 return (
                   <tr key={b.id}>
-                    <td style={{ ...tdS, textAlign: 'right' }}>{i + 1}</td>
-                    <td style={{ ...tdS, fontWeight: 700, whiteSpace: 'nowrap' }}>{b.noWo ? `WO ${b.noWo}` : '-'}</td>
-                    <td style={{ ...tdS, whiteSpace: 'nowrap' }}>
+                    <td>{i + 1}</td>
+                    <td className="rkt-nw">{b.noWo ? `WO ${b.noWo}` : '-'}</td>
+                    <td className="rkt-nw">
                       {fmtTglRekap(b.tglWo)}
-                      {b.tglWoTanda === 'tanggal input awal' && <div><span style={tanda('#f1f5f9', '#475569')}>(input awal)</span></div>}
-                      {b.tglWoTanda === 'perkiraan' && <div><span style={tanda('#fef3c7', '#92400e')}>(perkiraan)</span></div>}
+                      {b.tglWoTanda === 'tanggal input awal' && <> <span style={tanda('#f1f5f9', '#475569')}>(input awal)</span></>}
+                      {b.tglWoTanda === 'perkiraan' && <> <span style={tanda('#fef3c7', '#92400e')}>(perkiraan)</span></>}
                     </td>
-                    <td style={tdS}>{b.proyek || '-'}</td>
-                    <td style={{ ...tdS, fontWeight: 600 }}>{b.nama || '-'}</td>
-                    <td style={{ ...tdS, whiteSpace: 'nowrap' }}>{b.tipe || '-'}</td>
-                    <td style={{ ...tdS, textAlign: 'right' }}>{b.qty ?? <span style={tanda('#f1f5f9', '#475569')}>belum lengkap</span>}</td>
-                    <td style={{ ...tdS, textAlign: 'right' }}>
+                    <td className="rkt-bungkus">{b.proyek || '-'}</td>
+                    <td className="rkt-bungkus">{b.nama || '-'}</td>
+                    <td className="rkt-nw">{b.tipe || '-'}</td>
+                    <td>{b.qty ?? <span style={tanda('#f1f5f9', '#475569')}>belum lengkap</span>}</td>
+                    <td>
                       {b.cell == null ? <span style={tanda('#f1f5f9', '#475569')}>belum lengkap</span>
-                        : b.cell === 0 ? <>0 <div><span style={tanda('#fef3c7', '#92400e')}>(perlu dicek)</span></div></> : b.cell}
+                        : b.cell === 0 ? <>0 <span style={tanda('#fef3c7', '#92400e')}>(perlu dicek)</span></> : b.cell}
                     </td>
-                    <td style={{ ...tdS, whiteSpace: 'nowrap' }}>
-                      {b.tglSelesai ? fmtTglRekap(b.tglSelesai) : b.perkiraanDipakai ? <>{fmtTglRekap(b.tglPerkiraan)} <div><span style={tanda('#fef3c7', '#92400e')}>({b.sumberSelesai.toLowerCase()})</span></div></> : '-'}
+                    <td className="rkt-nw">
+                      {b.tglSelesai ? fmtTglRekap(b.tglSelesai) : b.perkiraanDipakai ? <>{fmtTglRekap(b.tglPerkiraan)} <span style={tanda('#fef3c7', '#92400e')}>({b.sumberSelesai.toLowerCase()})</span></> : '-'}
                     </td>
-                    <td style={{ ...tdS, textAlign: 'right', whiteSpace: 'nowrap' }}>{b.durasiHari != null ? `${b.durasiHari} hari` : '-'}</td>
-                    <td style={tdS}><span style={tanda(bg, fg)}>{b.status}</span></td>
-                    <td style={tdS}>{b.arsip ? 'Arsip' : '-'}</td>
-                    <td style={{ ...tdS, fontSize: 10.5, minWidth: 180 }}>{b.penanda.join(' · ')}</td>
+                    <td className="rkt-nw">{b.durasiHari != null ? `${b.durasiHari} hari` : '-'}</td>
+                    <td><span style={tanda(bg, fg)}>{b.status}</span></td>
+                    <td>{b.arsip ? 'Arsip' : '-'}</td>
+                    <td style={{ minWidth: 180 }}>{b.penanda.join(' · ')}</td>
                   </tr>
                 )
               })}

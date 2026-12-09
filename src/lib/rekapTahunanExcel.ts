@@ -17,10 +17,17 @@ const seriTanggal = (t: string) => { const [y, m, d] = t.split('-').map(Number);
 
 // Gaya (indeks cellXfs di styles.xml)
 const G = { biasa: 0, header: 1, tanggal: 2, judul: 3, kuning: 4, totalAngka: 5, catatan: 6, totalTeks: 7, angka: 8, tanggalKuning: 9 } as const
+// (9 Des 2026, tampilan) sel DI DALAM TABEL (header s.d. baris terakhir/total) memakai varian bergaris tipis + rata tengah;
+// format angka/tanggal & isian kuning sama dgn gaya asalnya. Judul & catatan di luar tabel tidak berubah.
+const KE_TABEL: Record<number, number> = { [G.biasa]: 10, [G.tanggal]: 11, [G.angka]: 12, [G.kuning]: 13, [G.tanggalKuning]: 14 }
 type Sel = { v?: string | number | null; f?: string; s?: number }
 
-function xmlSheet(baris: Sel[][], o: { lebar: number[]; bekuBaris?: number; bekuKolom?: number; gabung?: string[] }): string {
-  const rows = baris.map((r, i) => {
+function xmlSheet(baris: Sel[][], o: { lebar: number[]; bekuBaris?: number; bekuKolom?: number; gabung?: string[]; tabelDari?: number; tabelSampai?: number }): string {
+  const dari = o.tabelDari ?? -1, sampai = o.tabelSampai ?? -1, lebarTabel = dari >= 0 ? (baris[dari]?.length ?? 0) : 0
+  const rows = baris.map((r0, i) => {
+    const diTabel = i >= dari && i < sampai
+    // baris tabel dipenuhkan selebar header supaya garis tampil di semua kolom; gaya dipetakan ke varian tabel
+    const r = diTabel ? [...r0, ...Array.from({ length: Math.max(0, lebarTabel - r0.length) }, () => ({} as Sel))].map(c => ({ ...c, s: KE_TABEL[c.s ?? G.biasa] ?? c.s })) : r0
     const cells = r.map((c, j) => {
       const ref = `${kolomHuruf(j + 1)}${i + 1}`, s = c.s ? ` s="${c.s}"` : ''
       // rumus + nilai hasil hitung tersimpan (tampil benar juga di Tampilan Terlindungi / pratinjau HP; Excel menghitung ulang saat dibuka)
@@ -46,19 +53,24 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <numFmts count="2"><numFmt numFmtId="164" formatCode="d mmm yyyy"/><numFmt numFmtId="165" formatCode="#,##0"/></numFmts>
 <fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF475569"/><name val="Calibri"/></font></fonts>
 <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF94A3B8"/></top><bottom style="thin"><color rgb="FF94A3B8"/></bottom><diagonal/></border></borders>
+<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF94A3B8"/></top><bottom style="thin"><color rgb="FF94A3B8"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="10">
+<cellXfs count="15">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>
-<xf numFmtId="165" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="165" fontId="1" fillId="2" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
-<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 <xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="3" borderId="2" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="0" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`
@@ -180,10 +192,10 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
 
   return {
     sheets: [
-      { nama: 'Daftar Panel', baris: daftar, lebar: [6, 11, 13, 20, 28, 34, 14, 8, 11, 14, 22, 11, 22, 8, 13, 50, 11, 9], bekuBaris: BARIS_HEADER, bekuKolom: 2 },
-      { nama: 'Ringkasan Bulanan', baris: ringkas, lebar: [14, 14, 14, 14], bekuBaris: BARIS_HEADER },
-      { nama: 'Per Proyek', baris: perProyek, lebar: [40, 12, 14, 12, 14, 11], bekuBaris: BARIS_HEADER },
-      { nama: 'Cell 0 perlu dicek', baris: cellNol, lebar: [6, 11, 34, 30, 14, 8], bekuBaris: BARIS_HEADER },
+      { nama: 'Daftar Panel', baris: daftar, lebar: [6, 11, 13, 20, 28, 34, 14, 8, 11, 14, 22, 11, 22, 8, 13, 50, 11, 9], bekuBaris: BARIS_HEADER, bekuKolom: 2, tabelDari: BARIS_HEADER - 1, tabelSampai: daftar.length },
+      { nama: 'Ringkasan Bulanan', baris: ringkas, lebar: [14, 14, 14, 14], bekuBaris: BARIS_HEADER, tabelDari: BARIS_HEADER - 1, tabelSampai: BARIS_HEADER + 13 },
+      { nama: 'Per Proyek', baris: perProyek, lebar: [40, 12, 14, 12, 14, 11], bekuBaris: BARIS_HEADER, tabelDari: BARIS_HEADER - 1, tabelSampai: perProyek.length },
+      { nama: 'Cell 0 perlu dicek', baris: cellNol, lebar: [6, 11, 34, 30, 14, 8], bekuBaris: BARIS_HEADER, tabelDari: BARIS_HEADER - 1, tabelSampai: cellNol.length },
     ],
   }
 }
@@ -204,6 +216,6 @@ export async function buatExcelRekap(o: OpsiExcelRekap): Promise<Blob> {
   z.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`)
   z.file('xl/styles.xml', STYLES)
-  sheets.forEach((s, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, xmlSheet(s.baris, { lebar: s.lebar, bekuBaris: s.bekuBaris, bekuKolom: (s as { bekuKolom?: number }).bekuKolom })))
+  sheets.forEach((s, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, xmlSheet(s.baris, { lebar: s.lebar, bekuBaris: s.bekuBaris, bekuKolom: (s as { bekuKolom?: number }).bekuKolom, tabelDari: s.tabelDari, tabelSampai: s.tabelSampai })))
   return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' })
 }
