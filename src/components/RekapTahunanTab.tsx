@@ -1,9 +1,17 @@
 // REKAP TAHUNAN PRODUKSI (9 Des 2026) - tab Dashboard menggantikan "Panel List". Data & aturan: lib/rekapTahunan.ts.
-// Tahap 1: muat sekali per sesi + tabel kolom rekap + penanda data. (Tahap 2: tahun/dasar/kartu/grafik/AutoFilter; Tahap 3: Excel.)
+// Tahap 1: muat sekali per sesi + tabel kolom rekap + penanda data. Tahap 2: pilihan Tahun & "Berdasarkan" (Tanggal WO /
+// Tanggal selesai), opsi "Sertakan perkiraan dari tanggal arsip" (default mati), kartu ringkasan + grafik batang per bulan,
+// filter AutoFilter di header kolom. Kartu & grafik mengikuti tahun, dasar, opsi, DAN saringan kolom (= isi tabel).
 // Gaya: kelas rkt-* (tanpa kata card/modal), tombol berkelas ...Btn (lolos aturan tombol global mode gelap), teks redup lewat
 // token --text-secondary, kotak galat/lencana berwarna eksplisit (terbaca di terang & gelap).
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { muatDataRekapSesi, susunBarisRekap, fmtTglRekap, DATA_SEJAK, type BarisRekap, type StatusRekap } from '../lib/rekapTahunan'
+import {
+  muatDataRekapSesi, susunBarisRekap, fmtTglRekap, DATA_SEJAK, tahunTersedia, barisTahun, ringkasRekap, perBulanRekap, NAMA_BULAN, nilaiKolomRekap, kunciUrutKolomRekap,
+  type BarisRekap, type DasarRekap, type StatusRekap,
+} from '../lib/rekapTahunan'
+import { hariIniWib } from '../lib/tanggalWib'
+import { AutoFilterKolom } from './ui/AutoFilterKolom'
+import { CSS_AUTOFILTER, terapkanSaringan, type SaringanKolom } from '../lib/autoFilter'
 
 const CSS_REKAP_TAHUNAN = `
 .rkt-redup{color:var(--text-secondary,#64748b)}
@@ -11,11 +19,25 @@ const CSS_REKAP_TAHUNAN = `
 [data-theme="dark"] .rkt-peringatan{color:#fcd34d}
 .rkt-galat{margin:12px;padding:10px 12px;background:#fef2f2!important;border:1px solid #fecaca;color:#b91c1c!important;border-radius:8px;font-size:12px;font-weight:600}
 .rktBtn{background:none;border:none;color:#1d4ed8;font-weight:700;text-decoration:underline;cursor:pointer;min-height:40px;padding:0 6px;font-family:inherit;font-size:12px}
-.rktBtn:focus-visible,.rkt-ringkas:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+.rktBtn:focus-visible,.rkt-ringkas:focus-visible,.rkt-kendali select:focus-visible,.rkt-kendali input:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
 [data-theme="dark"] .rktBtn:not(.rkt-di-galat){color:#93c5fd}
 [data-theme="dark"] .rktBtn:focus-visible,[data-theme="dark"] .rkt-ringkas:focus-visible{outline-color:#93c5fd}
 .rkt-ringkas{cursor:pointer;font-weight:700;min-height:32px;display:list-item;padding:4px 0}
 .rkt-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.rkt-kendali{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:10px 13px;font-size:12px}
+.rkt-kendali label{display:inline-flex;align-items:center;gap:6px;min-height:36px}
+.rkt-kendali select{height:32px;border:1px solid #cbd5e1;border-radius:6px;padding:0 8px;font-size:12px;font-family:inherit}
+.rkt-kartu-baris{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:0 13px}
+.rkt-kotak{border:1px solid var(--border-color,#e2e8f0);border-radius:10px;padding:9px 11px;background:var(--card-bg,#fff)}
+.rkt-kotak .rkt-angka{font-size:19px;font-weight:800;color:var(--text-primary,#0f172a)}
+.rkt-kotak .rkt-label{font-size:11px;color:var(--text-secondary,#64748b);font-weight:600}
+.rkt-kotak.rkt-kuning{border-color:#fcd34d}
+.rkt-grafik{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:150px;padding:10px 13px 0}
+.rkt-batang-wadah{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.rkt-batang{width:70%;max-width:34px;background:#3b82f6;border-radius:4px 4px 0 0;min-height:2px}
+.rkt-batang-nilai{font-size:10.5px;font-weight:700;color:var(--text-primary,#0f172a);margin-bottom:2px}
+.rkt-batang-label{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;padding:3px 13px 0;font-size:10px;text-align:center}
+[data-theme="dark"] .rkt-batang{background:#60a5fa}
 `
 const thS: CSSProperties = { background: '#f8fafc', color: '#475569', fontWeight: 700, padding: '7px 10px', fontSize: 10.5, textAlign: 'left', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap', textTransform: 'uppercase', letterSpacing: 0.3 }
 const tdS: CSSProperties = { padding: '7px 10px', borderBottom: '1px solid #f1f5f9', fontSize: 12, verticalAlign: 'top' }
@@ -27,6 +49,8 @@ const WARNA_STATUS: Record<StatusRekap, [string, string]> = {
 }
 const KOLOM = ['No', 'Nomor WO', 'Tanggal WO', 'Nama Proyek', 'Nama Panel', 'Tipe Panel', 'QTY', 'Jumlah Cell', 'Tanggal Selesai', 'Durasi', 'Status', 'Arsip', 'Penanda data']
 const KANAN = new Set(['No', 'QTY', 'Jumlah Cell', 'Durasi'])
+const fmtAngka = (n: number) => n.toLocaleString('id-ID')
+
 
 export function RekapTahunanTab() {
   const [muat, setMuat] = useState<{ status: 'muat' | 'ok' | 'galat'; baris: BarisRekap[]; pesan?: string }>({ status: 'muat', baris: [] })
@@ -43,19 +67,37 @@ export function RekapTahunanTab() {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- muat sekali saat tab dibuka (cache sesi; tanpa polling/realtime)
   useEffect(() => { void muatUlang() }, [muatUlang])
 
+  const daftarTahun = useMemo(() => tahunTersedia(muat.baris), [muat.baris])
+  const tahunIni = Number(hariIniWib().slice(0, 4))
+  const [tahunPilih, setTahunPilih] = useState<number | null>(null)
+  const tahun = tahunPilih ?? (daftarTahun.includes(tahunIni) ? tahunIni : daftarTahun[0] ?? tahunIni)
+  const [dasar, setDasar] = useState<DasarRekap>('wo')
+  const [sertakanPerkiraan, setSertakanPerkiraan] = useState(false)
+  const [saringan, setSaringan] = useState<SaringanKolom>({})
+  // ganti tahun / dasar -> saringan kolom dikosongkan (nilai tersembunyi lama tidak diam-diam menyembunyikan baris tahun lain)
+  const gantiTahun = (t: number) => { setTahunPilih(t); setSaringan({}) }
+  const gantiDasar = (d: DasarRekap) => { setDasar(d); setSaringan({}) }
+
+  const hasilTahun = useMemo(() => barisTahun(muat.baris, tahun, dasar, sertakanPerkiraan), [muat.baris, tahun, dasar, sertakanPerkiraan])
+  const baris = useMemo(() => terapkanSaringan(hasilTahun.baris, saringan, nilaiKolomRekap), [hasilTahun.baris, saringan])
+  const ringkas = useMemo(() => ringkasRekap(baris), [baris])
+  const tanpaTglTersaring = useMemo(() => terapkanSaringan(hasilTahun.tanpaTanggalPacking, saringan, nilaiKolomRekap), [hasilTahun.tanpaTanggalPacking, saringan])
+  const bulanan = useMemo(() => perBulanRekap(baris), [baris])
+  const maksBulan = Math.max(1, ...bulanan.map(b => b.panel))
   const cellNol = useMemo(() => muat.baris.filter(b => b.cell === 0), [muat.baris])
-  const baris = muat.baris
+  const adaSaringan = Object.values(saringan).some(s => s.size > 0)
+  const labelDasar = dasar === 'wo' ? 'tanggal WO' : 'tanggal selesai'
 
   return (
     <div>
-      <style>{CSS_REKAP_TAHUNAN}</style>
+      <style>{CSS_REKAP_TAHUNAN + CSS_AUTOFILTER}</style>
       <div style={{ padding: '9px 13px', borderBottom: '1px solid #f0f2f5', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <div>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary,#0f172a)' }}>Rekap Tahunan Produksi</div>
           <div className="rkt-redup" style={{ fontSize: 11 }}>Panel aktif dan arsip digabung. Data tercatat sejak {DATA_SEJAK}.</div>
         </div>
         {muat.status === 'ok' && <span className="rkt-redup" style={{ fontSize: 11.5 }}>
-          {baris.length} panel <button className="rktBtn" onClick={() => void muatUlang(true)}>Muat ulang</button>
+          {muat.baris.length} panel seluruhnya <button className="rktBtn" onClick={() => void muatUlang(true)}>Muat ulang</button>
         </span>}
       </div>
 
@@ -68,22 +110,73 @@ export function RekapTahunanTab() {
       )}
 
       {muat.status === 'ok' && <>
+        <div className="rkt-kendali">
+          <label>Tahun
+            <select value={tahun} onChange={e => gantiTahun(Number(e.target.value))}>
+              {(daftarTahun.length ? daftarTahun : [tahun]).map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
+          <label>Berdasarkan
+            <select value={dasar} onChange={e => gantiDasar(e.target.value as DasarRekap)}>
+              <option value="wo">Tanggal WO</option>
+              <option value="selesai">Tanggal selesai (terpacking)</option>
+            </select>
+          </label>
+          {dasar === 'selesai' && <label><input type="checkbox" checked={sertakanPerkiraan} onChange={e => setSertakanPerkiraan(e.target.checked)} />Sertakan perkiraan dari tanggal arsip</label>}
+          {adaSaringan && <button className="rktBtn" onClick={() => setSaringan({})}>Hapus semua saringan kolom</button>}
+        </div>
+
+        <div className="rkt-kartu-baris" role="group" aria-label={`Ringkasan ${tahun} berdasarkan ${labelDasar}`}>
+          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.panel)}</div><div className="rkt-label">Jumlah panel</div></div>
+          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.qty)}</div><div className="rkt-label">Total QTY</div></div>
+          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.cell)}</div><div className="rkt-label">Jumlah cell{ringkas.cellBelumLengkap ? ` (${ringkas.cellBelumLengkap} panel belum lengkap)` : ''}</div></div>
+          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.terpacking)}</div><div className="rkt-label">Terpacking</div></div>
+          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.dalamProses)}</div><div className="rkt-label">Dalam proses</div></div>
+          {dasar === 'wo' && ringkas.tanpaPacking > 0 && <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.tanpaPacking)}</div><div className="rkt-label">Diarsipkan tanpa packing</div></div>}
+          {dasar === 'selesai' && sertakanPerkiraan && <div className="rkt-kotak rkt-kuning"><div className="rkt-angka">{fmtAngka(ringkas.tanpaPacking)}</div><div className="rkt-label">Termasuk perkiraan (diarsipkan tanpa packing)</div></div>}
+          {dasar === 'selesai' && (!sertakanPerkiraan || tanpaTglTersaring.length > 0) && <div className="rkt-kotak rkt-kuning"><div className="rkt-angka">{fmtAngka(tanpaTglTersaring.length)}</div><div className="rkt-label">Tanpa tanggal packing (tidak dihitung)</div></div>}
+        </div>
+
+        <div role="img" aria-label={`Grafik jumlah panel per bulan ${tahun} berdasarkan ${labelDasar}: ${bulanan.map(b => `${NAMA_BULAN[b.bulan - 1]} ${b.panel}`).join(', ')}`}>
+          <div className="rkt-grafik" aria-hidden="true">
+            {bulanan.map(b => (
+              <div key={b.bulan} className="rkt-batang-wadah" title={`${NAMA_BULAN[b.bulan - 1]}: ${b.panel} panel, QTY ${b.qty}, cell ${b.cell}`}>
+                {b.panel > 0 && <span className="rkt-batang-nilai">{b.panel}</span>}
+                <div className="rkt-batang" style={{ height: `${(b.panel / maksBulan) * 100}%` }} />
+              </div>
+            ))}
+          </div>
+          <div className="rkt-batang-label rkt-redup" aria-hidden="true">{NAMA_BULAN.map(n => <span key={n}>{n.slice(0, 3)}</span>)}</div>
+          <div className="rkt-redup" style={{ fontSize: 10.5, padding: '2px 13px 0' }}>Jumlah panel per bulan menurut {labelDasar} {tahun}.</div>
+        </div>
+
         {cellNol.length > 0 && (
           <details style={{ margin: '10px 13px 0', fontSize: 12 }}>
-            <summary className="rkt-ringkas rkt-peringatan">{cellNol.length} panel dengan jumlah cell 0 (perlu dicek)</summary>
+            <summary className="rkt-ringkas rkt-peringatan">{cellNol.length} panel dengan jumlah cell 0 (perlu dicek, semua tahun)</summary>
             <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: 'var(--text-primary,#1e293b)' }}>
               {cellNol.map(b => <li key={b.id}>WO {b.noWo || '-'} · {b.nama}{b.arsip ? ' (arsip)' : ''}</li>)}
             </ul>
           </details>
         )}
-        <div style={{ overflowX: 'auto', marginTop: 8 }}>
+        <div className="rkt-redup" style={{ fontSize: 11, padding: '8px 13px 0' }}>Menampilkan {baris.length} dari {hasilTahun.baris.length} panel ({tahun}, {labelDasar}).</div>
+        <div style={{ overflowX: 'auto', marginTop: 6, minHeight: 320 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
-            <caption className="rkt-sr">Rekap Tahunan Produksi: {baris.length} panel aktif dan arsip</caption>
+            <caption className="rkt-sr">Rekap Tahunan Produksi {tahun} berdasarkan {labelDasar}: {baris.length} panel</caption>
             <thead><tr>
-              {KOLOM.map(h => <th key={h} scope="col" style={{ ...thS, textAlign: KANAN.has(h) ? 'right' : 'left' }}>{h}</th>)}
+              {KOLOM.map(h => (
+                <th key={h} scope="col" style={{ ...thS, textAlign: KANAN.has(h) ? 'right' : 'left' }}>
+                  {h === 'No' ? h : (
+                    <span className="af-wadah">{h}
+                      <AutoFilterKolom judul={h} tersembunyi={saringan[h]}
+                        {...(() => { const sumber = terapkanSaringan([...hasilTahun.baris, ...hasilTahun.tanpaTanggalPacking], saringan, nilaiKolomRekap, h); /* + baris tanpa tgl packing: kartu kuning ikut tersaring penuh */ return { nilaiBaris: sumber.map(b => nilaiKolomRekap(b, h)), kunciUrut: sumber.map(b => kunciUrutKolomRekap(b, h)) } })()}
+                        onUbah={s => setSaringan(prev => ({ ...prev, [h]: s }))} />
+                    </span>
+                  )}
+                </th>
+              ))}
             </tr></thead>
             <tbody>
-              {baris.length === 0 && <tr><td colSpan={KOLOM.length} style={{ ...tdS, textAlign: 'center', padding: 24 }}>Tidak ada data</td></tr>}
+              {baris.length === 0 && <tr><td colSpan={KOLOM.length} style={{ ...tdS, textAlign: 'center', padding: 24 }}>Tidak ada data untuk pilihan ini</td></tr>}
               {baris.map((b, i) => {
                 const [bg, fg] = WARNA_STATUS[b.status]
                 return (
@@ -103,7 +196,9 @@ export function RekapTahunanTab() {
                       {b.cell == null ? <span style={tanda('#f1f5f9', '#475569')}>belum lengkap</span>
                         : b.cell === 0 ? <>0 <div><span style={tanda('#fef3c7', '#92400e')}>(perlu dicek)</span></div></> : b.cell}
                     </td>
-                    <td style={{ ...tdS, whiteSpace: 'nowrap' }}>{b.tglSelesai ? fmtTglRekap(b.tglSelesai) : '-'}</td>
+                    <td style={{ ...tdS, whiteSpace: 'nowrap' }}>
+                      {b.tglSelesai ? fmtTglRekap(b.tglSelesai) : b.perkiraanDipakai ? <>{fmtTglRekap(b.tglPerkiraan)} <div><span style={tanda('#fef3c7', '#92400e')}>({b.sumberSelesai.toLowerCase()})</span></div></> : '-'}
+                    </td>
                     <td style={{ ...tdS, textAlign: 'right', whiteSpace: 'nowrap' }}>{b.durasiHari != null ? `${b.durasiHari} hari` : '-'}</td>
                     <td style={tdS}><span style={tanda(bg, fg)}>{b.status}</span></td>
                     <td style={tdS}>{b.arsip ? 'Arsip' : '-'}</td>

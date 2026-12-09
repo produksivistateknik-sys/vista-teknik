@@ -94,7 +94,7 @@ export function susunBarisRekap(d: DataRekapMentah): BarisRekap[] {
     // WO diarsipkan (Arsipkan WO di Manajemen WO) tapi panelnya masih di tabel aktif -> tetap dianggap arsip (data live 9 Des: 0)
     const arsip = arsipTabel || !!w?.is_archived
     if (!arsipTabel && w?.is_archived) penanda.push('WO diarsipkan')
-    let tglWo = '', tglWoTanda: BarisRekap['tglWoTanda'] = ''
+    let tglWo: string, tglWoTanda: BarisRekap['tglWoTanda'] = ''
     if (w?.created_at) {
       tglWo = tanggalWibDari(w.created_at)
       if (tglWo < BATAS_INPUT_AWAL) { tglWoTanda = 'tanggal input awal'; penanda.push('Tanggal WO = tanggal input awal') }
@@ -145,3 +145,89 @@ export function susunBarisRekap(d: DataRekapMentah): BarisRekap[] {
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 /** "YYYY-MM-DD" -> "9 Des 2026" ('' -> '-'). */
 export const fmtTglRekap = (t: string) => { if (!t) return '-'; const [y, m, d] = t.split('-'); return `${Number(d)} ${BULAN[Number(m) - 1]} ${y}` }
+
+// ── Tahap 2: tahun + dasar tanggal + ringkasan (satu sumber utk layar & Excel) ──
+export type DasarRekap = 'wo' | 'selesai'
+export type BarisTahun = BarisRekap & { tglDasar: string; perkiraanDipakai: boolean }
+export type HasilTahun = { baris: BarisTahun[]; tanpaTanggalPacking: BarisTahun[] } // tanpa tgl packing: TIDAK dihitung (kartu kuning)
+
+/** Tahun yang punya data (tanggal WO, selesai, atau perkiraan), terbaru dulu. */
+export function tahunTersedia(baris: BarisRekap[]): number[] {
+  const s = new Set<number>()
+  for (const b of baris) for (const t of [b.tglWo, b.tglSelesai, b.tglPerkiraan]) if (t) s.add(Number(t.slice(0, 4)))
+  return [...s].filter(Number.isFinite).sort((a, b) => b - a)
+}
+
+/** Baris utk satu tahun menurut dasar. Dasar 'selesai': hanya yang punya tanggal selesai Pasti di tahun itu; panel "Diarsipkan
+ *  tanpa packing" ikut HANYA bila sertakanPerkiraan (tanggal perkiraan), selain itu dihitung di `tanpaTanggalPacking`. */
+export function barisTahun(baris: BarisRekap[], tahun: number, dasar: DasarRekap, sertakanPerkiraan: boolean): HasilTahun {
+  const th = String(tahun)
+  const hasil: BarisTahun[] = []
+  const tanpaTanggalPacking: BarisTahun[] = []
+  for (const b of baris) {
+    if (dasar === 'wo') { if (b.tglWo.startsWith(th)) hasil.push({ ...b, tglDasar: b.tglWo, perkiraanDipakai: false }); continue }
+    if (b.tglSelesai) { if (b.tglSelesai.startsWith(th)) hasil.push({ ...b, tglDasar: b.tglSelesai, perkiraanDipakai: false }); continue }
+    if (b.status === 'Dalam proses') continue // belum selesai di tahun mana pun
+    // diarsipkan tanpa packing / terpacking tanpa tanggal packing: dikelompokkan menurut tanggal perkiraan, atau tanggal WO
+    const tglKira = b.tglPerkiraan || b.tglWo
+    if (!tglKira.startsWith(th)) continue
+    if (sertakanPerkiraan && b.tglPerkiraan) hasil.push({ ...b, tglDasar: b.tglPerkiraan, perkiraanDipakai: true })
+    else tanpaTanggalPacking.push({ ...b, tglDasar: tglKira, perkiraanDipakai: false })
+  }
+  return { baris: hasil, tanpaTanggalPacking }
+}
+
+export type RingkasanRekap = { panel: number; qty: number; cell: number; cellBelumLengkap: number; terpacking: number; dalamProses: number; tanpaPacking: number }
+export function ringkasRekap(baris: BarisRekap[]): RingkasanRekap {
+  const r: RingkasanRekap = { panel: 0, qty: 0, cell: 0, cellBelumLengkap: 0, terpacking: 0, dalamProses: 0, tanpaPacking: 0 }
+  for (const b of baris) {
+    r.panel++; r.qty += b.qty ?? 0
+    if (b.cell == null) r.cellBelumLengkap++; else r.cell += b.cell
+    if (b.status === 'Terpacking') r.terpacking++; else if (b.status === 'Dalam proses') r.dalamProses++; else r.tanpaPacking++
+  }
+  return r
+}
+
+export const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+/** 12 bulan: jumlah panel, QTY, cell (cell kosong tidak dijumlah) menurut tanggal dasar. */
+export function perBulanRekap(baris: BarisTahun[]): { bulan: number; panel: number; qty: number; cell: number }[] {
+  const o = Array.from({ length: 12 }, (_, i) => ({ bulan: i + 1, panel: 0, qty: 0, cell: 0 }))
+  for (const b of baris) {
+    const m = Number(b.tglDasar.slice(5, 7)); if (!(m >= 1 && m <= 12)) continue
+    o[m - 1].panel++; o[m - 1].qty += b.qty ?? 0; o[m - 1].cell += b.cell ?? 0
+  }
+  return o
+}
+
+/** Nilai tampilan satu kolom (dipakai AutoFilter; sama dgn yang terlihat di sel). */
+export function nilaiKolomRekap(b: BarisTahun, kolom: string): string {
+  switch (kolom) {
+    case 'Nomor WO': return b.noWo ? `WO ${b.noWo}` : '-'
+    case 'Tanggal WO': return fmtTglRekap(b.tglWo)
+    case 'Nama Proyek': return b.proyek || '-'
+    case 'Nama Panel': return b.nama || '-'
+    case 'Tipe Panel': return b.tipe || '-'
+    case 'QTY': return b.qty == null ? 'belum lengkap' : String(b.qty)
+    case 'Jumlah Cell': return b.cell == null ? 'belum lengkap' : String(b.cell)
+    case 'Tanggal Selesai': return b.tglSelesai ? fmtTglRekap(b.tglSelesai) : b.perkiraanDipakai ? `${fmtTglRekap(b.tglPerkiraan)} (${b.sumberSelesai.toLowerCase()})` : '-'
+    case 'Durasi': return b.durasiHari != null ? `${b.durasiHari} hari` : '-'
+    case 'Status': return b.status
+    case 'Arsip': return b.arsip ? 'Arsip' : '-'
+    case 'Penanda data': return b.penanda.length ? b.penanda.join(' · ') : '(tidak ada)'
+    default: return ''
+  }
+}
+
+/** Kunci urut nilai kolom utk daftar AutoFilter (tanggal kronologis, angka numerik); kolom lain = nilai tampilan. */
+export function kunciUrutKolomRekap(b: BarisTahun, kolom: string): string {
+  const KOSONG = '￿' // nilai kosong selalu di bawah daftar
+  const angka = (n: number | null) => n == null ? KOSONG : String(n).padStart(8, '0')
+  switch (kolom) {
+    case 'Tanggal WO': return b.tglWo || KOSONG
+    case 'Tanggal Selesai': return b.tglSelesai || (b.perkiraanDipakai ? b.tglPerkiraan : '') || KOSONG
+    case 'QTY': return angka(b.qty)
+    case 'Jumlah Cell': return angka(b.cell)
+    case 'Durasi': return angka(b.durasiHari)
+    default: { const v = nilaiKolomRekap(b, kolom); return v === '-' || v === '(tidak ada)' || v === 'belum lengkap' ? KOSONG + v : v }
+  }
+}
