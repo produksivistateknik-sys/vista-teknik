@@ -1,0 +1,266 @@
+// UJI BERKAS EXCEL REKAP TAHUNAN (dev-only, tidak masuk bundel aplikasi). 10 Des 2026.
+// Pakai: node scripts/uji-excel-rekap.mjs [contoh.xlsx]
+//   - membundel src/lib/rekapTahunanExcel.ts dgn esbuild (supabase/fetchAllPaged diganti stub - tanpa jaringan, tanpa kunci)
+//   - menyusun .xlsx dari data TIRUAN 0, 1, 330 baris (kedua dasar tanggal) lalu memeriksa:
+//     XML well-formed (@xmldom), urutan elemen worksheet & workbook, count styles = jumlah anak, semua s= < jumlah cellXfs,
+//     rels & content types konsisten, tinggi baris = rumus, cache <v> rumus = hitung ulang JS dari isi sheet Daftar Panel,
+//     tidak ada angka tetap (333) di sumber; TAHAP 2: AutoFilter, kolom hidden, defined names, cetak, footer, warna tab.
+//   - bila contoh.xlsx diberikan: lebar kolom & gaya terpakai dibandingkan dgn contoh.
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+import JSZip from 'jszip'
+import { DOMParser } from '@xmldom/xmldom'
+
+const TAHAP = 1
+const AKAR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const CACHE = path.join(AKAR, 'node_modules', '.cache', 'uji-excel-rekap')
+let gagal = 0, lulus = 0
+const cek = (syarat, pesan) => { if (syarat) lulus++; else { gagal++; console.log('  GAGAL:', pesan) } }
+
+// ── 1. Bundel modul (stub utk modul yg menyentuh jaringan) ──
+fs.mkdirSync(CACHE, { recursive: true })
+const keluar = path.join(CACHE, 'rekapTahunanExcel.mjs')
+await build({
+  entryPoints: [path.join(AKAR, 'src/lib/rekapTahunanExcel.ts')], bundle: true, format: 'esm', platform: 'node', outfile: keluar, logLevel: 'error',
+  external: ['jszip'],
+  plugins: [{ name: 'stub', setup(b) {
+    b.onResolve({ filter: /^\.\/(supabase|fetchAllPaged)$/ }, a => ({ path: a.path, namespace: 'stub' }))
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const supabase = null; export const fetchAllPaged = async () => []', loader: 'js' }))
+  } }],
+})
+const { buatExcelRekap } = await import(pathToFileURL(keluar).href)
+
+// ── 2. Data tiruan (deterministik) ──
+let benih = 7
+const acak = () => (benih = (benih * 1103515245 + 12345) % 2147483648) / 2147483648
+const pilih = a => a[Math.floor(acak() * a.length)]
+const PROYEK = ['WELTES BRT-MED', 'CIMORY CITEURE', 'AYANA', 'Proyek *bintang? ~ =<>', 'ayana ', 'PT SANGAT PANJANG SEKALI NAMA PROYEKNYA UNTUK UJI LIPAT TEKS', '']
+const NAMA = ['PANEL PP.AB.01', 'LP-GDFG', 'CAPACITOR BANK 400 KVAR DENGAN NAMA PANEL YANG SANGAT PANJANG UNTUK MENGUJI LIPAT', 'PLAT BUSBAR 4OO A', 'MDP & SDP "utama"']
+const tgl = (b, h) => `2026-${String(b).padStart(2, '0')}-${String(h).padStart(2, '0')}`
+function tiruan(n, dasar) {
+  benih = 7 + n
+  const baris = []
+  for (let i = 0; i < n; i++) {
+    const status = pilih(['Terpacking', 'Dalam proses', 'Diarsipkan tanpa packing'])
+    const tglWo = acak() < 0.05 ? '' : tgl(7 + Math.floor(acak() * 6), 1 + Math.floor(acak() * 28))
+    const tglSelesai = status === 'Terpacking' ? tgl(8 + Math.floor(acak() * 5), 1 + Math.floor(acak() * 28)) : ''
+    const tglPerkiraan = status === 'Diarsipkan tanpa packing' && acak() < 0.6 ? tgl(9 + Math.floor(acak() * 4), 1 + Math.floor(acak() * 28)) : ''
+    const b = {
+      id: i + 1, arsip: status !== 'Dalam proses' && acak() < 0.5, noWo: acak() < 0.05 ? '' : String(1 + Math.floor(acak() * 60)).padStart(3, '0'),
+      tglWo, tglWoTanda: pilih(['', '', 'tanggal input awal', 'perkiraan']), proyek: pilih(PROYEK), nama: pilih(NAMA), tipe: pilih(['FS', 'WM_MS', 'BUSBAR', '']),
+      qty: acak() < 0.05 ? null : 1 + Math.floor(acak() * 4), cell: acak() < 0.1 ? null : acak() < 0.1 ? 0 : Math.floor(acak() * 9),
+      status, tglSelesai, tglPerkiraan, sumberSelesai: tglSelesai ? 'Pasti' : tglPerkiraan ? 'Perkiraan (QC)' : '',
+      durasiHari: tglSelesai ? Math.floor(acak() * 90) : null, penanda: acak() < 0.3 ? ['Tanggal WO = tanggal input awal ke aplikasi', 'cell belum diisi'] : [],
+    }
+    const perkiraanDipakai = dasar === 'selesai' && !tglSelesai && !!tglPerkiraan
+    const tglDasar = dasar === 'wo' ? tglWo : tglSelesai || (perkiraanDipakai ? tglPerkiraan : '')
+    baris.push({ ...b, tglDasar: tglDasar || tgl(12, 31), perkiraanDipakai })
+  }
+  return { baris, semua: [...baris, ...baris.slice(0, 3).map(b => ({ ...b, cell: 0 }))], tahun: 2026, dasar, sertakanPerkiraan: true, keteranganSaringan: n ? 'Saringan: Status = Dalam proses.' : '', diunduhPada: '10 Des 2026 09.00 WIB' }
+}
+
+// ── 3. Pembantu XML ──
+const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+function urai(xml, nama) {
+  const salah = []
+  const dok = new DOMParser({ onError: (lvl, m) => { if (lvl !== 'warning') salah.push(m) } }).parseFromString(xml, 'text/xml')
+  cek(salah.length === 0, `${nama} tidak well-formed: ${salah[0]}`)
+  return dok
+}
+const anak = el => Array.from(el.childNodes).filter(x => x.nodeType === 1)
+const semuaTag = (dok, tag) => Array.from(dok.getElementsByTagNameNS(NS, tag))
+const kolNo = h => [...h].reduce((x, c) => x * 26 + c.charCodeAt(0) - 64, 0)
+const URUT_SHEET = ['sheetPr', 'dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'autoFilter', 'mergeCells', 'pageMargins', 'pageSetup', 'headerFooter', 'drawing']
+const URUT_WB = ['fileVersion', 'workbookPr', 'bookViews', 'sheets', 'definedNames', 'calcPr']
+const urutBenar = (el, urut) => { const i = anak(el).map(x => urut.indexOf(x.localName)); return i.every(x => x >= 0) && i.every((x, k) => k === 0 || x > i[k - 1]) }
+const serial = (y, m, d) => (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5
+
+/** Baca sheet -> Map ref -> {v, f, s, t} */
+function bacaSel(dok) {
+  const m = new Map()
+  for (const c of semuaTag(dok, 'c')) {
+    const f = c.getElementsByTagNameNS(NS, 'f')[0], v = c.getElementsByTagNameNS(NS, 'v')[0], t = c.getElementsByTagNameNS(NS, 't')[0]
+    m.set(c.getAttribute('r'), { f: f?.textContent, v: v ? Number(v.textContent) : t ? t.textContent : null, s: Number(c.getAttribute('s') || 0) })
+  }
+  return m
+}
+
+// ── 4. Uji satu berkas ──
+async function uji(label, opsi) {
+  console.log(`- ${label}`)
+  const blob = await buatExcelRekap(opsi)
+  const zip = await JSZip.loadAsync(Buffer.from(await blob.arrayBuffer()))
+  const isi = {}
+  for (const [nama, e] of Object.entries(zip.files)) if (!e.dir) isi[nama] = await e.async('string')
+  const dok = {}
+  for (const [nama, x] of Object.entries(isi)) dok[nama] = urai(x, nama)
+
+  // content types & rels
+  const ct = dok['[Content_Types].xml']
+  const override = Array.from(ct.getElementsByTagName('Override')).map(o => o.getAttribute('PartName').slice(1))
+  for (const p of override) cek(p in isi, `Override ${p} tanpa berkas`)
+  for (const p of Object.keys(isi)) if (p !== '[Content_Types].xml' && !p.endsWith('.rels')) cek(override.includes(p), `berkas ${p} tanpa Override`)
+  for (const [nama, d] of Object.entries(dok)) {
+    if (!nama.endsWith('.rels')) continue
+    const dasar = nama === '_rels/.rels' ? '' : nama.replace('_rels/', '').replace(/[^/]+\.rels$/, '')
+    for (const r of Array.from(d.getElementsByTagName('Relationship'))) cek(path.posix.normalize(dasar + r.getAttribute('Target')) in isi, `${nama}: target ${r.getAttribute('Target')} tidak ada`)
+  }
+  const wb = dok['xl/workbook.xml'], wbRels = dok['xl/_rels/workbook.xml.rels']
+  const relId = new Map(Array.from(wbRels.getElementsByTagName('Relationship')).map(r => [r.getAttribute('Id'), 'xl/' + r.getAttribute('Target')]))
+  const sheets = semuaTag(wb, 'sheet').map(s => ({ nama: s.getAttribute('name'), berkas: relId.get(s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')) }))
+  cek(sheets.map(s => s.nama).join('|') === 'Daftar Panel|Ringkasan Bulanan|Per Proyek|Cell 0 perlu dicek', 'nama/urutan sheet berubah')
+  cek(sheets.every(s => s.berkas in isi), 'r:id sheet tidak mengarah ke berkas')
+  cek(urutBenar(wb.documentElement, URUT_WB), `urutan elemen workbook: ${anak(wb.documentElement).map(x => x.localName)}`)
+  cek(!!semuaTag(wb, 'calcPr')[0], 'calcPr hilang')
+
+  // styles
+  const st = dok['xl/styles.xml']
+  for (const t of ['numFmts', 'fonts', 'fills', 'borders', 'cellStyleXfs', 'cellXfs', 'cellStyles']) { const el = semuaTag(st, t)[0]; cek(el && Number(el.getAttribute('count')) === anak(el).length, `count ${t} tidak sama dgn jumlah anak`) }
+  const jml = t => anak(semuaTag(st, t)[0]).length, nXf = jml('cellXfs')
+  for (const xf of anak(semuaTag(st, 'cellXfs')[0])) cek(+xf.getAttribute('fontId') < jml('fonts') && +xf.getAttribute('fillId') < jml('fills') && +xf.getAttribute('borderId') < jml('borders'), 'xf merujuk font/fill/border di luar jangkauan')
+
+  const sel = {}
+  for (const [i, s] of sheets.entries()) {
+    const d = dok[s.berkas], akar = d.documentElement
+    cek(urutBenar(akar, URUT_SHEET), `${s.nama}: urutan elemen ${anak(akar).map(x => x.localName)}`)
+    for (const c of semuaTag(d, 'c')) cek(Number(c.getAttribute('s') || 0) < nXf, `${s.nama} ${c.getAttribute('r')}: s=${c.getAttribute('s')} >= ${nXf}`)
+    cek(semuaTag(d, 'sheetView')[0]?.getAttribute('showGridLines') === '0', `${s.nama}: gridline tidak disembunyikan`)
+    let barisNo = 0
+    for (const r of semuaTag(d, 'row')) { const no = +r.getAttribute('r'); cek(no > barisNo, `${s.nama}: nomor baris tidak naik (${no})`); barisNo = no; cek(!r.getAttribute('ht') || r.getAttribute('customHeight') === '1', `${s.nama} r${no}: ht tanpa customHeight`) }
+    sel[i] = { m: bacaSel(d), d }
+  }
+
+  // tinggi baris data Daftar Panel = maks(21, ceil(len*0,88/lebar)*15+6) dihitung ulang dari isi sheet
+  const d1 = sel[0].d, lebar1 = semuaTag(d1, 'col').map(c => +c.getAttribute('width'))
+  for (const r of semuaTag(d1, 'row')) {
+    const no = +r.getAttribute('r'); if (no < 5) continue
+    let n = 1
+    for (const c of Array.from(r.getElementsByTagNameNS(NS, 'c'))) { const t = c.getElementsByTagNameNS(NS, 't')[0]; if (t?.textContent) n = Math.max(n, Math.ceil([...t.textContent].length * 0.88 / lebar1[kolNo(c.getAttribute('r').match(/[A-Z]+/)[0]) - 1])) }
+    cek(+r.getAttribute('ht') === Math.max(21, n * 15 + 6), `Daftar Panel r${no}: ht ${r.getAttribute('ht')} != ${Math.max(21, n * 15 + 6)}`)
+  }
+  cek(semuaTag(d1, 'row').find(r => r.getAttribute('r') === '4')?.getAttribute('ht') === '38', 'tinggi header Daftar Panel bukan 38')
+
+  // cache rumus = hitung ulang JS dari kolom Daftar Panel (H qty, I cell, O dasar, Q kode proyek, R kode WO)
+  const D = sel[0].m, n = opsi.baris.length, akhir = 4 + Math.max(1, n)
+  const kol = h => Array.from({ length: akhir - 4 }, (_, k) => D.get(`${h}${k + 5}`)?.v ?? null)
+  const H = kol('H'), I = kol('I'), O = kol('O'), Q = kol('Q'), R = kol('R')
+  const num = x => (typeof x === 'number' ? x : 0)
+  let nRumus = 0
+  const hitung = (f, m) => {
+    let x
+    if ((x = f.match(/^COUNTIFS\('Daftar Panel'!\$O\$5:\$O\$(\d+),">="&DATE\((\d+),(\d+),1\),'Daftar Panel'!\$O\$5:\$O\$\d+,"<"&DATE\((\d+),(\d+),1\)\)$/))) {
+      cek(+x[1] === akhir, `rentang rumus berakhir ${x[1]} bukan ${akhir}`); const a = serial(+x[2], +x[3], 1), b = serial(+x[4], +x[5], 1)
+      return O.filter(v => typeof v === 'number' && v >= a && v < b).length
+    }
+    if ((x = f.match(/^SUMIFS\('Daftar Panel'!\$([HI])\$5:\$[HI]\$\d+,'Daftar Panel'!\$O\$5:\$O\$\d+,">="&DATE\((\d+),(\d+),1\),'Daftar Panel'!\$O\$5:\$O\$\d+,"<"&DATE\((\d+),(\d+),1\)\)$/))) {
+      const a = serial(+x[2], +x[3], 1), b = serial(+x[4], +x[5], 1), src = x[1] === 'H' ? H : I
+      return O.reduce((t, v, k) => t + (typeof v === 'number' && v >= a && v < b ? num(src[k]) : 0), 0)
+    }
+    if ((x = f.match(/^SUMPRODUCT\(\('Daftar Panel'!\$Q\$5:\$Q\$\d+=(\d+)\)\*\('Daftar Panel'!\$R\$5:\$R\$\d+>0\)\/COUNTIFS\(.*\)\)$/))) return new Set(Q.map((q, k) => (q === +x[1] && num(R[k]) > 0 ? R[k] : null)).filter(v => v != null)).size
+    if ((x = f.match(/^COUNTIFS\('Daftar Panel'!\$Q\$5:\$Q\$\d+,(\d+)\)$/))) return Q.filter(q => q === +x[1]).length
+    if ((x = f.match(/^SUMIFS\('Daftar Panel'!\$([HI])\$5:\$[HI]\$\d+,'Daftar Panel'!\$Q\$5:\$Q\$\d+,(\d+)\)$/))) { const src = x[1] === 'H' ? H : I; return Q.reduce((t, q, k) => t + (q === +x[2] ? num(src[k]) : 0), 0) }
+    if ((x = f.match(/^SUM\(([A-Z])(\d+):([A-Z])(\d+)\)$/))) { let t = 0; for (let r = +x[2]; r <= +x[4]; r++) t += num(m.get(`${x[1]}${r}`)?.v); return t }
+    return undefined
+  }
+  for (const i of [1, 2]) for (const [ref, c] of sel[i].m) {
+    if (!c.f) continue
+    nRumus++
+    const h = hitung(c.f, sel[i].m)
+    cek(h !== undefined, `${sheets[i].nama} ${ref}: bentuk rumus tak dikenal ${c.f}`)
+    cek(typeof c.v === 'number' && c.v === h, `${sheets[i].nama} ${ref}: cache ${c.v} != hitung ulang ${h}`)
+  }
+  cek(nRumus >= 39, `jumlah rumus ${nRumus} terlalu sedikit`)
+
+  // gaya status & kuning (cari xf menurut tampilannya, bukan indeks tetap)
+  const fonts = anak(semuaTag(st, 'fonts')[0]), fills = anak(semuaTag(st, 'fills')[0]), xfs = anak(semuaTag(st, 'cellXfs')[0])
+  const warnaIsi = s => fills[+xfs[s].getAttribute('fillId')].getElementsByTagName('fgColor')[0]?.getAttribute('rgb')?.slice(2) ?? ''
+  const warnaFont = s => fonts[+xfs[s].getAttribute('fontId')].getElementsByTagName('color')[0]?.getAttribute('rgb')?.slice(2) ?? ''
+  const STATUS = { 'Terpacking': ['DCFCE7', '166534'], 'Dalam proses': ['DBEAFE', '1E40AF'], 'Diarsipkan tanpa packing': ['FEF3C7', '92400E'] }
+  for (let r = 5; r < 5 + n; r++) {
+    const m = D.get(`M${r}`); cek(STATUS[m.v] && warnaIsi(m.s) === STATUS[m.v][0] && warnaFont(m.s) === STATUS[m.v][1], `Status r${r} (${m.v}) warnanya salah`)
+    const c = D.get(`I${r}`); if (c?.v === 0) cek(warnaIsi(c.s) === 'FEF3C7', `cell 0 r${r} tidak kuning`)
+    const a = D.get(`A${r}`); cek(warnaIsi(a.s) === (r % 2 === 0 ? 'F4F7FB' : ''), `belang r${r} salah`)
+  }
+  cek(warnaIsi(D.get('A4').s) === '1E3A5F' && warnaFont(D.get('A4').s) === 'FFFFFF', 'header bukan #1E3A5F/putih')
+  const tot = sel[1].m.get('A17'); cek(tot?.v === 'Total' && warnaIsi(tot.s) === 'E8EEF7', 'baris Total Ringkasan salah')
+
+  // TAHAP 2: filter, hidden, nama terdefinisi, cetak, tab
+  if (TAHAP >= 2) {
+    const dn = semuaTag(wb, 'definedName').map(x => ({ n: x.getAttribute('name'), id: x.getAttribute('localSheetId'), h: x.getAttribute('hidden'), t: x.textContent }))
+    const cari = (nm, id) => dn.filter(x => x.n === nm && x.id === String(id))
+    const pp = sel[2].m, nProyek = [...pp.keys()].filter(r => /^A\d+$/.test(r) && +r.slice(1) > 4).length - 1, akhirP = 4 + Math.max(1, nProyek)
+    const nNol = opsi.semua.filter(b => b.cell === 0).length, akhirNol = 4 + Math.max(1, nNol)
+    const harap = [
+      [0, `A4:P${akhir}`], [2, `A4:F${akhirP}`], [3, `A4:F${akhirNol}`],
+    ]
+    for (const [i, ref] of harap) {
+      const af = semuaTag(sel[i].d, 'autoFilter')[0]
+      cek(af?.getAttribute('ref') === ref, `${sheets[i].nama}: autoFilter ${af?.getAttribute('ref')} != ${ref}`)
+      const fd = cari('_xlnm._FilterDatabase', i)
+      const [a, b] = ref.split(':')
+      cek(fd.length === 1 && fd[0].h === '1' && fd[0].t === `'${sheets[i].nama}'!$${a.match(/[A-Z]+/)[0]}$${a.match(/\d+/)[0]}:$${b.match(/[A-Z]+/)[0]}$${b.match(/\d+/)[0]}`, `${sheets[i].nama}: _FilterDatabase salah ${JSON.stringify(fd)}`)
+    }
+    cek(!semuaTag(sel[1].d, 'autoFilter').length && !cari('_xlnm._FilterDatabase', 1).length, 'Ringkasan tidak boleh punya AutoFilter')
+    cek(+akhirP < +[...pp.keys()].map(r => +r.slice(1)).sort((x, y) => y - x)[0], 'AutoFilter Per Proyek harus berhenti sebelum Total')
+    const hidden = i => semuaTag(sel[i].d, 'col').filter(c => c.getAttribute('hidden') === '1').map(c => +c.getAttribute('min'))
+    cek(hidden(0).join() === '17,18', `Daftar Panel hidden ${hidden(0)}`); cek(hidden(2).join() === '6', `Per Proyek hidden ${hidden(2)}`)
+    cek(!hidden(1).length && !hidden(3).length, 'sheet lain tidak boleh punya kolom hidden')
+    cek(cari('_xlnm.Print_Area', 0)[0]?.t === `'Daftar Panel'!$A$1:$P$${akhir}`, 'Print_Area Daftar Panel salah')
+    for (let i = 0; i < 4; i++) {
+      const d = sel[i].d
+      cek(cari('_xlnm.Print_Titles', i)[0]?.t === `'${sheets[i].nama}'!$4:$4`, `${sheets[i].nama}: Print_Titles salah`)
+      const ps = semuaTag(d, 'pageSetup')[0]
+      cek(ps?.getAttribute('paperSize') === '9' && ps.getAttribute('orientation') === (i === 0 ? 'landscape' : 'portrait') && ps.getAttribute('fitToWidth') === '1' && ps.getAttribute('fitToHeight') === '0', `${sheets[i].nama}: pageSetup salah`)
+      cek(semuaTag(d, 'pageSetUpPr')[0]?.getAttribute('fitToPage') === '1', `${sheets[i].nama}: fitToPage hilang`)
+      const pm = semuaTag(d, 'pageMargins')[0]; cek(pm?.getAttribute('left') === '0.4' && pm.getAttribute('top') === '0.5', `${sheets[i].nama}: margin salah`)
+      cek(semuaTag(d, 'oddFooter')[0]?.textContent === '&C&9 Halaman &P dari &N', `${sheets[i].nama}: footer salah`)
+      cek(semuaTag(d, 'tabColor')[0]?.getAttribute('rgb') === ['FF1E3A5F', 'FF3B82F6', 'FF3B82F6', 'FFF59E0B'][i], `${sheets[i].nama}: warna tab salah`)
+    }
+    // nama terdefinisi: ref sheet benar, localSheetId dalam jangkauan, tidak ganda
+    const kunci = dn.map(x => `${x.n}@${x.id}`); cek(new Set(kunci).size === kunci.length, 'definedName ganda')
+    for (const x of dn) cek(+x.id >= 0 && +x.id < 4 && x.t.startsWith(`'${sheets[+x.id].nama}'!`), `definedName ${x.n} merujuk sheet lain`)
+  }
+  return { isi, dok, sheets, st }
+}
+
+// ── 5. Bandingkan dgn contoh (opsional) ──
+async function bandingContoh(fileContoh, hasil) {
+  console.log(`- banding dgn contoh ${path.basename(fileContoh)}`)
+  const zip = await JSZip.loadAsync(fs.readFileSync(fileContoh))
+  const tanda = async (isiDok, st, berkas) => {
+    // tanda tampilan tiap xf terpakai: font (b/i/sz/warna), isi, garis, format, perataan - warna tanpa kanal alfa
+    const fonts = anak(semuaTag(st, 'fonts')[0]), fills = anak(semuaTag(st, 'fills')[0]), borders = anak(semuaTag(st, 'borders')[0]), xfs = anak(semuaTag(st, 'cellXfs')[0])
+    const rgb = el => el?.getAttribute('rgb')?.slice(2) ?? ''
+    const font = f => { const g = t => f.getElementsByTagName(t)[0]; const on = t => !!g(t) && g(t).getAttribute('val') !== '0'; return `${on('b') ? 'B' : ''}${on('i') ? 'I' : ''}${g('sz')?.getAttribute('val')}${rgb(g('color'))}` }
+    const border = b => ['left', 'right', 'top', 'bottom'].map(s => { const e = b.getElementsByTagName(s)[0]; return e?.getAttribute('style') ? `${e.getAttribute('style')}${rgb(e.getElementsByTagName('color')[0])}` : '-' }).join(',')
+    const al = x => { const a = x.getElementsByTagName('alignment')[0]; return a ? `${a.getAttribute('horizontal') || ''}/${a.getAttribute('vertical') || ''}/${a.getAttribute('wrapText') || ''}` : '' }
+    const xfTanda = s => { const x = xfs[s]; return `${font(fonts[+x.getAttribute('fontId')])}|${rgb(fills[+x.getAttribute('fillId')].getElementsByTagName('fgColor')[0])}|${border(borders[+x.getAttribute('borderId')])}|${x.getAttribute('numFmtId')}|${al(x)}` }
+    const d = isiDok(berkas)
+    return new Set(Array.from((await d).getElementsByTagNameNS(NS, 'c')).map(c => xfTanda(Number(c.getAttribute('s') || 0))))
+  }
+  const stC = urai(await zip.file('xl/styles.xml').async('string'), 'contoh styles')
+  for (let i = 1; i <= 4; i++) {
+    const berkas = `xl/worksheets/sheet${i}.xml`
+    const dC = urai(await zip.file(berkas).async('string'), `contoh ${berkas}`)
+    const tC = await tanda(async () => dC, stC, berkas), tK = await tanda(async () => hasil.dok[berkas], hasil.st, berkas)
+    const lebih = [...tK].filter(t => !tC.has(t)); cek(!lebih.length, `sheet${i}: gaya tidak ada di contoh: ${lebih.join(' ; ')}`)
+    const colsC = semuaTag(dC, 'col').map(c => `${c.getAttribute('min')}:${+c.getAttribute('width')}${TAHAP >= 2 && c.getAttribute('hidden') === '1' ? 'h' : ''}`).join(' ')
+    const colsK = semuaTag(hasil.dok[berkas], 'col').map(c => `${c.getAttribute('min')}:${+c.getAttribute('width')}${TAHAP >= 2 && c.getAttribute('hidden') === '1' ? 'h' : ''}`).join(' ')
+    cek(colsC === colsK, `sheet${i}: lebar kolom beda\n    contoh ${colsC}\n    kita   ${colsK}`)
+    const htC = semuaTag(dC, 'row').filter(r => +r.getAttribute('r') <= 4).map(r => `${r.getAttribute('r')}:${r.getAttribute('ht')}`).join(' ')
+    const htK = semuaTag(hasil.dok[berkas], 'row').filter(r => +r.getAttribute('r') <= 4).map(r => `${r.getAttribute('r')}:${r.getAttribute('ht')}`).join(' ')
+    cek(htC === htK, `sheet${i}: tinggi judul/keterangan/header beda: contoh ${htC} | kita ${htK}`)
+  }
+}
+
+// ── 6. Jalankan ──
+const sumber = fs.readFileSync(path.join(AKAR, 'src/lib/rekapTahunanExcel.ts'), 'utf8')
+cek(!/\b33[0-9]\b/.test(sumber), 'ada angka tetap jumlah baris (33x) di rekapTahunanExcel.ts')
+let h330
+for (const n of [0, 1, 330]) for (const dasar of ['wo', 'selesai']) { const h = await uji(`${n} baris, dasar ${dasar}`, tiruan(n, dasar)); if (n === 330 && dasar === 'wo') h330 = h }
+const contoh = process.argv[2]
+if (contoh) { if (fs.existsSync(contoh)) await bandingContoh(contoh, h330); else { gagal++; console.log('  GAGAL: berkas contoh tidak ada:', contoh) } }
+console.log(`\nTAHAP ${TAHAP}: ${lulus} lulus, ${gagal} gagal`)
+process.exit(gagal ? 1 : 0)

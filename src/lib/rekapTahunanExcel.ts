@@ -15,65 +15,132 @@ const kolomHuruf = (n: number) => { let s = ''; for (let x = n; x > 0; x = Math.
 /** "YYYY-MM-DD" -> nomor seri tanggal Excel (sistem 1900). */
 const seriTanggal = (t: string) => { const [y, m, d] = t.split('-').map(Number); return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000 }
 
-// Gaya (indeks cellXfs di styles.xml)
-const G = { biasa: 0, header: 1, tanggal: 2, judul: 3, kuning: 4, totalAngka: 5, catatan: 6, totalTeks: 7, angka: 8, tanggalKuning: 9 } as const
-// (9 Des 2026, tampilan) sel DI DALAM TABEL (header s.d. baris terakhir/total) memakai varian bergaris tipis + rata tengah;
-// format angka/tanggal & isian kuning sama dgn gaya asalnya. Judul & catatan di luar tabel tidak berubah.
-const KE_TABEL: Record<number, number> = { [G.biasa]: 10, [G.tanggal]: 11, [G.angka]: 12, [G.kuning]: 13, [G.tanggalKuning]: 14 }
-type Sel = { v?: string | number | null; f?: string; s?: number }
+// ── GAYA (10 Des 2026, "Excel rapi" - nilai disalin dari contoh Rekap_Tahunan_2026_Tanggal_WO_rapi.xlsx) ──
+// Penyusun styles.xml OTOMATIS: gaya ditulis per NAMA; font/fill/border/xf dikumpulkan unik, indeks & atribut count dihitung
+// sendiri (tidak ada indeks cellXfs yang ditulis tangan). Gaya 'biasa' WAJIB pertama (xf 0 = bawaan Excel).
+const FONT = {
+  biasa: '<sz val="11"/><name val="Calibri"/>',
+  judul: '<b/><sz val="16"/><color rgb="FF1E3A5F"/><name val="Calibri"/>',
+  ket: '<i/><sz val="10"/><color rgb="FF475569"/><name val="Calibri"/>',
+  header: '<b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/>',
+  biru: '<b/><sz val="11"/><color rgb="FF1E40AF"/><name val="Calibri"/>',
+  hijau: '<b/><sz val="11"/><color rgb="FF166534"/><name val="Calibri"/>',
+  coklat: '<b/><sz val="11"/><color rgb="FF92400E"/><name val="Calibri"/>',
+  total: '<b/><sz val="11"/><color rgb="FF1E3A5F"/><name val="Calibri"/>',
+  catatanJudul: '<b/><sz val="10"/><color rgb="FF475569"/><name val="Calibri"/>',
+  catatan: '<sz val="10"/><color rgb="FF475569"/><name val="Calibri"/>',
+}
+const ISI = { header: 'FF1E3A5F', belang: 'FFF4F7FB', kuning: 'FFFEF3C7', biru: 'FFDBEAFE', hijau: 'FFDCFCE7', total: 'FFE8EEF7' }
+const GARIS_TIPIS = '<color rgb="FFD5DCE6"/>'
+const GARIS = {
+  tabel: `<border><left style="thin">${GARIS_TIPIS}</left><right style="thin">${GARIS_TIPIS}</right><top style="thin">${GARIS_TIPIS}</top><bottom style="thin">${GARIS_TIPIS}</bottom><diagonal/></border>`,
+  total: `<border><left style="thin">${GARIS_TIPIS}</left><right style="thin">${GARIS_TIPIS}</right><top style="medium"><color rgb="FF1E3A5F"/></top><bottom style="thin">${GARIS_TIPIS}</bottom><diagonal/></border>`,
+}
+const FMT_TANGGAL = 164 /* d mmm yyyy */, FMT_ANGKA = 3 /* #,##0 bawaan Excel */
+type DefGaya = { font?: keyof typeof FONT; isi?: keyof typeof ISI; garis?: keyof typeof GARIS; fmt?: number; rata?: 'tengah' | 'atas' }
+const DEF_GAYA = {
+  biasa: {},
+  judul: { font: 'judul' }, ket: { font: 'ket' }, ketLipat: { font: 'ket', rata: 'atas' },
+  catatanJudul: { font: 'catatanJudul' }, catatan: { font: 'catatan', rata: 'atas' },
+  header: { font: 'header', isi: 'header', garis: 'tabel', rata: 'tengah' },
+  teks: { garis: 'tabel', rata: 'tengah' }, tanggal: { garis: 'tabel', rata: 'tengah', fmt: FMT_TANGGAL }, angka: { garis: 'tabel', rata: 'tengah', fmt: FMT_ANGKA },
+  teksBelang: { garis: 'tabel', rata: 'tengah', isi: 'belang' }, tanggalBelang: { garis: 'tabel', rata: 'tengah', isi: 'belang', fmt: FMT_TANGGAL },
+  angkaBelang: { garis: 'tabel', rata: 'tengah', isi: 'belang', fmt: FMT_ANGKA },
+  kuning: { garis: 'tabel', rata: 'tengah', isi: 'kuning', fmt: FMT_ANGKA }, tanggalKuning: { garis: 'tabel', rata: 'tengah', isi: 'kuning', fmt: FMT_TANGGAL },
+  stTerpacking: { font: 'hijau', isi: 'hijau', garis: 'tabel', rata: 'tengah' },
+  stProses: { font: 'biru', isi: 'biru', garis: 'tabel', rata: 'tengah' },
+  stArsip: { font: 'coklat', isi: 'kuning', garis: 'tabel', rata: 'tengah' },
+  totalTeks: { font: 'total', isi: 'total', garis: 'total', rata: 'tengah' }, totalAngka: { font: 'total', isi: 'total', garis: 'total', rata: 'tengah', fmt: FMT_ANGKA },
+} satisfies Record<string, DefGaya>
+type NamaGaya = keyof typeof DEF_GAYA
+/** Baris data selang-seling (genap) memakai varian berisi #F4F7FB; status/kuning/total tidak ikut belang (sama dgn contoh). */
+const KE_BELANG: Partial<Record<NamaGaya, NamaGaya>> = { teks: 'teksBelang', tanggal: 'tanggalBelang', angka: 'angkaBelang' }
 
-function xmlSheet(baris: Sel[][], o: { lebar: number[]; bekuBaris?: number; bekuKolom?: number; gabung?: string[]; tabelDari?: number; tabelSampai?: number }): string {
-  const dari = o.tabelDari ?? -1, sampai = o.tabelSampai ?? -1, lebarTabel = dari >= 0 ? (baris[dari]?.length ?? 0) : 0
+function susunGaya(): { xml: string; id: Record<NamaGaya, number> } {
+  const fonts: string[] = [], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>'], xfs: string[] = []
+  const idx = (daftar: string[], x: string) => { const i = daftar.indexOf(x); return i >= 0 ? i : daftar.push(x) - 1 }
+  const id = {} as Record<NamaGaya, number>
+  for (const [nama, g] of Object.entries(DEF_GAYA) as [NamaGaya, DefGaya][]) {
+    const fontId = idx(fonts, `<font>${FONT[g.font ?? 'biasa']}</font>`)
+    const fillId = g.isi ? idx(fills, `<fill><patternFill patternType="solid"><fgColor rgb="${ISI[g.isi]}"/><bgColor indexed="64"/></patternFill></fill>`) : 0
+    const borderId = g.garis ? idx(borders, GARIS[g.garis]) : 0
+    const rata = g.rata === 'tengah' ? '<alignment horizontal="center" vertical="center" wrapText="1"/>' : g.rata === 'atas' ? '<alignment vertical="top" wrapText="1"/>' : ''
+    const terap = `${g.fmt ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}${rata ? ' applyAlignment="1"' : ''}`
+    id[nama] = xfs.push(`<xf numFmtId="${g.fmt ?? 0}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${terap}${rata ? `>${rata}</xf>` : '/>'}`) - 1
+  }
+  const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="${FMT_TANGGAL}" formatCode="d mmm yyyy"/></numFmts><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
+  return { xml, id }
+}
+
+type Sel = { v?: string | number | null; f?: string; s?: NamaGaya }
+
+// Tinggi baris (sama persis dgn contoh): baris teks per sel = ceil(panjang x 0,88 / lebar kolom), ambil terbesar;
+// tinggi = maks(21, baris x 15 + 6). Hanya sel teks (angka/tanggal tidak melipat).
+const tinggiBarisData = (r: Sel[], lebar: number[]) => {
+  let n = 1
+  r.forEach((c, j) => { if (typeof c.v === 'string' && !c.f && c.v) n = Math.max(n, Math.ceil([...c.v].length * 0.88 / (lebar[j] || 10))) })
+  return Math.max(21, n * 15 + 6)
+}
+// Keterangan/catatan (font 10) di sel gabungan yg melipat: tinggi contoh 30 (keterangan, 2 baris x 15) & 44 (catatan, 3 baris x 13 + 5);
+// dinaikkan hanya bila teksnya lebih panjang dari yg muat.
+const jmlBaris = (teks: string, lebarTotal: number) => Math.ceil([...teks].length * 0.88 / lebarTotal)
+const tinggiKetLipat = (teks: string, lebarTotal: number) => Math.max(30, jmlBaris(teks, lebarTotal) * 15)
+const tinggiCatatan = (teks: string, lebarTotal: number) => Math.max(44, jmlBaris(teks, lebarTotal) * 13 + 5)
+const GAYA_STATUS: Record<BarisRekap['status'], NamaGaya> = { 'Terpacking': 'stTerpacking', 'Dalam proses': 'stProses', 'Diarsipkan tanpa packing': 'stArsip' }
+// Lebar kolom = <cols> contoh (Daftar Panel F=44, P=48)
+const LEBAR = { daftar: [6, 11, 13, 21, 26, 44, 13, 7, 11, 14, 23, 10, 25, 8, 13, 48, 9, 8], ringkas: [16, 15, 13, 14], proyek: [30, 12, 13, 12, 13, 12], cellNol: [6, 11, 40, 26, 13, 9] }
+const jumlah = (a: number[]) => a.reduce((x, y) => x + y, 0)
+// Tinggi tetap dari contoh: judul 26, keterangan 16, header 38 (Daftar Panel) / 30 (sheet lain)
+const T_JUDUL = 26, T_KET = 16, T_HEADER_DAFTAR = 38, T_HEADER = 30
+
+type OpsiSheet = {
+  lebar: number[]; bekuBaris?: number; bekuKolom?: number; gabung?: string[]
+  tabelDari: number; tabelSampai: number          // indeks baris header & batas akhir tabel (eksklusif, termasuk baris Total)
+  tinggi?: Record<number, number>                  // tinggi tetap per indeks baris (judul, keterangan, header, catatan)
+}
+/** Susun satu sheet. Bagian <worksheet> ditulis dari DAFTAR berurutan tetap sesuai skema (Excel menolak urutan lain):
+ *  sheetPr > dimension > sheetViews > sheetFormatPr > cols > sheetData > autoFilter > mergeCells > pageMargins > pageSetup > headerFooter > drawing */
+function xmlSheet(baris: Sel[][], o: OpsiSheet, gaya: Record<NamaGaya, number>): string {
+  const dari = o.tabelDari, sampai = o.tabelSampai, lebarTabel = baris[dari]?.length ?? 0
+  let kolomMaks = 1
   const rows = baris.map((r0, i) => {
-    const diTabel = i >= dari && i < sampai
-    // baris tabel dipenuhkan selebar header supaya garis tampil di semua kolom; gaya dipetakan ke varian tabel
-    const r = diTabel ? [...r0, ...Array.from({ length: Math.max(0, lebarTabel - r0.length) }, () => ({} as Sel))].map(c => ({ ...c, s: KE_TABEL[c.s ?? G.biasa] ?? c.s })) : r0
+    const diTabel = i >= dari && i < sampai, data = diTabel && i > dari
+    // baris tabel dipenuhkan selebar header (garis tampil di semua kolom); baris data genap memakai varian belang
+    const r = diTabel
+      ? [...r0, ...Array.from({ length: Math.max(0, lebarTabel - r0.length) }, () => ({} as Sel))].map(c => {
+        const s: NamaGaya = c.s ?? 'teks'
+        return { ...c, s: data && (i - dari) % 2 === 0 ? KE_BELANG[s] ?? s : s }
+      })
+      : r0
     const cells = r.map((c, j) => {
-      const ref = `${kolomHuruf(j + 1)}${i + 1}`, s = c.s ? ` s="${c.s}"` : ''
+      const ref = `${kolomHuruf(j + 1)}${i + 1}`, s = c.s && gaya[c.s] ? ` s="${gaya[c.s]}"` : ''
       // rumus + nilai hasil hitung tersimpan (tampil benar juga di Tampilan Terlindungi / pratinjau HP; Excel menghitung ulang saat dibuka)
       if (c.f) return `<c r="${ref}"${s}><f>${esc(c.f)}</f>${typeof c.v === 'number' ? `<v>${c.v}</v>` : ''}</c>`
-      if (c.v == null || c.v === '') return c.s ? `<c r="${ref}"${s}/>` : ''
+      if (c.v == null || c.v === '') return s ? `<c r="${ref}"${s}/>` : ''
       if (typeof c.v === 'number') return `<c r="${ref}"${s}><v>${c.v}</v></c>`
       return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${esc(c.v)}</t></is></c>`
     }).join('')
-    return `<row r="${i + 1}">${cells}</row>`
+    if (!cells) return '' // baris kosong tanpa gaya tidak ditulis (sama dgn contoh)
+    kolomMaks = Math.max(kolomMaks, r.length)
+    const ht = o.tinggi?.[i] ?? (data ? tinggiBarisData(r, o.lebar) : undefined)
+    return `<row r="${i + 1}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells}</row>`
   }).join('')
   const by = o.bekuBaris || 0, bx = o.bekuKolom || 0
   const pane = by || bx
     ? `<pane${bx ? ` xSplit="${bx}"` : ''}${by ? ` ySplit="${by}"` : ''} topLeftCell="${kolomHuruf(bx + 1)}${by + 1}" activePane="${bx && by ? 'bottomRight' : by ? 'bottomLeft' : 'topRight'}" state="frozen"/>`
     : ''
-  const cols = `<cols>${o.lebar.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
-  const gabung = o.gabung?.length ? `<mergeCells count="${o.gabung.length}">${o.gabung.map(g => `<mergeCell ref="${g}"/>`).join('')}</mergeCells>` : ''
+  const bagian: [string, string][] = [
+    ['dimension', `<dimension ref="A1:${kolomHuruf(kolomMaks)}${Math.max(1, baris.length)}"/>`],
+    ['sheetViews', `<sheetViews><sheetView showGridLines="0" workbookViewId="0">${pane}</sheetView></sheetViews>`],
+    ['sheetFormatPr', '<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>'],
+    ['cols', `<cols>${o.lebar.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`],
+    ['sheetData', `<sheetData>${rows}</sheetData>`],
+    ['mergeCells', o.gabung?.length ? `<mergeCells count="${o.gabung.length}">${o.gabung.map(g => `<mergeCell ref="${g}"/>`).join('')}</mergeCells>` : ''],
+  ]
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows}</sheetData>${gabung}</worksheet>`
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${bagian.map(([, x]) => x).join('')}</worksheet>`
 }
-
-const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="2"><numFmt numFmtId="164" formatCode="d mmm yyyy"/><numFmt numFmtId="165" formatCode="#,##0"/></numFmts>
-<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF475569"/><name val="Calibri"/></font></fonts>
-<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF94A3B8"/></top><bottom style="thin"><color rgb="FF94A3B8"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border></borders>
-<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="15">
-<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
-<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
-<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>
-<xf numFmtId="165" fontId="1" fillId="2" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
-<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
-<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>
-<xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="164" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="165" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="0" fontId="0" fillId="3" borderId="2" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-<xf numFmtId="164" fontId="0" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-</cellXfs>
-<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-</styleSheet>`
 
 export type OpsiExcelRekap = {
   baris: BarisTahun[]        // baris yang sedang tampil (sudah tahun/dasar/opsi/saringan)
@@ -105,25 +172,25 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
 
   // 1. Daftar Panel
   const daftar: Sel[][] = [
-    [{ v: `Rekap Tahunan Produksi ${o.tahun} - berdasarkan ${labelDasar}`, s: G.judul }],
-    [{ v: `Data tercatat sejak ${DATA_SEJAK}. Panel aktif dan arsip digabung. Diunduh ${o.diunduhPada}. ${o.keteranganSaringan}`, s: G.catatan }],
+    [{ v: `Rekap Tahunan Produksi ${o.tahun} - berdasarkan ${labelDasar}`, s: 'judul' }],
+    [{ v: `Data tercatat sejak ${DATA_SEJAK}. Panel aktif dan arsip digabung. Diunduh ${o.diunduhPada}. ${o.keteranganSaringan}`, s: 'ket' }],
     [],
-    KOLOM_DAFTAR.map(h => ({ v: h, s: G.header })),
+    KOLOM_DAFTAR.map(h => ({ v: h, s: 'header' })),
   ]
   o.baris.forEach((b, i) => {
     const sumber = b.sumberSelesai === 'Pasti' ? 'Pasti (packing_done_at)' : b.perkiraanDipakai ? b.sumberSelesai : ''
     const tglSelesai = b.tglSelesai || (b.perkiraanDipakai ? b.tglPerkiraan : '')
     daftar.push([
       { v: i + 1 }, { v: b.noWo ? `WO ${b.noWo}` : '-' },
-      b.tglWo ? { v: seriTanggal(b.tglWo), s: G.tanggal } : { v: '-' },
+      b.tglWo ? { v: seriTanggal(b.tglWo), s: 'tanggal' } : { v: '-' },
       { v: b.tglWoTanda === 'tanggal input awal' ? 'Tanggal input awal' : b.tglWoTanda === 'perkiraan' ? 'Perkiraan (dibuat panel)' : '' },
       { v: b.proyek || '-' }, { v: b.nama || '-' }, { v: b.tipe || '-' },
-      b.qty == null ? { v: null } : { v: b.qty, s: G.angka },
-      b.cell == null ? { v: null } : b.cell === 0 ? { v: 0, s: G.kuning } : { v: b.cell, s: G.angka },
-      tglSelesai ? { v: seriTanggal(tglSelesai), s: b.perkiraanDipakai ? G.tanggalKuning : G.tanggal } : { v: '-' },
-      { v: sumber }, b.durasiHari == null ? { v: null } : { v: b.durasiHari },
-      { v: b.status }, { v: b.arsip ? 'Arsip' : '-' },
-      b.tglDasar ? { v: seriTanggal(b.tglDasar), s: G.tanggal } : { v: null },
+      b.qty == null ? { v: null } : { v: b.qty, s: 'angka' },
+      b.cell == null ? { v: null } : b.cell === 0 ? { v: 0, s: 'kuning' } : { v: b.cell, s: 'angka' },
+      tglSelesai ? { v: seriTanggal(tglSelesai), s: b.perkiraanDipakai ? 'tanggalKuning' : 'tanggal' } : { v: '-' },
+      { v: sumber }, b.durasiHari == null ? { v: null, s: 'angka' } : { v: b.durasiHari, s: 'angka' },
+      { v: b.status, s: GAYA_STATUS[b.status] }, { v: b.arsip ? 'Arsip' : '-' },
+      b.tglDasar ? { v: seriTanggal(b.tglDasar), s: 'tanggal' } : { v: null },
       { v: b.penanda.join(' · ') },
       { v: kodeProyek.get(normal(b.proyek || '-'))! }, { v: kodeWoDari(b.noWo) },
     ])
@@ -132,10 +199,10 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
 
   // 2. Ringkasan Bulanan (rumus membaca Daftar Panel; bulan menurut kolom Tanggal dasar)
   const ringkas: Sel[][] = [
-    [{ v: `Ringkasan Bulanan ${o.tahun} - berdasarkan ${labelDasar}`, s: G.judul }],
-    [{ v: `Rumus membaca sheet Daftar Panel (kolom Tanggal dasar). ${o.keteranganSaringan}`, s: G.catatan }],
+    [{ v: `Ringkasan Bulanan ${o.tahun} - berdasarkan ${labelDasar}`, s: 'judul' }],
+    [{ v: `Rumus membaca sheet Daftar Panel (kolom Tanggal dasar). ${o.keteranganSaringan}`, s: 'ketLipat' }],
     [],
-    ['Bulan', 'Jumlah panel', 'Total QTY', 'Jumlah cell'].map(h => ({ v: h, s: G.header })),
+    ['Bulan', 'Jumlah panel', 'Total QTY', 'Jumlah cell'].map(h => ({ v: h, s: 'header' })),
   ]
   const bulanJs = Array.from({ length: 12 }, () => ({ panel: 0, qty: 0, cell: 0 }))
   for (const b of o.baris) { if (!b.tglDasar.startsWith(String(o.tahun))) continue; const x = bulanJs[Number(b.tglDasar.slice(5, 7)) - 1]; if (!x) continue; x.panel++; x.qty += b.qty ?? 0; x.cell += b.cell ?? 0 }
@@ -143,23 +210,24 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
     const dari = `DATE(${o.tahun},${m},1)`, sampai = m === 12 ? `DATE(${o.tahun + 1},1,1)` : `DATE(${o.tahun},${m + 1},1)`
     const syarat = `${rng(KOL.dasar)},">="&${dari},${rng(KOL.dasar)},"<"&${sampai}`
     const bm = bulanJs[m - 1]
-    ringkas.push([{ v: NAMA_BULAN[m - 1] }, { f: `COUNTIFS(${syarat})`, v: bm.panel, s: G.angka }, { f: `SUMIFS(${rng(KOL.qty)},${syarat})`, v: bm.qty, s: G.angka }, { f: `SUMIFS(${rng(KOL.cell)},${syarat})`, v: bm.cell, s: G.angka }])
+    ringkas.push([{ v: NAMA_BULAN[m - 1] }, { f: `COUNTIFS(${syarat})`, v: bm.panel, s: 'angka' }, { f: `SUMIFS(${rng(KOL.qty)},${syarat})`, v: bm.qty, s: 'angka' }, { f: `SUMIFS(${rng(KOL.cell)},${syarat})`, v: bm.cell, s: 'angka' }])
   }
   const totJs = (k: 'panel' | 'qty' | 'cell') => bulanJs.reduce((x, b) => x + b[k], 0)
-  ringkas.push([{ v: 'Total', s: G.totalTeks }, ...(['panel', 'qty', 'cell'] as const).map((k, i) => ({ f: `SUM(${'BCD'[i]}${BARIS_HEADER + 1}:${'BCD'[i]}${BARIS_HEADER + 12})`, v: totJs(k), s: G.totalAngka }))])
+  ringkas.push([{ v: 'Total', s: 'totalTeks' }, ...(['panel', 'qty', 'cell'] as const).map((k, i) => ({ f: `SUM(${'BCD'[i]}${BARIS_HEADER + 1}:${'BCD'[i]}${BARIS_HEADER + 12})`, v: totJs(k), s: 'totalAngka' as const }))])
   const cellKosong = o.baris.filter(b => b.cell == null).length
   const inputAwal = o.baris.filter(b => b.tglWoTanda === 'tanggal input awal').length
-  ringkas.push([], [{ v: 'Catatan:', s: G.catatan }],
-    [{ v: `* Data tercatat sejak ${DATA_SEJAK}. WO yang ditambahkan sebelum ${fmtTglRekap(BATAS_INPUT_AWAL)} memakai tanggal input awal ke aplikasi, bukan tanggal WO asli (${inputAwal} panel pada data ini).`, s: G.catatan }],
-    [{ v: `* Jumlah cell kosong tidak dijumlah dan bukan nol: ${cellKosong} panel datanya belum lengkap. Cell bernilai 0 ditandai kuning (perlu dicek).`, s: G.catatan }],
-    [{ v: o.dasar === 'selesai' ? (o.sertakanPerkiraan ? '* Termasuk perkiraan dari tanggal arsip untuk panel diarsipkan tanpa packing (sel tanggal kuning di Daftar Panel).' : '* Panel diarsipkan tanpa packing tidak dihitung (tanpa tanggal packing).') : '* Berdasarkan tanggal WO: semua panel ikut, termasuk diarsipkan tanpa packing.', s: G.catatan }])
+  const iCatatan = ringkas.length + 2 // indeks baris catatan pertama (sesudah baris kosong & "Catatan:")
+  ringkas.push([], [{ v: 'Catatan:', s: 'catatanJudul' }],
+    [{ v: `* Data tercatat sejak ${DATA_SEJAK}. WO yang ditambahkan sebelum ${fmtTglRekap(BATAS_INPUT_AWAL)} memakai tanggal input awal ke aplikasi, bukan tanggal WO asli (${inputAwal} panel pada data ini).`, s: 'catatan' }],
+    [{ v: `* Jumlah cell kosong tidak dijumlah dan bukan nol: ${cellKosong} panel datanya belum lengkap. Cell bernilai 0 ditandai kuning (perlu dicek).`, s: 'catatan' }],
+    [{ v: o.dasar === 'selesai' ? (o.sertakanPerkiraan ? '* Termasuk perkiraan dari tanggal arsip untuk panel diarsipkan tanpa packing (sel tanggal kuning di Daftar Panel).' : '* Panel diarsipkan tanpa packing tidak dihitung (tanpa tanggal packing).') : '* Berdasarkan tanggal WO: semua panel ikut, termasuk diarsipkan tanpa packing.', s: 'catatan' }])
 
   // 3. Per Proyek
   const perProyek: Sel[][] = [
-    [{ v: `Per Proyek ${o.tahun} - berdasarkan ${labelDasar}`, s: G.judul }],
-    [{ v: `Rumus membaca sheet Daftar Panel. ${o.keteranganSaringan}`, s: G.catatan }],
+    [{ v: `Per Proyek ${o.tahun} - berdasarkan ${labelDasar}`, s: 'judul' }],
+    [{ v: `Rumus membaca sheet Daftar Panel. ${o.keteranganSaringan}`, s: 'ket' }],
     [],
-    ['Nama Proyek', 'Jumlah WO', 'Jumlah panel', 'Total QTY', 'Jumlah cell', 'Kode proyek'].map(h => ({ v: h, s: G.header })),
+    ['Nama Proyek', 'Jumlah WO', 'Jumlah panel', 'Total QTY', 'Jumlah cell', 'Kode proyek'].map(h => ({ v: h, s: 'header' })),
   ]
   const tot = { wo: 0, panel: 0, qty: 0, cell: 0 }
   urutProyek.forEach(([kunci, nama]) => {
@@ -169,35 +237,40 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
     const Q = rng(KOL.kodeProyek), R = rng(KOL.kodeWo)
     perProyek.push([
       { v: nama },
-      { f: `SUMPRODUCT((${Q}=${k})*(${R}>0)/COUNTIFS(${Q},${Q},${R},${R}))`, v: js.wo, s: G.angka },
-      { f: `COUNTIFS(${Q},${k})`, v: js.panel, s: G.angka },
-      { f: `SUMIFS(${rng(KOL.qty)},${Q},${k})`, v: js.qty, s: G.angka },
-      { f: `SUMIFS(${rng(KOL.cell)},${Q},${k})`, v: js.cell, s: G.angka },
-      { v: k },
+      { f: `SUMPRODUCT((${Q}=${k})*(${R}>0)/COUNTIFS(${Q},${Q},${R},${R}))`, v: js.wo, s: 'angka' },
+      { f: `COUNTIFS(${Q},${k})`, v: js.panel, s: 'angka' },
+      { f: `SUMIFS(${rng(KOL.qty)},${Q},${k})`, v: js.qty, s: 'angka' },
+      { f: `SUMIFS(${rng(KOL.cell)},${Q},${k})`, v: js.cell, s: 'angka' },
+      { v: k, s: 'angka' },
     ])
   })
   if (urutProyek.length === 0) perProyek.push([{ v: 'Tidak ada data untuk pilihan ini.' }]) // cegah SUM merujuk dirinya sendiri
   const pAwal = BARIS_HEADER + 1, pAkhir = BARIS_HEADER + Math.max(1, urutProyek.length)
-  perProyek.push([{ v: 'Total', s: G.totalTeks }, ...(['wo', 'panel', 'qty', 'cell'] as const).map((k, i) => ({ f: `SUM(${'BCDE'[i]}${pAwal}:${'BCDE'[i]}${pAkhir})`, v: tot[k], s: G.totalAngka }))])
+  perProyek.push([{ v: 'Total', s: 'totalTeks' }, ...(['wo', 'panel', 'qty', 'cell'] as const).map((k, i) => ({ f: `SUM(${'BCDE'[i]}${pAwal}:${'BCDE'[i]}${pAkhir})`, v: tot[k], s: 'totalAngka' as const })), { s: 'totalAngka' }])
 
   // 4. Cell 0 perlu dicek (semua tahun)
   const nol = o.semua.filter(b => b.cell === 0)
   const cellNol: Sel[][] = [
-    [{ v: `Panel dengan jumlah cell 0 - perlu dicek (${nol.length} panel, semua tahun)`, s: G.judul }],
-    [{ v: 'Tinjau apakah jumlah cell memang 0 atau belum diisi.', s: G.catatan }],
+    [{ v: `Panel dengan jumlah cell 0 - perlu dicek (${nol.length} panel, semua tahun)`, s: 'judul' }],
+    [{ v: 'Tinjau apakah jumlah cell memang 0 atau belum diisi.', s: 'ket' }],
     [],
-    ['No', 'Nomor WO', 'Nama Panel', 'Nama Proyek', 'Tipe Panel', 'Arsip'].map(h => ({ v: h, s: G.header })),
+    ['No', 'Nomor WO', 'Nama Panel', 'Nama Proyek', 'Tipe Panel', 'Arsip'].map(h => ({ v: h, s: 'header' })),
     ...nol.map((b, i) => [{ v: i + 1 }, { v: b.noWo ? `WO ${b.noWo}` : '-' }, { v: b.nama || '-' }, { v: b.proyek || '-' }, { v: b.tipe || '-' }, { v: b.arsip ? 'Arsip' : '-' }]),
   ]
 
-  return {
-    sheets: [
-      { nama: 'Daftar Panel', baris: daftar, lebar: [6, 11, 13, 20, 28, 34, 14, 8, 11, 14, 22, 11, 22, 8, 13, 50, 11, 9], bekuBaris: BARIS_HEADER, bekuKolom: 2, tabelDari: BARIS_HEADER - 1, tabelSampai: daftar.length },
-      { nama: 'Ringkasan Bulanan', baris: ringkas, lebar: [14, 14, 14, 14], bekuBaris: BARIS_HEADER, tabelDari: BARIS_HEADER - 1, tabelSampai: BARIS_HEADER + 13 },
-      { nama: 'Per Proyek', baris: perProyek, lebar: [40, 12, 14, 12, 14, 11], bekuBaris: BARIS_HEADER, tabelDari: BARIS_HEADER - 1, tabelSampai: perProyek.length },
-      { nama: 'Cell 0 perlu dicek', baris: cellNol, lebar: [6, 11, 34, 30, 14, 8], bekuBaris: BARIS_HEADER, tabelDari: BARIS_HEADER - 1, tabelSampai: cellNol.length },
-    ],
-  }
+  const H = BARIS_HEADER - 1 // indeks baris header
+  const tetap = (tHeader: number, tKet = T_KET) => ({ 0: T_JUDUL, 1: tKet, [H]: tHeader })
+  const lebarR = jumlah(LEBAR.ringkas)
+  const tinggiRingkas: Record<number, number> = { ...tetap(T_HEADER, tinggiKetLipat(ringkas[1][0].v as string, lebarR)) }
+  const gabungRingkas = ['A2:D2']
+  for (let i = iCatatan; i < ringkas.length; i++) { tinggiRingkas[i] = tinggiCatatan(ringkas[i][0].v as string, lebarR); gabungRingkas.push(`A${i + 1}:D${i + 1}`) }
+  const sheets: (OpsiSheet & { nama: string; baris: Sel[][] })[] = [
+    { nama: 'Daftar Panel', baris: daftar, lebar: LEBAR.daftar, bekuBaris: BARIS_HEADER, bekuKolom: 2, tabelDari: H, tabelSampai: daftar.length, tinggi: tetap(T_HEADER_DAFTAR) },
+    { nama: 'Ringkasan Bulanan', baris: ringkas, lebar: LEBAR.ringkas, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: BARIS_HEADER + 13, tinggi: tinggiRingkas, gabung: gabungRingkas },
+    { nama: 'Per Proyek', baris: perProyek, lebar: LEBAR.proyek, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: perProyek.length, tinggi: tetap(T_HEADER), gabung: ['A2:F2'] },
+    { nama: 'Cell 0 perlu dicek', baris: cellNol, lebar: LEBAR.cellNol, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: cellNol.length, tinggi: tetap(T_HEADER), gabung: ['A2:F2'] },
+  ]
+  return { sheets }
 }
 
 /** Buat berkas .xlsx (Blob). */
@@ -215,7 +288,8 @@ export async function buatExcelRekap(o: OpsiExcelRekap): Promise<Blob> {
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.nama)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`)
   z.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`)
-  z.file('xl/styles.xml', STYLES)
-  sheets.forEach((s, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, xmlSheet(s.baris, { lebar: s.lebar, bekuBaris: s.bekuBaris, bekuKolom: (s as { bekuKolom?: number }).bekuKolom, tabelDari: s.tabelDari, tabelSampai: s.tabelSampai })))
+  const gaya = susunGaya()
+  z.file('xl/styles.xml', gaya.xml)
+  sheets.forEach((s, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, xmlSheet(s.baris, s, gaya.id)))
   return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' })
 }
