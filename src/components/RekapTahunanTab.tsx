@@ -14,6 +14,14 @@ import { AutoFilterKolom } from './ui/AutoFilterKolom'
 import { CSS_AUTOFILTER, terapkanSaringan, type SaringanKolom } from '../lib/autoFilter'
 
 const CSS_REKAP_TAHUNAN = `
+/* PERCANTIK (10 Des 2026) - pembungkus .rkt-latar: token --rkt-* HANYA di lingkup ini (bukan :root). Pembungkus & kotak di
+   dalamnya TANPA transform/filter/backdrop-filter/contain/will-change: panel AutoFilter memakai position:fixed. */
+.rkt-latar{--rkt-latar:#eff6ff;--rkt-garis-biru:#bfdbfe;--rkt-kepala:#e8f0fe;--rkt-sorot:#f5f9ff;--rkt-biru:#1d4ed8;--rkt-biru-soft:#dbeafe;
+  margin:10px;padding:0 0 12px;background:var(--rkt-latar);border:1px solid var(--rkt-garis-biru);border-radius:12px}
+[data-theme="dark"] .rkt-latar{--rkt-latar:#121a2e;--rkt-garis-biru:#26365c;--rkt-kepala:#1c2740;--rkt-sorot:#212c47;--rkt-biru:#bfdbfe;--rkt-biru-soft:#1e3a8a}
+.rkt-judul{padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rkt-panel{background:var(--card-bg,#fff);border:1px solid var(--border-color,#e2e8f0);border-radius:10px}
+.rkt-tabel-wadah{margin:6px 12px 0;overflow-x:auto;min-height:320px}
 .rkt-redup{color:var(--text-secondary,#64748b)}
 .rkt-peringatan{color:#92400e}
 [data-theme="dark"] .rkt-peringatan{color:#fcd34d}
@@ -28,17 +36,19 @@ const CSS_REKAP_TAHUNAN = `
 .rktUnduhBtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
 .rkt-tabel{width:100%;min-width:1100px;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-primary,#1e293b)}
 .rkt-tabel th,.rkt-tabel td{border:1px solid var(--border-color,#e2e8f0);padding:6px 8px;height:34px;box-sizing:border-box;text-align:center;vertical-align:middle;line-height:1.35;font-size:12px;font-weight:400}
-.rkt-tabel th{position:relative;padding:6px 30px;background:var(--bg-tertiary,#f1f5f9);color:var(--text-primary,#1e293b);font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0}
+.rkt-tabel th{position:relative;padding:6px 30px;background:var(--rkt-kepala,#e8f0fe);color:var(--text-primary,#1e293b);font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0}
 .rkt-tabel td.rkt-nw{white-space:nowrap}
 /* tanpa transform: induk ber-transform menjadikan panel AutoFilter (position:fixed) salah posisi & terpotong */
 .rkt-th-filter{position:absolute;right:2px;top:0;bottom:0;display:flex;align-items:center}
 .rkt-tabel .afBtn:not([data-aktif="1"]){color:#475569}
 [data-theme="dark"] .rkt-tabel .afBtn:not([data-aktif="1"]){color:#cbd5e1}
 .rkt-tabel td.rkt-bungkus{overflow-wrap:anywhere}
-[data-theme="dark"] .rkt-tabel tr:nth-child(n) th{background:var(--bg-tertiary)!important;color:var(--text-primary)!important;border-color:var(--border-color)!important}
+[data-theme="dark"] .rkt-tabel tr:nth-child(n) th{background:var(--rkt-kepala)!important;color:var(--text-primary)!important;border-color:var(--border-color)!important}
 [data-theme="dark"] .rkt-tabel tbody tr:nth-child(n) td{background:var(--card-bg)!important;color:var(--text-primary)!important;border-color:var(--border-color)!important}
+.rkt-tabel tbody tr:hover td{background:var(--rkt-sorot)}
+[data-theme="dark"] .rkt-tabel tbody tr:nth-child(n):hover td{background:var(--rkt-sorot)!important}
 .rkt-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.rkt-kendali{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:10px 13px;font-size:12px}
+.rkt-kendali{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:10px 13px;margin:0 12px 10px;font-size:12px}
 .rkt-kendali label{display:inline-flex;align-items:center;gap:6px;min-height:36px}
 .rkt-kendali select{height:32px;border:1px solid #cbd5e1;border-radius:6px;padding:0 8px;font-size:12px;font-family:inherit}
 .rkt-kartu-baris{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:0 13px}
@@ -124,7 +134,8 @@ export function RekapTahunanTab() {
   return (
     <div>
       <style>{CSS_REKAP_TAHUNAN + CSS_AUTOFILTER}</style>
-      <div style={{ padding: '9px 13px', borderBottom: '1px solid #f0f2f5', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+      <div className="rkt-latar">
+      <div className="rkt-judul">
         <div>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary,#0f172a)' }}>Rekap Tahunan Produksi</div>
           <div className="rkt-redup" style={{ fontSize: 11 }}>Panel aktif dan arsip digabung. Data tercatat sejak {DATA_SEJAK}.</div>
@@ -143,7 +154,7 @@ export function RekapTahunanTab() {
       )}
 
       {muat.status === 'ok' && <>
-        <div className="rkt-kendali">
+        <div className="rkt-kendali rkt-panel">
           <label>Tahun
             <select value={tahun} onChange={e => gantiTahun(Number(e.target.value))}>
               {(daftarTahun.length ? daftarTahun : [tahun]).map(t => <option key={t} value={t}>{t}</option>)}
@@ -194,7 +205,7 @@ export function RekapTahunanTab() {
           </details>
         )}
         <div className="rkt-redup" style={{ fontSize: 11, padding: '8px 13px 0' }}>Menampilkan {baris.length} dari {hasilTahun.baris.length} panel ({tahun}, {labelDasar}).</div>
-        <div style={{ overflowX: 'auto', marginTop: 6, minHeight: 320 }}>
+        <div className="rkt-tabel-wadah rkt-panel">
           <table className="rkt-tabel">
             <caption className="rkt-sr">Rekap Tahunan Produksi {tahun} berdasarkan {labelDasar}: {baris.length} panel</caption>
             <thead><tr>
@@ -246,6 +257,7 @@ export function RekapTahunanTab() {
           </table>
         </div>
       </>}
+      </div>
     </div>
   )
 }
