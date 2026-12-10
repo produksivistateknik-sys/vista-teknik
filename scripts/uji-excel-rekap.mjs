@@ -13,7 +13,7 @@ import { build } from 'esbuild'
 import JSZip from 'jszip'
 import { DOMParser } from '@xmldom/xmldom'
 
-const TAHAP = 1
+const TAHAP = 2
 const AKAR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CACHE = path.join(AKAR, 'node_modules', '.cache', 'uji-excel-rekap')
 let gagal = 0, lulus = 0

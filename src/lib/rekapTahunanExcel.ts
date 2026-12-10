@@ -92,13 +92,22 @@ const GAYA_STATUS: Record<BarisRekap['status'], NamaGaya> = { 'Terpacking': 'stT
 const LEBAR = { daftar: [6, 11, 13, 21, 26, 44, 13, 7, 11, 14, 23, 10, 25, 8, 13, 48, 9, 8], ringkas: [16, 15, 13, 14], proyek: [30, 12, 13, 12, 13, 12], cellNol: [6, 11, 40, 26, 13, 9] }
 const jumlah = (a: number[]) => a.reduce((x, y) => x + y, 0)
 // Tinggi tetap dari contoh: judul 26, keterangan 16, header 38 (Daftar Panel) / 30 (sheet lain)
+const TAB = { daftar: 'FF1E3A5F', ringkas: 'FF3B82F6', cellNol: 'FFF59E0B' }
 const T_JUDUL = 26, T_KET = 16, T_HEADER_DAFTAR = 38, T_HEADER = 30
 
 type OpsiSheet = {
   lebar: number[]; bekuBaris?: number; bekuKolom?: number; gabung?: string[]
   tabelDari: number; tabelSampai: number          // indeks baris header & batas akhir tabel (eksklusif, termasuk baris Total)
   tinggi?: Record<number, number>                  // tinggi tetap per indeks baris (judul, keterangan, header, catatan)
+  // ── tahap 2 (cetak & saringan, nilai dari contoh) ──
+  tab: string                                      // warna tab (ARGB)
+  orientasi: 'landscape' | 'portrait'
+  filter?: { kolom: number; sampai: number }       // AutoFilter header s.d. kolom ke-N & baris ke-M (1-based; berhenti sebelum Total)
+  sembunyi?: number[]                              // kolom bantu tersembunyi (1-based) - rumus tetap membacanya
 }
+/** Rentang AutoFilter sheet (mis. A4:P333), atau null bila tanpa saringan. */
+const refFilter = (o: OpsiSheet) => o.filter ? { a: `A${o.tabelDari + 1}`, b: `${kolomHuruf(o.filter.kolom)}${o.filter.sampai}` } : null
+const absolut = (ref: string) => ref.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2')
 /** Susun satu sheet. Bagian <worksheet> ditulis dari DAFTAR berurutan tetap sesuai skema (Excel menolak urutan lain):
  *  sheetPr > dimension > sheetViews > sheetFormatPr > cols > sheetData > autoFilter > mergeCells > pageMargins > pageSetup > headerFooter > drawing */
 function xmlSheet(baris: Sel[][], o: OpsiSheet, gaya: Record<NamaGaya, number>): string {
@@ -130,13 +139,20 @@ function xmlSheet(baris: Sel[][], o: OpsiSheet, gaya: Record<NamaGaya, number>):
   const pane = by || bx
     ? `<pane${bx ? ` xSplit="${bx}"` : ''}${by ? ` ySplit="${by}"` : ''} topLeftCell="${kolomHuruf(bx + 1)}${by + 1}" activePane="${bx && by ? 'bottomRight' : by ? 'bottomLeft' : 'topRight'}" state="frozen"/>`
     : ''
+  const af = refFilter(o), sembunyi = new Set(o.sembunyi ?? [])
   const bagian: [string, string][] = [
+    ['sheetPr', `<sheetPr><tabColor rgb="${o.tab}"/><pageSetUpPr fitToPage="1"/></sheetPr>`],
     ['dimension', `<dimension ref="A1:${kolomHuruf(kolomMaks)}${Math.max(1, baris.length)}"/>`],
     ['sheetViews', `<sheetViews><sheetView showGridLines="0" workbookViewId="0">${pane}</sheetView></sheetViews>`],
     ['sheetFormatPr', '<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>'],
-    ['cols', `<cols>${o.lebar.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`],
+    ['cols', `<cols>${o.lebar.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}"${sembunyi.has(i + 1) ? ' hidden="1"' : ''} customWidth="1"/>`).join('')}</cols>`],
     ['sheetData', `<sheetData>${rows}</sheetData>`],
+    ['autoFilter', af ? `<autoFilter ref="${af.a}:${af.b}"/>` : ''],
     ['mergeCells', o.gabung?.length ? `<mergeCells count="${o.gabung.length}">${o.gabung.map(g => `<mergeCell ref="${g}"/>`).join('')}</mergeCells>` : ''],
+    // cetak (contoh): A4, muat 1 halaman lebar, margin sempit, footer "Halaman X dari Y" di tengah ukuran 9
+    ['pageMargins', '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.5" footer="0.5"/>'],
+    ['pageSetup', `<pageSetup paperSize="9" orientation="${o.orientasi}" fitToWidth="1" fitToHeight="0"/>`],
+    ['headerFooter', '<headerFooter><oddFooter>&amp;C&amp;9 Halaman &amp;P dari &amp;N</oddFooter></headerFooter>'],
   ]
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${bagian.map(([, x]) => x).join('')}</worksheet>`
@@ -265,12 +281,30 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
   const gabungRingkas = ['A2:D2']
   for (let i = iCatatan; i < ringkas.length; i++) { tinggiRingkas[i] = tinggiCatatan(ringkas[i][0].v as string, lebarR); gabungRingkas.push(`A${i + 1}:D${i + 1}`) }
   const sheets: (OpsiSheet & { nama: string; baris: Sel[][] })[] = [
-    { nama: 'Daftar Panel', baris: daftar, lebar: LEBAR.daftar, bekuBaris: BARIS_HEADER, bekuKolom: 2, tabelDari: H, tabelSampai: daftar.length, tinggi: tetap(T_HEADER_DAFTAR) },
-    { nama: 'Ringkasan Bulanan', baris: ringkas, lebar: LEBAR.ringkas, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: BARIS_HEADER + 13, tinggi: tinggiRingkas, gabung: gabungRingkas },
-    { nama: 'Per Proyek', baris: perProyek, lebar: LEBAR.proyek, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: perProyek.length, tinggi: tetap(T_HEADER), gabung: ['A2:F2'] },
-    { nama: 'Cell 0 perlu dicek', baris: cellNol, lebar: LEBAR.cellNol, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: cellNol.length, tinggi: tetap(T_HEADER), gabung: ['A2:F2'] },
+    // AutoFilter: Daftar Panel A..P (Q/R kolom bantu tersembunyi), Per Proyek sampai baris proyek terakhir (tanpa Total)
+    { nama: 'Daftar Panel', baris: daftar, lebar: LEBAR.daftar, bekuBaris: BARIS_HEADER, bekuKolom: 2, tabelDari: H, tabelSampai: daftar.length, tinggi: tetap(T_HEADER_DAFTAR),
+      tab: TAB.daftar, orientasi: 'landscape', filter: { kolom: 16, sampai: akhir }, sembunyi: [17, 18] },
+    { nama: 'Ringkasan Bulanan', baris: ringkas, lebar: LEBAR.ringkas, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: BARIS_HEADER + 13, tinggi: tinggiRingkas, gabung: gabungRingkas,
+      tab: TAB.ringkas, orientasi: 'portrait' },
+    { nama: 'Per Proyek', baris: perProyek, lebar: LEBAR.proyek, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: perProyek.length, tinggi: tetap(T_HEADER), gabung: ['A2:F2'],
+      tab: TAB.ringkas, orientasi: 'portrait', filter: { kolom: 6, sampai: pAkhir }, sembunyi: [6] },
+    { nama: 'Cell 0 perlu dicek', baris: cellNol, lebar: LEBAR.cellNol, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: cellNol.length, tinggi: tetap(T_HEADER), gabung: ['A2:F2'],
+      tab: TAB.cellNol, orientasi: 'portrait', filter: { kolom: 6, sampai: BARIS_HEADER + Math.max(1, nol.length) } },
   ]
   return { sheets }
+}
+
+/** definedNames (contoh): _FilterDatabase (wajib ada bila sheet ber-AutoFilter), judul cetak berulang baris header,
+ *  area cetak Daftar Panel A..P (kolom bantu tidak ikut tercetak). */
+function namaTerdefinisi(sheets: (OpsiSheet & { nama: string; baris: Sel[][] })[]): string {
+  const dn: string[] = []
+  sheets.forEach((s, i) => {
+    const q = `'${s.nama.replace(/'/g, "''")}'`, af = refFilter(s), hdr = s.tabelDari + 1
+    if (af) dn.push(`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${esc(`${q}!${absolut(af.a)}:${absolut(af.b)}`)}</definedName>`)
+    if (i === 0 && af) dn.push(`<definedName name="_xlnm.Print_Area" localSheetId="${i}">${esc(`${q}!$A$1:${absolut(af.b)}`)}</definedName>`)
+    dn.push(`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${esc(`${q}!$${hdr}:$${hdr}`)}</definedName>`)
+  })
+  return `<definedNames>${dn.join('')}</definedNames>`
 }
 
 /** Buat berkas .xlsx (Blob). */
@@ -285,7 +319,7 @@ export async function buatExcelRekap(o: OpsiExcelRekap): Promise<Blob> {
   z.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`)
   z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.nama)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`)
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.nama)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${namaTerdefinisi(sheets)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`)
   z.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`)
   const gaya = susunGaya()
