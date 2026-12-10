@@ -25,14 +25,28 @@ const CSS_REKAP_TAHUNAN = `
 .rkt-panel{background:var(--card-bg,#fff);border:1px solid var(--border-color,#e2e8f0);border-radius:10px}
 .rkt-tabel-wadah{margin:6px 12px 0;overflow-x:auto;min-height:320px}
 .rkt-redup{color:var(--text-secondary,#64748b)}
-.rkt-peringatan{color:#92400e}
-[data-theme="dark"] .rkt-peringatan{color:#fcd34d}
+/* bilah peringatan cell 0: <details> asli (isi & buka-tutup tetap), <summary> bergaya bilah kuning + "Lihat daftar" */
+.rkt-waspada{margin:10px 12px 0;border:1px solid #fcd34d;border-radius:10px;background:var(--ks-nb-penting,#fffbe6);font-size:12px}
+[data-theme="dark"] .rkt-waspada{border-color:#6b5a16}
+.rkt-waspada-ikon{font-size:16px;flex:none}
+.rkt-waspada-teks{flex:1 1 200px;min-width:0}
+.rkt-waspada-aksi{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border:1px solid currentColor;border-radius:999px;font-size:11.5px;white-space:nowrap}
+.rkt-waspada[open] .rkt-waspada-aksi .ti{rotate:180deg}
+.rkt-waspada-daftar{margin:0;padding:8px 12px 10px 30px;border-top:1px solid #fcd34d;color:var(--text-primary,#1e293b);font-weight:400}
+[data-theme="dark"] .rkt-waspada-daftar{border-top-color:#6b5a16}
+/* lencana status di tabel (ukuran & bobot ikut isi sel) */
+.rkt-lencana{display:inline-block;font-size:inherit;font-weight:400;border-radius:6px;padding:0 7px;white-space:nowrap}
+.rkt-lencana[data-warna="hijau"]{background:var(--ks-done-soft);color:var(--ks-done)}
+.rkt-lencana[data-warna="abu"]{background:var(--bg-tertiary,#f1f5f9);color:var(--text-secondary,#475569)}
+.rkt-lencana[data-warna="kuning"]{background:var(--ks-penting-soft);color:var(--ks-penting)}
+.rkt-jumlah{padding:12px 12px 0;font-size:11.5px}
 .rkt-galat{margin:12px;padding:10px 12px;background:#fef2f2!important;border:1px solid #fecaca;color:#b91c1c!important;border-radius:8px;font-size:12px;font-weight:600}
 .rktBtn{background:none;border:none;color:#1d4ed8;font-weight:700;text-decoration:underline;cursor:pointer;min-height:40px;padding:0 6px;font-family:inherit;font-size:12px}
 .rktBtn:focus-visible,.rkt-ringkas:focus-visible,.rkt-kendali select:focus-visible,.rkt-kendali input:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
 [data-theme="dark"] .rktBtn:not(.rkt-di-galat){color:#93c5fd}
 [data-theme="dark"] .rktBtn:focus-visible,[data-theme="dark"] .rkt-ringkas:focus-visible{outline-color:#93c5fd}
-.rkt-ringkas{cursor:pointer;font-weight:700;min-height:32px;display:list-item;padding:4px 0}
+.rkt-ringkas{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;list-style:none;padding:8px 12px;color:var(--ks-penting,#8a5a00)}
+.rkt-ringkas::-webkit-details-marker{display:none}
 .rktUnduhBtn{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #15803d;background:#15803d;color:#fff;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
 .rktUnduhBtn:disabled{background:#e2e8f0;color:#475569;border-color:#cbd5e1;cursor:wait}
 .rktUnduhBtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
@@ -112,12 +126,15 @@ const CSS_REKAP_HP = aturanHp(480, `
 .rkt-plot{gap:3px}
 .rkt-batang-label{grid-template-columns:22px repeat(12,minmax(0,1fr));gap:3px;padding:5px 8px 0;font-size:9.5px}
 .rkt-catatan-grafik{padding:6px 8px 0}
+.rkt-waspada{margin:8px 8px 0}
+.rkt-jumlah{padding:10px 8px 0}
 `)
 const tanda = (bg: string, fg: string): CSSProperties => ({ display: 'inline-block', fontSize: 'inherit', fontWeight: 400, borderRadius: 5, padding: '0 6px', background: bg, color: fg, whiteSpace: 'nowrap' })
-const WARNA_STATUS: Record<StatusRekap, [string, string]> = {
-  'Terpacking': ['#dcfce7', '#166534'],
-  'Dalam proses': ['#dbeafe', '#1e40af'],
-  'Diarsipkan tanpa packing': ['#f1f5f9', '#475569'],
+// warna lencana status (keputusan user 10 Des): Terpacking hijau, Dalam proses abu netral, Diarsipkan tanpa packing kuning
+const WARNA_STATUS: Record<StatusRekap, 'hijau' | 'abu' | 'kuning'> = {
+  'Terpacking': 'hijau',
+  'Dalam proses': 'abu',
+  'Diarsipkan tanpa packing': 'kuning',
 }
 const KOLOM = ['No', 'Nomor WO', 'Tanggal WO', 'Nama Proyek', 'Nama Panel', 'Tipe Panel', 'QTY', 'Jumlah Cell', 'Tanggal Selesai', 'Durasi', 'Status', 'Arsip', 'Penanda data']
 const fmtAngka = (n: number) => n.toLocaleString('id-ID')
@@ -303,14 +320,18 @@ export function RekapTahunanTab() {
         </div>
 
         {cellNol.length > 0 && (
-          <details style={{ margin: '10px 13px 0', fontSize: 12 }}>
-            <summary className="rkt-ringkas rkt-peringatan">{cellNol.length} panel dengan jumlah cell 0 (perlu dicek, semua tahun)</summary>
-            <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: 'var(--text-primary,#1e293b)' }}>
+          <details className="rkt-waspada">
+            <summary className="rkt-ringkas">
+              <i className="ti ti-alert-triangle rkt-waspada-ikon" aria-hidden="true" />
+              <span className="rkt-waspada-teks">{cellNol.length} panel dengan jumlah cell 0 (perlu dicek, semua tahun)</span>
+              <span className="rkt-waspada-aksi">Lihat daftar <i className="ti ti-chevron-down" aria-hidden="true" /></span>
+            </summary>
+            <ul className="rkt-waspada-daftar">
               {cellNol.map(b => <li key={b.id}>WO {b.noWo || '-'} · {b.nama}{b.arsip ? ' (arsip)' : ''}</li>)}
             </ul>
           </details>
         )}
-        <div className="rkt-redup" style={{ fontSize: 11, padding: '8px 13px 0' }}>Menampilkan {baris.length} dari {hasilTahun.baris.length} panel ({tahun}, {labelDasar}).</div>
+        <div className="rkt-redup rkt-jumlah">Menampilkan {baris.length} dari {hasilTahun.baris.length} panel ({tahun}, {labelDasar}).</div>
         <div className="rkt-tabel-wadah rkt-panel">
           <table className="rkt-tabel">
             <caption className="rkt-sr">Rekap Tahunan Produksi {tahun} berdasarkan {labelDasar}: {baris.length} panel</caption>
@@ -331,7 +352,6 @@ export function RekapTahunanTab() {
             <tbody>
               {baris.length === 0 && <tr><td colSpan={KOLOM.length} style={{ padding: 24 }}>Tidak ada data untuk pilihan ini</td></tr>}
               {baris.map((b, i) => {
-                const [bg, fg] = WARNA_STATUS[b.status]
                 return (
                   <tr key={b.id}>
                     <td>{i + 1}</td>
@@ -353,7 +373,7 @@ export function RekapTahunanTab() {
                       {b.tglSelesai ? fmtTglRekap(b.tglSelesai) : b.perkiraanDipakai ? <>{fmtTglRekap(b.tglPerkiraan)} <span style={tanda('#fef3c7', '#92400e')}>({b.sumberSelesai.toLowerCase()})</span></> : '-'}
                     </td>
                     <td className="rkt-nw">{b.durasiHari != null ? `${b.durasiHari} hari` : '-'}</td>
-                    <td><span style={tanda(bg, fg)}>{b.status}</span></td>
+                    <td><span className="rkt-lencana" data-warna={WARNA_STATUS[b.status]}>{b.status}</span></td>
                     <td>{b.arsip ? 'Arsip' : '-'}</td>
                     <td style={{ minWidth: 180 }}>{b.penanda.join(' · ')}</td>
                   </tr>
