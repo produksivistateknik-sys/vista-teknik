@@ -12,56 +12,154 @@ import {
 import { hariIniWib } from '../lib/tanggalWib'
 import { AutoFilterKolom } from './ui/AutoFilterKolom'
 import { CSS_AUTOFILTER, terapkanSaringan, type SaringanKolom } from '../lib/autoFilter'
+import { TOKEN_KARTU_STATUS } from '../styles/tokenKartuStatus'
+import { aturanHp } from '../styles/responsif'
 
 const CSS_REKAP_TAHUNAN = `
+/* PERCANTIK (10 Des 2026) - pembungkus .rkt-latar: token --rkt-* HANYA di lingkup ini (bukan :root). Pembungkus & kotak di
+   dalamnya TANPA transform/filter/backdrop-filter/contain/will-change: panel AutoFilter memakai position:fixed. */
+.rkt-latar{--rkt-latar:#eff6ff;--rkt-garis-biru:#bfdbfe;--rkt-kepala:#e8f0fe;--rkt-sorot:#f5f9ff;--rkt-biru:#1d4ed8;--rkt-biru-soft:#dbeafe;
+  margin:10px;padding:0 0 12px;background:var(--rkt-latar);border:1px solid var(--rkt-garis-biru);border-radius:12px}
+[data-theme="dark"] .rkt-latar{--rkt-latar:#121a2e;--rkt-garis-biru:#26365c;--rkt-kepala:#1c2740;--rkt-sorot:#212c47;--rkt-biru:#bfdbfe;--rkt-biru-soft:#1e3a8a}
+.rkt-judul{padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rkt-panel{background:var(--card-bg,#fff);border:1px solid var(--border-color,#e2e8f0);border-radius:10px}
+.rkt-tabel-wadah{margin:6px 12px 0;overflow-x:auto;min-height:320px}
 .rkt-redup{color:var(--text-secondary,#64748b)}
-.rkt-peringatan{color:#92400e}
-[data-theme="dark"] .rkt-peringatan{color:#fcd34d}
+/* bilah peringatan cell 0: <details> asli (isi & buka-tutup tetap), <summary> bergaya bilah kuning + "Lihat daftar" */
+.rkt-waspada{margin:10px 12px 0;border:1px solid #fcd34d;border-radius:10px;background:var(--ks-nb-penting,#fffbe6);font-size:12px}
+[data-theme="dark"] .rkt-waspada{border-color:#6b5a16}
+.rkt-waspada-ikon{font-size:16px;flex:none}
+.rkt-waspada-teks{flex:1 1 200px;min-width:0}
+.rkt-waspada-aksi{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border:1px solid currentColor;border-radius:999px;font-size:11.5px;white-space:nowrap}
+.rkt-waspada[open] .rkt-waspada-aksi .ti{rotate:180deg}
+.rkt-waspada-daftar{margin:0;padding:8px 12px 10px 30px;border-top:1px solid #fcd34d;color:var(--text-primary,#1e293b);font-weight:400}
+[data-theme="dark"] .rkt-waspada-daftar{border-top-color:#6b5a16}
+/* lencana status di tabel (ukuran & bobot ikut isi sel) */
+.rkt-lencana{display:inline-block;font-size:inherit;font-weight:400;border-radius:6px;padding:0 7px;white-space:nowrap}
+.rkt-lencana[data-warna="hijau"]{background:var(--ks-done-soft);color:var(--ks-done)}
+.rkt-lencana[data-warna="abu"]{background:var(--bg-tertiary,#f1f5f9);color:var(--text-secondary,#475569)}
+.rkt-lencana[data-warna="kuning"]{background:var(--ks-penting-soft);color:var(--ks-penting)}
+.rkt-jumlah{padding:12px 12px 0;font-size:11.5px}
 .rkt-galat{margin:12px;padding:10px 12px;background:#fef2f2!important;border:1px solid #fecaca;color:#b91c1c!important;border-radius:8px;font-size:12px;font-weight:600}
 .rktBtn{background:none;border:none;color:#1d4ed8;font-weight:700;text-decoration:underline;cursor:pointer;min-height:40px;padding:0 6px;font-family:inherit;font-size:12px}
 .rktBtn:focus-visible,.rkt-ringkas:focus-visible,.rkt-kendali select:focus-visible,.rkt-kendali input:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
 [data-theme="dark"] .rktBtn:not(.rkt-di-galat){color:#93c5fd}
 [data-theme="dark"] .rktBtn:focus-visible,[data-theme="dark"] .rkt-ringkas:focus-visible{outline-color:#93c5fd}
-.rkt-ringkas{cursor:pointer;font-weight:700;min-height:32px;display:list-item;padding:4px 0}
+.rkt-ringkas{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;list-style:none;padding:8px 12px;color:var(--ks-penting,#8a5a00)}
+.rkt-ringkas::-webkit-details-marker{display:none}
 .rktUnduhBtn{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #15803d;background:#15803d;color:#fff;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
 .rktUnduhBtn:disabled{background:#e2e8f0;color:#475569;border-color:#cbd5e1;cursor:wait}
 .rktUnduhBtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
 .rkt-tabel{width:100%;min-width:1100px;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-primary,#1e293b)}
 .rkt-tabel th,.rkt-tabel td{border:1px solid var(--border-color,#e2e8f0);padding:6px 8px;height:34px;box-sizing:border-box;text-align:center;vertical-align:middle;line-height:1.35;font-size:12px;font-weight:400}
-.rkt-tabel th{position:relative;padding:6px 30px;background:var(--bg-tertiary,#f1f5f9);color:var(--text-primary,#1e293b);font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0}
+.rkt-tabel th{position:relative;padding:6px 30px;background:var(--rkt-kepala,#e8f0fe);color:var(--text-primary,#1e293b);font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0}
 .rkt-tabel td.rkt-nw{white-space:nowrap}
 /* tanpa transform: induk ber-transform menjadikan panel AutoFilter (position:fixed) salah posisi & terpotong */
 .rkt-th-filter{position:absolute;right:2px;top:0;bottom:0;display:flex;align-items:center}
 .rkt-tabel .afBtn:not([data-aktif="1"]){color:#475569}
 [data-theme="dark"] .rkt-tabel .afBtn:not([data-aktif="1"]){color:#cbd5e1}
 .rkt-tabel td.rkt-bungkus{overflow-wrap:anywhere}
-[data-theme="dark"] .rkt-tabel tr:nth-child(n) th{background:var(--bg-tertiary)!important;color:var(--text-primary)!important;border-color:var(--border-color)!important}
+[data-theme="dark"] .rkt-tabel tr:nth-child(n) th{background:var(--rkt-kepala)!important;color:var(--text-primary)!important;border-color:var(--border-color)!important}
 [data-theme="dark"] .rkt-tabel tbody tr:nth-child(n) td{background:var(--card-bg)!important;color:var(--text-primary)!important;border-color:var(--border-color)!important}
+.rkt-tabel tbody tr:hover td{background:var(--rkt-sorot)}
+[data-theme="dark"] .rkt-tabel tbody tr:nth-child(n):hover td{background:var(--rkt-sorot)!important}
 .rkt-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.rkt-kendali{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:10px 13px;font-size:12px}
+.rkt-kendali{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:10px 13px;margin:0 12px 10px;font-size:12px}
 .rkt-kendali label{display:inline-flex;align-items:center;gap:6px;min-height:36px}
 .rkt-kendali select{height:32px;border:1px solid #cbd5e1;border-radius:6px;padding:0 8px;font-size:12px;font-family:inherit}
-.rkt-kartu-baris{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:0 13px}
-.rkt-kotak{border:1px solid var(--border-color,#e2e8f0);border-radius:10px;padding:9px 11px;background:var(--card-bg,#fff)}
-.rkt-kotak .rkt-angka{font-size:19px;font-weight:800;color:var(--text-primary,#0f172a)}
-.rkt-kotak .rkt-label{font-size:11px;color:var(--text-secondary,#64748b);font-weight:600}
+.rkt-kendali label{max-width:100%}
+.rkt-kendali select{max-width:100%;min-width:0}
+/* kartu ringkasan: ikon dlm kotak berwarna (data-warna) + angka + label; tinggi seragam per baris (grid-auto-rows:1fr) */
+.rkt-kartu-baris{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));grid-auto-rows:1fr;gap:8px;padding:0 12px}
+.rkt-kotak{display:flex;align-items:center;gap:10px;min-width:0;border:1px solid var(--border-color,#e2e8f0);border-radius:10px;padding:10px 12px;background:var(--card-bg,#fff)}
+.rkt-kotak[data-warna="biru"]{--rkt-ikon-bg:var(--rkt-biru-soft);--rkt-ikon-fg:var(--rkt-biru)}
+.rkt-kotak[data-warna="hijau"]{--rkt-ikon-bg:var(--ks-done-soft);--rkt-ikon-fg:var(--ks-done)}
+.rkt-kotak[data-warna="abu"]{--rkt-ikon-bg:var(--bg-tertiary,#f1f5f9);--rkt-ikon-fg:var(--text-secondary,#475569)}
+.rkt-kotak[data-warna="kuning"]{--rkt-ikon-bg:var(--ks-penting-soft);--rkt-ikon-fg:var(--ks-penting)}
+.rkt-ikon{flex:none;width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--rkt-ikon-bg);color:var(--rkt-ikon-fg)}
+.rkt-isi{min-width:0}
+.rkt-kotak .rkt-angka{font-size:20px;font-weight:800;line-height:1.15;color:var(--text-primary,#0f172a)}
+.rkt-kotak .rkt-label{font-size:11.5px;line-height:1.3;color:var(--text-secondary,#475569);font-weight:600;white-space:nowrap}
+.rkt-kotak.rkt-kuning .rkt-label{white-space:normal}
 .rkt-kotak.rkt-kuning{border-color:#fcd34d}
-.rkt-grafik{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:150px;padding:10px 13px 0}
-.rkt-batang-wadah{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
-.rkt-batang{width:70%;max-width:34px;background:#3b82f6;border-radius:4px 4px 0 0;min-height:2px}
-.rkt-batang-nilai{font-size:10.5px;font-weight:700;color:var(--text-primary,#0f172a);margin-bottom:2px}
-.rkt-batang-label{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;padding:3px 13px 0;font-size:10px;text-align:center}
+.rkt-lencana-kecil{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;font-size:10.5px;font-weight:600;line-height:1.5;background:var(--ks-penting-soft);color:var(--ks-penting)}
+/* grafik: kotak berjudul; sumbu kiri + garis bantu; batang diposisikan absolut (tinggi = nilai / puncak sumbu, angka di atas
+   batang TIDAK memendekkan batang); kolom bulan = tombol (hover/ketuk/fokus -> teks pojok kanan atas). Lebar kolom sumbu &
+   jarak di .rkt-grafik dan .rkt-batang-label WAJIB sama supaya label bulan lurus dgn batang. */
+.rkt-grafik-bingkai{margin:10px 12px 0;padding:10px 0}
+.rkt-grafik-kepala{display:flex;justify-content:space-between;align-items:flex-start;gap:4px 12px;flex-wrap:wrap;padding:0 12px}
+.rkt-subjudul{font-size:13px;font-weight:700;color:var(--text-primary,#0f172a)}
+.rkt-kecil{font-size:11px}
+.rkt-grafik-info{font-size:12px;font-weight:700;color:var(--rkt-biru);font-variant-numeric:tabular-nums}
+.rkt-grafik{display:grid;grid-template-columns:26px minmax(0,1fr);gap:4px;padding:20px 12px 0}
+.rkt-sumbu{position:relative;height:140px}
+.rkt-sumbu span{position:absolute;right:0;margin-bottom:-5px;font-size:10px;line-height:1;color:var(--text-secondary,#475569);font-variant-numeric:tabular-nums}
+.rkt-plot{position:relative;height:140px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;border-bottom:1px solid var(--border-color,#e2e8f0)}
+.rkt-garis-bantu{position:absolute;left:0;right:0;border-top:1px dashed var(--border-color,#e2e8f0);pointer-events:none}
+.rktBatangBtn{position:relative;height:100%;min-width:0;padding:0;margin:0;border:0;border-radius:4px;background:none;color:inherit;font:inherit;cursor:pointer}
+.rktBatangBtn[data-aktif="1"]{background:var(--rkt-sorot)}
+.rktBatangBtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:1px}
+[data-theme="dark"] .rktBatangBtn:focus-visible{outline-color:#93c5fd}
+.rkt-batang{position:absolute;left:0;right:0;bottom:0;margin:0 auto;width:min(22px,75%);background:#3b82f6;border-radius:4px 4px 0 0}
+.rktBatangBtn[data-aktif="1"] .rkt-batang{background:#1d4ed8}
 [data-theme="dark"] .rkt-batang{background:#60a5fa}
+[data-theme="dark"] .rktBatangBtn[data-aktif="1"] .rkt-batang{background:#93c5fd}
+.rkt-batang-nilai{position:absolute;left:0;right:0;margin-bottom:3px;text-align:center;font-size:10.5px;font-weight:700;line-height:1;color:var(--text-primary,#0f172a)}
+.rkt-nol{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:12px;line-height:1;color:var(--text-secondary,#475569)}
+.rkt-batang-label{display:grid;grid-template-columns:26px repeat(12,minmax(0,1fr));gap:4px;padding:5px 12px 0;font-size:10px;text-align:center;color:var(--text-primary,#0f172a)}
+.rkt-batang-label .rkt-bulan-nol{color:var(--text-secondary,#475569)}
+.rkt-catatan-grafik{font-size:10.5px;padding:6px 12px 0}
 `
+// HP: kartu 2 kolom (label boleh melipat), jarak pembungkus lebih rapat. aturanHp = @media + padanan html[data-mobile="1"]
+const CSS_REKAP_HP = aturanHp(480, `
+.rkt-latar{margin:6px}
+.rkt-kartu-baris{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 8px;gap:6px}
+.rkt-kendali{margin:0 8px 8px}
+.rkt-kotak{padding:9px 10px;gap:8px}
+.rkt-kotak .rkt-label{white-space:normal}
+.rkt-ikon{width:30px;height:30px;font-size:16px}
+.rkt-kotak .rkt-angka{font-size:18px}
+.rkt-tabel-wadah{margin:6px 8px 0}
+.rkt-grafik-bingkai{margin:8px 8px 0}
+.rkt-grafik-kepala{padding:0 8px}
+.rkt-grafik{grid-template-columns:22px minmax(0,1fr);gap:3px;padding:20px 8px 0}
+.rkt-plot{gap:3px}
+.rkt-batang-label{grid-template-columns:22px repeat(12,minmax(0,1fr));gap:3px;padding:5px 8px 0;font-size:9.5px}
+.rkt-catatan-grafik{padding:6px 8px 0}
+.rkt-waspada{margin:8px 8px 0}
+.rkt-jumlah{padding:10px 8px 0}
+`)
 const tanda = (bg: string, fg: string): CSSProperties => ({ display: 'inline-block', fontSize: 'inherit', fontWeight: 400, borderRadius: 5, padding: '0 6px', background: bg, color: fg, whiteSpace: 'nowrap' })
-const WARNA_STATUS: Record<StatusRekap, [string, string]> = {
-  'Terpacking': ['#dcfce7', '#166534'],
-  'Dalam proses': ['#dbeafe', '#1e40af'],
-  'Diarsipkan tanpa packing': ['#f1f5f9', '#475569'],
+// warna lencana status (keputusan user 10 Des): Terpacking hijau, Dalam proses abu netral, Diarsipkan tanpa packing kuning
+const WARNA_STATUS: Record<StatusRekap, 'hijau' | 'abu' | 'kuning'> = {
+  'Terpacking': 'hijau',
+  'Dalam proses': 'abu',
+  'Diarsipkan tanpa packing': 'kuning',
 }
 const KOLOM = ['No', 'Nomor WO', 'Tanggal WO', 'Nama Proyek', 'Nama Panel', 'Tipe Panel', 'QTY', 'Jumlah Cell', 'Tanggal Selesai', 'Durasi', 'Status', 'Arsip', 'Penanda data']
 const fmtAngka = (n: number) => n.toLocaleString('id-ID')
+const fmtPersen = (n: number) => n.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+/** Langkah sumbu grafik yang "rapi" (1/2/5 x 10^n, bilangan bulat, maks ±4 garis) - skala gambar saja. */
+const langkahSumbu = (maks: number) => {
+  const kasar = maks / 4, p = 10 ** Math.floor(Math.log10(kasar)), n = kasar / p
+  return Math.max(1, (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p)
+}
 
+/** Kartu ringkasan (tampilan saja): ikon Tabler dlm kotak berwarna, angka, label, catatan kuning opsional. */
+function Kotak({ warna, ikon, angka, label, catatan, garisKuning }: {
+  warna: 'biru' | 'hijau' | 'abu' | 'kuning'; ikon: string; angka: number; label: string; catatan?: string; garisKuning?: boolean
+}) {
+  return (
+    <div className={garisKuning ? 'rkt-kotak rkt-kuning' : 'rkt-kotak'} data-warna={warna}>
+      <span className="rkt-ikon" aria-hidden="true"><i className={`ti ${ikon}`} /></span>
+      <div className="rkt-isi">
+        <div className="rkt-angka">{fmtAngka(angka)}</div>
+        <div className="rkt-label">{label}</div>
+        {catatan && <span className="rkt-lencana-kecil">{catatan}</span>}
+      </div>
+    </div>
+  )
+}
 
 export function RekapTahunanTab() {
   const [muat, setMuat] = useState<{ status: 'muat' | 'ok' | 'galat'; baris: BarisRekap[]; pesan?: string }>({ status: 'muat', baris: [] })
@@ -95,6 +193,15 @@ export function RekapTahunanTab() {
   const tanpaTglTersaring = useMemo(() => terapkanSaringan(hasilTahun.tanpaTanggalPacking, saringan, nilaiKolomRekap), [hasilTahun.tanpaTanggalPacking, saringan])
   const bulanan = useMemo(() => perBulanRekap(baris), [baris])
   const maksBulan = Math.max(1, ...bulanan.map(b => b.panel))
+  // tampilan grafik saja: skala sumbu, bulan yang disorot (hover/ketuk/fokus), total utk persen di teks pojok kanan atas
+  const [sorotBulan, setSorotBulan] = useState<number | null>(null)
+  const langkahGrafik = langkahSumbu(maksBulan)
+  const puncakGrafik = Math.ceil(maksBulan / langkahGrafik) * langkahGrafik
+  const garisGrafik = Array.from({ length: puncakGrafik / langkahGrafik + 1 }, (_, i) => i * langkahGrafik)
+  const totalGrafik = bulanan.reduce((a, b) => a + b.panel, 0)
+  const teksBulan = (b: { bulan: number; panel: number }) =>
+    `${NAMA_BULAN[b.bulan - 1].slice(0, 3)}: ${fmtAngka(b.panel)} panel (${fmtPersen(totalGrafik ? (b.panel / totalGrafik) * 100 : 0)}%)`
+  const bulanSorot = sorotBulan != null ? bulanan[sorotBulan - 1] : undefined
   const cellNol = useMemo(() => muat.baris.filter(b => b.cell === 0), [muat.baris])
   const adaSaringan = Object.values(saringan).some(s => s.size > 0)
   // Tahap 3: unduh Excel = data yang sedang tampil (tahun, dasar, opsi, saringan); modul Excel & JSZip dimuat saat diklik
@@ -120,11 +227,14 @@ export function RekapTahunanTab() {
     }
   }
   const labelDasar = dasar === 'wo' ? 'tanggal WO' : 'tanggal selesai'
+  // catatan kaki & tanda * Jul: HANYA dari pilihan yang sudah ada (tahun 2026 + dasar Tanggal WO), tidak dihitung dari data
+  const catatanJuli = tahun === 2026 && dasar === 'wo'
 
   return (
     <div>
-      <style>{CSS_REKAP_TAHUNAN + CSS_AUTOFILTER}</style>
-      <div style={{ padding: '9px 13px', borderBottom: '1px solid #f0f2f5', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+      <style>{TOKEN_KARTU_STATUS + CSS_REKAP_TAHUNAN + CSS_REKAP_HP + CSS_AUTOFILTER}</style>
+      <div className="rkt-latar">
+      <div className="rkt-judul">
         <div>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary,#0f172a)' }}>Rekap Tahunan Produksi</div>
           <div className="rkt-redup" style={{ fontSize: 11 }}>Panel aktif dan arsip digabung. Data tercatat sejak {DATA_SEJAK}.</div>
@@ -143,7 +253,7 @@ export function RekapTahunanTab() {
       )}
 
       {muat.status === 'ok' && <>
-        <div className="rkt-kendali">
+        <div className="rkt-kendali rkt-panel">
           <label>Tahun
             <select value={tahun} onChange={e => gantiTahun(Number(e.target.value))}>
               {(daftarTahun.length ? daftarTahun : [tahun]).map(t => <option key={t} value={t}>{t}</option>)}
@@ -162,39 +272,67 @@ export function RekapTahunanTab() {
         </div>
 
         <div className="rkt-kartu-baris" role="group" aria-label={`Ringkasan ${tahun} berdasarkan ${labelDasar}`}>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.panel)}</div><div className="rkt-label">Jumlah panel</div></div>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.qty)}</div><div className="rkt-label">Total QTY</div></div>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.cell)}</div><div className="rkt-label">Jumlah cell{ringkas.cellBelumLengkap ? ` (${ringkas.cellBelumLengkap} panel belum lengkap)` : ''}</div></div>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.terpacking)}</div><div className="rkt-label">Terpacking</div></div>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.dalamProses)}</div><div className="rkt-label">Dalam proses</div></div>
-          {dasar === 'wo' && ringkas.tanpaPacking > 0 && <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.tanpaPacking)}</div><div className="rkt-label">Diarsipkan tanpa packing</div></div>}
-          {dasar === 'selesai' && sertakanPerkiraan && <div className="rkt-kotak rkt-kuning"><div className="rkt-angka">{fmtAngka(ringkas.tanpaPacking)}</div><div className="rkt-label">Termasuk perkiraan (diarsipkan tanpa packing)</div></div>}
-          {dasar === 'selesai' && (!sertakanPerkiraan || tanpaTglTersaring.length > 0) && <div className="rkt-kotak rkt-kuning"><div className="rkt-angka">{fmtAngka(tanpaTglTersaring.length)}</div><div className="rkt-label">Tanpa tanggal packing (tidak dihitung)</div></div>}
+          <Kotak warna="biru" ikon="ti-layout-grid" angka={ringkas.panel} label="Jumlah panel" />
+          <Kotak warna="biru" ikon="ti-stack-2" angka={ringkas.qty} label="Total QTY" />
+          <Kotak warna="biru" ikon="ti-grid-dots" angka={ringkas.cell} label="Jumlah cell"
+            catatan={ringkas.cellBelumLengkap ? `${ringkas.cellBelumLengkap} panel belum lengkap` : undefined} />
+          <Kotak warna="hijau" ikon="ti-package" angka={ringkas.terpacking} label="Terpacking" />
+          <Kotak warna="abu" ikon="ti-progress" angka={ringkas.dalamProses} label="Dalam proses" />
+          {dasar === 'wo' && ringkas.tanpaPacking > 0 && <Kotak warna="kuning" ikon="ti-archive" angka={ringkas.tanpaPacking} label="Diarsipkan tanpa packing" />}
+          {dasar === 'selesai' && sertakanPerkiraan && <Kotak warna="kuning" garisKuning ikon="ti-archive" angka={ringkas.tanpaPacking} label="Termasuk perkiraan (diarsipkan tanpa packing)" />}
+          {dasar === 'selesai' && (!sertakanPerkiraan || tanpaTglTersaring.length > 0) && <Kotak warna="kuning" garisKuning ikon="ti-alert-triangle" angka={tanpaTglTersaring.length} label="Tanpa tanggal packing (tidak dihitung)" />}
         </div>
 
-        <div role="img" aria-label={`Grafik jumlah panel per bulan ${tahun} berdasarkan ${labelDasar}: ${bulanan.map(b => `${NAMA_BULAN[b.bulan - 1]} ${b.panel}`).join(', ')}`}>
-          <div className="rkt-grafik" aria-hidden="true">
-            {bulanan.map(b => (
-              <div key={b.bulan} className="rkt-batang-wadah" title={`${NAMA_BULAN[b.bulan - 1]}: ${b.panel} panel, QTY ${b.qty}, cell ${b.cell}`}>
-                {b.panel > 0 && <span className="rkt-batang-nilai">{b.panel}</span>}
-                <div className="rkt-batang" style={{ height: `${(b.panel / maksBulan) * 100}%` }} />
-              </div>
-            ))}
+        <div className="rkt-grafik-bingkai rkt-panel">
+          <div className="rkt-grafik-kepala">
+            <div>
+              <div className="rkt-subjudul">Panel per bulan</div>
+              <div className="rkt-redup rkt-kecil">Menurut {labelDasar} {tahun}</div>
+            </div>
+            <div className="rkt-grafik-info">{bulanSorot ? teksBulan(bulanSorot) : `Total ${fmtAngka(totalGrafik)} panel`}</div>
           </div>
-          <div className="rkt-batang-label rkt-redup" aria-hidden="true">{NAMA_BULAN.map(n => <span key={n}>{n.slice(0, 3)}</span>)}</div>
-          <div className="rkt-redup" style={{ fontSize: 10.5, padding: '2px 13px 0' }}>Jumlah panel per bulan menurut {labelDasar} {tahun}.</div>
+          <div className="rkt-grafik" role="group" aria-label={`Grafik jumlah panel per bulan ${tahun} berdasarkan ${labelDasar}: ${bulanan.map(b => `${NAMA_BULAN[b.bulan - 1]} ${b.panel}`).join(', ')}`}>
+            <div className="rkt-sumbu" aria-hidden="true">
+              {garisGrafik.map(v => <span key={v} style={{ bottom: `${(v / puncakGrafik) * 100}%` }}>{fmtAngka(v)}</span>)}
+            </div>
+            <div className="rkt-plot" onMouseLeave={() => setSorotBulan(null)}>
+              {garisGrafik.slice(1).map(v => <span key={v} className="rkt-garis-bantu" style={{ bottom: `${(v / puncakGrafik) * 100}%` }} aria-hidden="true" />)}
+              {bulanan.map(b => {
+                const tinggi = (b.panel / puncakGrafik) * 100
+                return (
+                  <button key={b.bulan} type="button" className="rktBatangBtn" data-aktif={sorotBulan === b.bulan ? '1' : undefined}
+                    aria-label={teksBulan(b)} title={`${NAMA_BULAN[b.bulan - 1]}: ${b.panel} panel, QTY ${b.qty}, cell ${b.cell}`}
+                    onMouseEnter={() => setSorotBulan(b.bulan)} onFocus={() => setSorotBulan(b.bulan)} onBlur={() => setSorotBulan(null)}
+                    onClick={() => setSorotBulan(b.bulan)}>
+                    {b.panel > 0
+                      ? <><span className="rkt-batang" style={{ height: `${tinggi}%` }} /><span className="rkt-batang-nilai" style={{ bottom: `${tinggi}%` }}>{fmtAngka(b.panel)}</span></>
+                      : <span className="rkt-nol" aria-hidden="true">–</span>}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div className="rkt-batang-label" aria-hidden="true">
+            <span />
+            {bulanan.map(b => <span key={b.bulan} className={b.panel === 0 ? 'rkt-bulan-nol' : undefined}>{NAMA_BULAN[b.bulan - 1].slice(0, 3)}{catatanJuli && b.bulan === 7 ? '*' : ''}</span>)}
+          </div>
+          {catatanJuli && <div className="rkt-redup rkt-catatan-grafik">* Jan sampai Jun belum ada data. Data Jul 2026 memakai tanggal input awal.</div>}
         </div>
 
         {cellNol.length > 0 && (
-          <details style={{ margin: '10px 13px 0', fontSize: 12 }}>
-            <summary className="rkt-ringkas rkt-peringatan">{cellNol.length} panel dengan jumlah cell 0 (perlu dicek, semua tahun)</summary>
-            <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: 'var(--text-primary,#1e293b)' }}>
+          <details className="rkt-waspada">
+            <summary className="rkt-ringkas">
+              <i className="ti ti-alert-triangle rkt-waspada-ikon" aria-hidden="true" />
+              <span className="rkt-waspada-teks">{cellNol.length} panel dengan jumlah cell 0 (perlu dicek, semua tahun)</span>
+              <span className="rkt-waspada-aksi">Lihat daftar <i className="ti ti-chevron-down" aria-hidden="true" /></span>
+            </summary>
+            <ul className="rkt-waspada-daftar">
               {cellNol.map(b => <li key={b.id}>WO {b.noWo || '-'} · {b.nama}{b.arsip ? ' (arsip)' : ''}</li>)}
             </ul>
           </details>
         )}
-        <div className="rkt-redup" style={{ fontSize: 11, padding: '8px 13px 0' }}>Menampilkan {baris.length} dari {hasilTahun.baris.length} panel ({tahun}, {labelDasar}).</div>
-        <div style={{ overflowX: 'auto', marginTop: 6, minHeight: 320 }}>
+        <div className="rkt-redup rkt-jumlah">Menampilkan {baris.length} dari {hasilTahun.baris.length} panel ({tahun}, {labelDasar}).</div>
+        <div className="rkt-tabel-wadah rkt-panel">
           <table className="rkt-tabel">
             <caption className="rkt-sr">Rekap Tahunan Produksi {tahun} berdasarkan {labelDasar}: {baris.length} panel</caption>
             <thead><tr>
@@ -214,7 +352,6 @@ export function RekapTahunanTab() {
             <tbody>
               {baris.length === 0 && <tr><td colSpan={KOLOM.length} style={{ padding: 24 }}>Tidak ada data untuk pilihan ini</td></tr>}
               {baris.map((b, i) => {
-                const [bg, fg] = WARNA_STATUS[b.status]
                 return (
                   <tr key={b.id}>
                     <td>{i + 1}</td>
@@ -236,7 +373,7 @@ export function RekapTahunanTab() {
                       {b.tglSelesai ? fmtTglRekap(b.tglSelesai) : b.perkiraanDipakai ? <>{fmtTglRekap(b.tglPerkiraan)} <span style={tanda('#fef3c7', '#92400e')}>({b.sumberSelesai.toLowerCase()})</span></> : '-'}
                     </td>
                     <td className="rkt-nw">{b.durasiHari != null ? `${b.durasiHari} hari` : '-'}</td>
-                    <td><span style={tanda(bg, fg)}>{b.status}</span></td>
+                    <td><span className="rkt-lencana" data-warna={WARNA_STATUS[b.status]}>{b.status}</span></td>
                     <td>{b.arsip ? 'Arsip' : '-'}</td>
                     <td style={{ minWidth: 180 }}>{b.penanda.join(' · ')}</td>
                   </tr>
@@ -246,6 +383,7 @@ export function RekapTahunanTab() {
           </table>
         </div>
       </>}
+      </div>
     </div>
   )
 }
