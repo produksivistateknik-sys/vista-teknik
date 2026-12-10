@@ -12,6 +12,8 @@ import {
 import { hariIniWib } from '../lib/tanggalWib'
 import { AutoFilterKolom } from './ui/AutoFilterKolom'
 import { CSS_AUTOFILTER, terapkanSaringan, type SaringanKolom } from '../lib/autoFilter'
+import { TOKEN_KARTU_STATUS } from '../styles/tokenKartuStatus'
+import { aturanHp } from '../styles/responsif'
 
 const CSS_REKAP_TAHUNAN = `
 /* PERCANTIK (10 Des 2026) - pembungkus .rkt-latar: token --rkt-* HANYA di lingkup ini (bukan :root). Pembungkus & kotak di
@@ -51,11 +53,22 @@ const CSS_REKAP_TAHUNAN = `
 .rkt-kendali{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:10px 13px;margin:0 12px 10px;font-size:12px}
 .rkt-kendali label{display:inline-flex;align-items:center;gap:6px;min-height:36px}
 .rkt-kendali select{height:32px;border:1px solid #cbd5e1;border-radius:6px;padding:0 8px;font-size:12px;font-family:inherit}
-.rkt-kartu-baris{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:0 13px}
-.rkt-kotak{border:1px solid var(--border-color,#e2e8f0);border-radius:10px;padding:9px 11px;background:var(--card-bg,#fff)}
-.rkt-kotak .rkt-angka{font-size:19px;font-weight:800;color:var(--text-primary,#0f172a)}
-.rkt-kotak .rkt-label{font-size:11px;color:var(--text-secondary,#64748b);font-weight:600}
+.rkt-kendali label{max-width:100%}
+.rkt-kendali select{max-width:100%;min-width:0}
+/* kartu ringkasan: ikon dlm kotak berwarna (data-warna) + angka + label; tinggi seragam per baris (grid-auto-rows:1fr) */
+.rkt-kartu-baris{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));grid-auto-rows:1fr;gap:8px;padding:0 12px}
+.rkt-kotak{display:flex;align-items:center;gap:10px;min-width:0;border:1px solid var(--border-color,#e2e8f0);border-radius:10px;padding:10px 12px;background:var(--card-bg,#fff)}
+.rkt-kotak[data-warna="biru"]{--rkt-ikon-bg:var(--rkt-biru-soft);--rkt-ikon-fg:var(--rkt-biru)}
+.rkt-kotak[data-warna="hijau"]{--rkt-ikon-bg:var(--ks-done-soft);--rkt-ikon-fg:var(--ks-done)}
+.rkt-kotak[data-warna="abu"]{--rkt-ikon-bg:var(--bg-tertiary,#f1f5f9);--rkt-ikon-fg:var(--text-secondary,#475569)}
+.rkt-kotak[data-warna="kuning"]{--rkt-ikon-bg:var(--ks-penting-soft);--rkt-ikon-fg:var(--ks-penting)}
+.rkt-ikon{flex:none;width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--rkt-ikon-bg);color:var(--rkt-ikon-fg)}
+.rkt-isi{min-width:0}
+.rkt-kotak .rkt-angka{font-size:20px;font-weight:800;line-height:1.15;color:var(--text-primary,#0f172a)}
+.rkt-kotak .rkt-label{font-size:11.5px;line-height:1.3;color:var(--text-secondary,#475569);font-weight:600;white-space:nowrap}
+.rkt-kotak.rkt-kuning .rkt-label{white-space:normal}
 .rkt-kotak.rkt-kuning{border-color:#fcd34d}
+.rkt-lencana-kecil{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.5;background:var(--ks-penting-soft);color:var(--ks-penting)}
 .rkt-grafik{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:150px;padding:10px 13px 0}
 .rkt-batang-wadah{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
 .rkt-batang{width:70%;max-width:34px;background:#3b82f6;border-radius:4px 4px 0 0;min-height:2px}
@@ -63,6 +76,17 @@ const CSS_REKAP_TAHUNAN = `
 .rkt-batang-label{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;padding:3px 13px 0;font-size:10px;text-align:center}
 [data-theme="dark"] .rkt-batang{background:#60a5fa}
 `
+// HP: kartu 2 kolom (label boleh melipat), jarak pembungkus lebih rapat. aturanHp = @media + padanan html[data-mobile="1"]
+const CSS_REKAP_HP = aturanHp(480, `
+.rkt-latar{margin:6px}
+.rkt-kartu-baris{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 8px;gap:6px}
+.rkt-kendali{margin:0 8px 8px}
+.rkt-kotak{padding:9px 10px;gap:8px}
+.rkt-kotak .rkt-label{white-space:normal}
+.rkt-ikon{width:30px;height:30px;font-size:16px}
+.rkt-kotak .rkt-angka{font-size:18px}
+.rkt-tabel-wadah{margin:6px 8px 0}
+`)
 const tanda = (bg: string, fg: string): CSSProperties => ({ display: 'inline-block', fontSize: 'inherit', fontWeight: 400, borderRadius: 5, padding: '0 6px', background: bg, color: fg, whiteSpace: 'nowrap' })
 const WARNA_STATUS: Record<StatusRekap, [string, string]> = {
   'Terpacking': ['#dcfce7', '#166534'],
@@ -72,6 +96,21 @@ const WARNA_STATUS: Record<StatusRekap, [string, string]> = {
 const KOLOM = ['No', 'Nomor WO', 'Tanggal WO', 'Nama Proyek', 'Nama Panel', 'Tipe Panel', 'QTY', 'Jumlah Cell', 'Tanggal Selesai', 'Durasi', 'Status', 'Arsip', 'Penanda data']
 const fmtAngka = (n: number) => n.toLocaleString('id-ID')
 
+/** Kartu ringkasan (tampilan saja): ikon Tabler dlm kotak berwarna, angka, label, catatan kuning opsional. */
+function Kotak({ warna, ikon, angka, label, catatan, garisKuning }: {
+  warna: 'biru' | 'hijau' | 'abu' | 'kuning'; ikon: string; angka: number; label: string; catatan?: string; garisKuning?: boolean
+}) {
+  return (
+    <div className={garisKuning ? 'rkt-kotak rkt-kuning' : 'rkt-kotak'} data-warna={warna}>
+      <span className="rkt-ikon" aria-hidden="true"><i className={`ti ${ikon}`} /></span>
+      <div className="rkt-isi">
+        <div className="rkt-angka">{fmtAngka(angka)}</div>
+        <div className="rkt-label">{label}</div>
+        {catatan && <span className="rkt-lencana-kecil">{catatan}</span>}
+      </div>
+    </div>
+  )
+}
 
 export function RekapTahunanTab() {
   const [muat, setMuat] = useState<{ status: 'muat' | 'ok' | 'galat'; baris: BarisRekap[]; pesan?: string }>({ status: 'muat', baris: [] })
@@ -133,7 +172,7 @@ export function RekapTahunanTab() {
 
   return (
     <div>
-      <style>{CSS_REKAP_TAHUNAN + CSS_AUTOFILTER}</style>
+      <style>{TOKEN_KARTU_STATUS + CSS_REKAP_TAHUNAN + CSS_REKAP_HP + CSS_AUTOFILTER}</style>
       <div className="rkt-latar">
       <div className="rkt-judul">
         <div>
@@ -173,14 +212,15 @@ export function RekapTahunanTab() {
         </div>
 
         <div className="rkt-kartu-baris" role="group" aria-label={`Ringkasan ${tahun} berdasarkan ${labelDasar}`}>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.panel)}</div><div className="rkt-label">Jumlah panel</div></div>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.qty)}</div><div className="rkt-label">Total QTY</div></div>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.cell)}</div><div className="rkt-label">Jumlah cell{ringkas.cellBelumLengkap ? ` (${ringkas.cellBelumLengkap} panel belum lengkap)` : ''}</div></div>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.terpacking)}</div><div className="rkt-label">Terpacking</div></div>
-          <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.dalamProses)}</div><div className="rkt-label">Dalam proses</div></div>
-          {dasar === 'wo' && ringkas.tanpaPacking > 0 && <div className="rkt-kotak"><div className="rkt-angka">{fmtAngka(ringkas.tanpaPacking)}</div><div className="rkt-label">Diarsipkan tanpa packing</div></div>}
-          {dasar === 'selesai' && sertakanPerkiraan && <div className="rkt-kotak rkt-kuning"><div className="rkt-angka">{fmtAngka(ringkas.tanpaPacking)}</div><div className="rkt-label">Termasuk perkiraan (diarsipkan tanpa packing)</div></div>}
-          {dasar === 'selesai' && (!sertakanPerkiraan || tanpaTglTersaring.length > 0) && <div className="rkt-kotak rkt-kuning"><div className="rkt-angka">{fmtAngka(tanpaTglTersaring.length)}</div><div className="rkt-label">Tanpa tanggal packing (tidak dihitung)</div></div>}
+          <Kotak warna="biru" ikon="ti-layout-grid" angka={ringkas.panel} label="Jumlah panel" />
+          <Kotak warna="biru" ikon="ti-stack-2" angka={ringkas.qty} label="Total QTY" />
+          <Kotak warna="biru" ikon="ti-grid-dots" angka={ringkas.cell} label="Jumlah cell"
+            catatan={ringkas.cellBelumLengkap ? `${ringkas.cellBelumLengkap} panel belum lengkap` : undefined} />
+          <Kotak warna="hijau" ikon="ti-package" angka={ringkas.terpacking} label="Terpacking" />
+          <Kotak warna="abu" ikon="ti-progress" angka={ringkas.dalamProses} label="Dalam proses" />
+          {dasar === 'wo' && ringkas.tanpaPacking > 0 && <Kotak warna="kuning" ikon="ti-archive" angka={ringkas.tanpaPacking} label="Diarsipkan tanpa packing" />}
+          {dasar === 'selesai' && sertakanPerkiraan && <Kotak warna="kuning" garisKuning ikon="ti-archive" angka={ringkas.tanpaPacking} label="Termasuk perkiraan (diarsipkan tanpa packing)" />}
+          {dasar === 'selesai' && (!sertakanPerkiraan || tanpaTglTersaring.length > 0) && <Kotak warna="kuning" garisKuning ikon="ti-alert-triangle" angka={tanpaTglTersaring.length} label="Tanpa tanggal packing (tidak dihitung)" />}
         </div>
 
         <div role="img" aria-label={`Grafik jumlah panel per bulan ${tahun} berdasarkan ${labelDasar}: ${bulanan.map(b => `${NAMA_BULAN[b.bulan - 1]} ${b.panel}`).join(', ')}`}>
