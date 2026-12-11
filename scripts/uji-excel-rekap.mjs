@@ -37,9 +37,10 @@ let benih = 7
 const acak = () => (benih = (benih * 1103515245 + 12345) % 2147483648) / 2147483648
 const pilih = a => a[Math.floor(acak() * a.length)]
 const PROYEK = ['WELTES BRT-MED', 'CIMORY CITEURE', 'AYANA', 'Proyek *bintang? ~ =<>', 'ayana ', 'PT SANGAT PANJANG SEKALI NAMA PROYEKNYA UNTUK UJI LIPAT TEKS', '']
-const NAMA = ['PANEL PP.AB.01', 'LP-GDFG', 'CAPACITOR BANK 400 KVAR DENGAN NAMA PANEL YANG SANGAT PANJANG UNTUK MENGUJI LIPAT', 'PLAT BUSBAR 4OO A', 'MDP & SDP "utama"']
+const NAMA = ['PANEL PP.AB.01', 'LP-GDFG', 'CAPACITOR BANK 400 KVAR DENGAN NAMA PANEL YANG SANGAT PANJANG UNTUK MENGUJI LIPAT', 'PLAT BUSBAR 4OO A', 'MDP & SDP "utama"',
+  'PANEL DUA BARIS\nBARIS KEDUA\n\nBARIS KEEMPAT', 'SANGAT PANJANG '.repeat(400)] // K4 baris baru, K3 batas 409 pt
 const tgl = (b, h) => `2026-${String(b).padStart(2, '0')}-${String(h).padStart(2, '0')}`
-function tiruan(n, dasar) {
+function tiruan(n, dasar, ketSaringan) {
   benih = 7 + n
   const baris = []
   for (let i = 0; i < n; i++) {
@@ -58,7 +59,7 @@ function tiruan(n, dasar) {
     const tglDasar = dasar === 'wo' ? tglWo : tglSelesai || (perkiraanDipakai ? tglPerkiraan : '')
     baris.push({ ...b, tglDasar: tglDasar || tgl(12, 31), perkiraanDipakai })
   }
-  return { baris, semua: [...baris, ...baris.slice(0, 3).map(b => ({ ...b, cell: 0 }))], tahun: 2026, dasar, sertakanPerkiraan: true, keteranganSaringan: n ? 'Saringan: Status = Dalam proses.' : '', diunduhPada: '10 Des 2026 09.00 WIB' }
+  return { baris, semua: [...baris, ...baris.slice(0, 3).map(b => ({ ...b, cell: 0 }))], tahun: 2026, dasar, sertakanPerkiraan: true, keteranganSaringan: ketSaringan ?? (n ? 'Saringan: Status = Dalam proses.' : ''), diunduhPada: '10 Des 2026 09.00 WIB' }
 }
 
 // ── 3. Pembantu XML ──
@@ -132,15 +133,38 @@ async function uji(label, opsi) {
     sel[i] = { m: bacaSel(d), d }
   }
 
-  // tinggi baris data Daftar Panel = maks(21, ceil(len*0,88/lebar)*15+6) dihitung ulang dari isi sheet
+  // tinggi baris data Daftar Panel = min(409, maks(21, baris*15+6)); baris = jumlah per potongan '\n' (min 1) dari ceil(len*0,88/lebar)
+  // (K3/K4 11 Des) - dihitung ulang dari isi sheet
+  const jmlBaris = (teks, w) => teks.split('\n').reduce((x, p) => x + Math.max(1, Math.ceil([...p].length * 0.88 / w)), 0)
   const d1 = sel[0].d, lebar1 = semuaTag(d1, 'col').map(c => +c.getAttribute('width'))
-  for (const r of semuaTag(d1, 'row')) {
-    const no = +r.getAttribute('r'); if (no < 5) continue
-    let n = 1
-    for (const c of Array.from(r.getElementsByTagNameNS(NS, 'c'))) { const t = c.getElementsByTagNameNS(NS, 't')[0]; if (t?.textContent) n = Math.max(n, Math.ceil([...t.textContent].length * 0.88 / lebar1[kolNo(c.getAttribute('r').match(/[A-Z]+/)[0]) - 1])) }
-    cek(+r.getAttribute('ht') === Math.max(21, n * 15 + 6), `Daftar Panel r${no}: ht ${r.getAttribute('ht')} != ${Math.max(21, n * 15 + 6)}`)
+  const gabung1 = semuaTag(d1, 'mergeCell').map(m => m.getAttribute('ref'))
+  if (opsi.baris.length === 0) {
+    // K1: pesan "Tidak ada data" digabung A5:P5, tinggi 21
+    cek(gabung1.join() === 'A5:P5', `Daftar Panel kosong: mergeCell ${gabung1} != A5:P5`)
+    cek(semuaTag(d1, 'row').find(r => r.getAttribute('r') === '5')?.getAttribute('ht') === '21', 'Daftar Panel kosong: tinggi baris pesan bukan 21')
+  } else {
+    cek(gabung1.length === 0, `Daftar Panel berisi data tidak boleh punya mergeCell (${gabung1})`)
+    let maks = 0, adaBaruBaris = false
+    for (const r of semuaTag(d1, 'row')) {
+      const no = +r.getAttribute('r'); if (no < 5) continue
+      let n = 1
+      for (const c of Array.from(r.getElementsByTagNameNS(NS, 'c'))) { const t = c.getElementsByTagNameNS(NS, 't')[0]; if (t?.textContent) { adaBaruBaris ||= t.textContent.includes('\n'); n = Math.max(n, jmlBaris(t.textContent, lebar1[kolNo(c.getAttribute('r').match(/[A-Z]+/)[0]) - 1])) } }
+      const harap = Math.min(409, Math.max(21, n * 15 + 6)); maks = Math.max(maks, +r.getAttribute('ht'))
+      cek(+r.getAttribute('ht') === harap, `Daftar Panel r${no}: ht ${r.getAttribute('ht')} != ${harap}`)
+    }
+    cek(maks <= 409, `tinggi baris ${maks} > 409`)
+    if (opsi.baris.length >= 330) { cek(maks === 409, `data teks sangat panjang harus dibatasi 409 (maks ${maks})`); cek(adaBaruBaris, 'data uji tidak memuat baris baru') }
   }
   cek(semuaTag(d1, 'row').find(r => r.getAttribute('r') === '4')?.getAttribute('ht') === '38', 'tinggi header Daftar Panel bukan 38')
+
+  // K2: keterangan Per Proyek (A2:F2) - muat sebaris di kolom tampak A..E -> gaya ket & tinggi 16; tidak muat -> lipat & tinggi max(30, baris*15)
+  {
+    const dP = sel[2].d, lebarP = semuaTag(dP, 'col').slice(0, 5).reduce((x, c) => x + +c.getAttribute('width'), 0)
+    const r2 = semuaTag(dP, 'row').find(r => r.getAttribute('r') === '2'), teks = r2?.getElementsByTagNameNS(NS, 't')[0]?.textContent ?? ''
+    const nb = jmlBaris(teks, lebarP), xf = anak(semuaTag(st, 'cellXfs')[0])[sel[2].m.get('A2').s]
+    const lipat = xf.getElementsByTagName('alignment')[0]?.getAttribute('wrapText') === '1'
+    cek(nb > 1 ? lipat && +r2.getAttribute('ht') === Math.min(409, Math.max(30, nb * 15)) : !lipat && r2.getAttribute('ht') === '16', `Per Proyek keterangan: baris ${nb}, lipat ${lipat}, ht ${r2?.getAttribute('ht')}`)
+  }
 
   // cache rumus = hitung ulang JS dari kolom Daftar Panel (H qty, I cell, O dasar, Q kode proyek, R kode WO)
   const D = sel[0].m, n = opsi.baris.length, akhir = 4 + Math.max(1, n)
@@ -170,8 +194,16 @@ async function uji(label, opsi) {
     const h = hitung(c.f, sel[i].m)
     cek(h !== undefined, `${sheets[i].nama} ${ref}: bentuk rumus tak dikenal ${c.f}`)
     cek(typeof c.v === 'number' && c.v === h, `${sheets[i].nama} ${ref}: cache ${c.v} != hitung ulang ${h}`)
+    // setiap rentang Daftar Panel di rumus mana pun berakhir tepat di baris data terakhir (tanpa angka tetap)
+    for (const m of c.f.matchAll(/'Daftar Panel'!\$[A-Z]+\$(\d+):\$[A-Z]+\$(\d+)/g)) cek(+m[1] === 5 && +m[2] === akhir, `${sheets[i].nama} ${ref}: rentang $${m[1]}:$${m[2]} != 5:${akhir}`)
   }
-  cek(nRumus >= 39, `jumlah rumus ${nRumus} terlalu sedikit`)
+  // jumlah proyek dihitung MANDIRI dari data masukan (normalisasi sama: trim, spasi tunggal, huruf kecil; kosong = '-')
+  const nProyekHarap = new Set(opsi.baris.map(b => (b.proyek || '-').trim().replace(/\s+/g, ' ').toLowerCase())).size
+  const nProyekSheet = [...sel[2].m.keys()].filter(r => /^A\d+$/.test(r) && +r.slice(1) > 4).length - 1 - (nProyekHarap === 0 ? 1 : 0)
+  cek(nProyekSheet === nProyekHarap, `Per Proyek: ${nProyekSheet} proyek != data ${nProyekHarap}`)
+  // jumlah rumus TEPAT: Ringkasan 12 bulan x 3 + 3 Total; Per Proyek 4 per proyek + 4 Total
+  const nRumusHarap = (12 * 3 + 3) + (nProyekHarap * 4 + 4)
+  cek(nRumus === nRumusHarap, `jumlah rumus ${nRumus} != ${nRumusHarap}`)
 
   // gaya status & kuning (cari xf menurut tampilannya, bukan indeks tetap)
   const fonts = anak(semuaTag(st, 'fonts')[0]), fills = anak(semuaTag(st, 'fills')[0]), xfs = anak(semuaTag(st, 'cellXfs')[0])
@@ -259,7 +291,9 @@ async function bandingContoh(fileContoh, hasil) {
 const sumber = fs.readFileSync(path.join(AKAR, 'src/lib/rekapTahunanExcel.ts'), 'utf8')
 cek(!/\b33[0-9]\b/.test(sumber), 'ada angka tetap jumlah baris (33x) di rekapTahunanExcel.ts')
 let h330
-for (const n of [0, 1, 330]) for (const dasar of ['wo', 'selesai']) { const h = await uji(`${n} baris, dasar ${dasar}`, tiruan(n, dasar)); if (n === 330 && dasar === 'wo') h330 = h }
+for (const n of [0, 1, 57, 330]) for (const dasar of ['wo', 'selesai']) { const h = await uji(`${n} baris, dasar ${dasar}`, tiruan(n, dasar)); if (n === 330 && dasar === 'wo') h330 = h }
+// K2: keterangan saringan panjang (banyak kolom tersaring) -> Per Proyek A2 dilipat
+await uji('57 baris, keterangan saringan panjang', tiruan(57, 'wo', 'Bulan: Oktober. Saringan kolom aktif: ' + ['Nomor WO', 'Nama Proyek', 'Tipe Panel', 'Status', 'Arsip', 'Sumber tanggal'].map(k => `${k} (12 nilai disembunyikan)`).join('; ') + '.'))
 const contoh = process.argv[2]
 if (contoh) { if (fs.existsSync(contoh)) await bandingContoh(contoh, h330); else { gagal++; console.log('  GAGAL: berkas contoh tidak ada:', contoh) } }
 console.log(`\nTAHAP ${TAHAP}: ${lulus} lulus, ${gagal} gagal`)

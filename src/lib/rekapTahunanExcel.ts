@@ -77,16 +77,18 @@ type Sel = { v?: string | number | null; f?: string; s?: NamaGaya }
 
 // Tinggi baris (sama persis dgn contoh): baris teks per sel = ceil(panjang x 0,88 / lebar kolom), ambil terbesar;
 // tinggi = maks(21, baris x 15 + 6). Hanya sel teks (angka/tanggal tidak melipat).
+// 11 Des (K3/K4): teks ber-baris-baru dihitung per potongan (tiap potongan min 1 baris); tinggi dibatasi 409 pt (batas Excel).
+const TINGGI_MAKS = 409
+const jmlBaris = (teks: string, lebar: number) => teks.split('\n').reduce((n, pot) => n + Math.max(1, Math.ceil([...pot].length * 0.88 / lebar)), 0)
 const tinggiBarisData = (r: Sel[], lebar: number[]) => {
   let n = 1
-  r.forEach((c, j) => { if (typeof c.v === 'string' && !c.f && c.v) n = Math.max(n, Math.ceil([...c.v].length * 0.88 / (lebar[j] || 10))) })
-  return Math.max(21, n * 15 + 6)
+  r.forEach((c, j) => { if (typeof c.v === 'string' && !c.f && c.v) n = Math.max(n, jmlBaris(c.v, lebar[j] || 10)) })
+  return Math.min(TINGGI_MAKS, Math.max(21, n * 15 + 6))
 }
 // Keterangan/catatan (font 10) di sel gabungan yg melipat: tinggi contoh 30 (keterangan, 2 baris x 15) & 44 (catatan, 3 baris x 13 + 5);
 // dinaikkan hanya bila teksnya lebih panjang dari yg muat.
-const jmlBaris = (teks: string, lebarTotal: number) => Math.ceil([...teks].length * 0.88 / lebarTotal)
-const tinggiKetLipat = (teks: string, lebarTotal: number) => Math.max(30, jmlBaris(teks, lebarTotal) * 15)
-const tinggiCatatan = (teks: string, lebarTotal: number) => Math.max(44, jmlBaris(teks, lebarTotal) * 13 + 5)
+const tinggiKetLipat = (teks: string, lebarTotal: number) => Math.min(TINGGI_MAKS, Math.max(30, jmlBaris(teks, lebarTotal) * 15))
+const tinggiCatatan = (teks: string, lebarTotal: number) => Math.min(TINGGI_MAKS, Math.max(44, jmlBaris(teks, lebarTotal) * 13 + 5))
 const GAYA_STATUS: Record<BarisRekap['status'], NamaGaya> = { 'Terpacking': 'stTerpacking', 'Dalam proses': 'stProses', 'Diarsipkan tanpa packing': 'stArsip' }
 // Lebar kolom = <cols> contoh (Daftar Panel F=44, P=48)
 const LEBAR = { daftar: [6, 11, 13, 21, 26, 44, 13, 7, 11, 14, 23, 10, 25, 8, 13, 48, 9, 8], ringkas: [16, 15, 13, 14], proyek: [30, 12, 13, 12, 13, 12], cellNol: [6, 11, 40, 26, 13, 9] }
@@ -211,6 +213,7 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
       { v: kodeProyek.get(normal(b.proyek || '-'))! }, { v: kodeWoDari(b.noWo) },
     ])
   })
+  // K1 (11 Des): tanpa data -> pesan digabung selebar kolom tampak (A..P), tinggi 21 (tidak melipat di kolom No yg sempit)
   if (n === 0) daftar.push([{ v: 'Tidak ada data untuk pilihan ini.' }])
 
   // 2. Ringkasan Bulanan (rumus membaca Daftar Panel; bulan menurut kolom Tanggal dasar)
@@ -280,13 +283,19 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
   const tinggiRingkas: Record<number, number> = { ...tetap(T_HEADER, tinggiKetLipat(ringkas[1][0].v as string, lebarR)) }
   const gabungRingkas = ['A2:D2']
   for (let i = iCatatan; i < ringkas.length; i++) { tinggiRingkas[i] = tinggiCatatan(ringkas[i][0].v as string, lebarR); gabungRingkas.push(`A${i + 1}:D${i + 1}`) }
+  // K2 (11 Des): keterangan Per Proyek (gabungan A2:F2) dilipat bila tidak muat sebaris di kolom tampak A..E; bila muat tetap
+  // gaya & tinggi contoh (ket, 16)
+  const lebarP = jumlah(LEBAR.proyek.slice(0, 5)), ketP = perProyek[1][0].v as string
+  const lipatP = jmlBaris(ketP, lebarP) > 1
+  if (lipatP) perProyek[1][0].s = 'ketLipat'
+  const tinggiDaftar: Record<number, number> = n === 0 ? { ...tetap(T_HEADER_DAFTAR), [BARIS_HEADER]: 21 } : tetap(T_HEADER_DAFTAR)
   const sheets: (OpsiSheet & { nama: string; baris: Sel[][] })[] = [
     // AutoFilter: Daftar Panel A..P (Q/R kolom bantu tersembunyi), Per Proyek sampai baris proyek terakhir (tanpa Total)
-    { nama: 'Daftar Panel', baris: daftar, lebar: LEBAR.daftar, bekuBaris: BARIS_HEADER, bekuKolom: 2, tabelDari: H, tabelSampai: daftar.length, tinggi: tetap(T_HEADER_DAFTAR),
-      tab: TAB.daftar, orientasi: 'landscape', filter: { kolom: 16, sampai: akhir }, sembunyi: [17, 18] },
+    { nama: 'Daftar Panel', baris: daftar, lebar: LEBAR.daftar, bekuBaris: BARIS_HEADER, bekuKolom: 2, tabelDari: H, tabelSampai: daftar.length, tinggi: tinggiDaftar,
+      gabung: n === 0 ? [`A${BARIS_HEADER + 1}:P${BARIS_HEADER + 1}`] : undefined, tab: TAB.daftar, orientasi: 'landscape', filter: { kolom: 16, sampai: akhir }, sembunyi: [17, 18] },
     { nama: 'Ringkasan Bulanan', baris: ringkas, lebar: LEBAR.ringkas, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: BARIS_HEADER + 13, tinggi: tinggiRingkas, gabung: gabungRingkas,
       tab: TAB.ringkas, orientasi: 'portrait' },
-    { nama: 'Per Proyek', baris: perProyek, lebar: LEBAR.proyek, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: perProyek.length, tinggi: tetap(T_HEADER), gabung: ['A2:F2'],
+    { nama: 'Per Proyek', baris: perProyek, lebar: LEBAR.proyek, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: perProyek.length, tinggi: tetap(T_HEADER, lipatP ? tinggiKetLipat(ketP, lebarP) : T_KET), gabung: ['A2:F2'],
       tab: TAB.ringkas, orientasi: 'portrait', filter: { kolom: 6, sampai: pAkhir }, sembunyi: [6] },
     { nama: 'Cell 0 perlu dicek', baris: cellNol, lebar: LEBAR.cellNol, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: cellNol.length, tinggi: tetap(T_HEADER), gabung: ['A2:F2'],
       tab: TAB.cellNol, orientasi: 'portrait', filter: { kolom: 6, sampai: BARIS_HEADER + Math.max(1, nol.length) } },
