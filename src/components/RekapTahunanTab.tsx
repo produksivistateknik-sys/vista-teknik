@@ -140,6 +140,7 @@ const CSS_REKAP_HP = aturanHp(480, `
 .rkt-latar{margin:6px}
 .rkt-kartu-baris{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 8px;gap:6px}
 .rkt-kendali{margin:0 8px 8px}
+.rkt-kendali label{min-height:40px}
 .rkt-kendali select{height:40px}
 .rktUnduhBtn{min-height:40px}
 .rkt-kotak{padding:9px 10px;gap:8px}
@@ -431,7 +432,9 @@ export function RekapTahunanTab() {
             </ul>
           </details>
         )}
-        <div className="rkt-redup rkt-jumlah">Menampilkan {baris.length} dari {barisBln.length} panel ({namaBulan && `${namaBulan} `}{tahun}, {labelDasar}).</div>
+        <div className="rkt-redup rkt-jumlah">Menampilkan {baris.length} dari {barisBln.length} panel ({namaBulan && `${namaBulan} `}{tahun}, {labelDasar}).
+          {/* petunjuk M1: daftar pilihan AutoFilter = nilai setahun (sebaris dgn teks jumlah, tidak menambah baris tata letak) */}
+          {bulan !== SEMUA_BULAN && <span className="rkt-petunjuk-saringan"> Daftar filter memuat nilai seluruh tahun {tahun}.</span>}</div>
         <div className="rkt-tabel-wadah rkt-panel">
           <table className="rkt-tabel">
             <caption className="rkt-sr">Rekap Tahunan Produksi {namaBulan && `${namaBulan} `}{tahun} berdasarkan {labelDasar}: {baris.length} panel</caption>
