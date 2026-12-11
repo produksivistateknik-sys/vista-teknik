@@ -62,10 +62,10 @@ function tiruan(n, dasar, ketKolom, bulan) {
     baris.push({ ...b, tglDasar: tglDasar || tgl(12, 31), perkiraanDipakai })
   }
   // Terpacking per bulan (tanggal packing 2026) - tiruan sumber tab; ditambah 2 panel "WO 2025 dipacking 2026" yang TIDAK ada di baris
-  const tpb = Array.from({ length: 12 }, (_, i) => ({ bulan: i + 1, terpacking: 0, panel: 0, nonPanel: 0, qty: 0 }))
+  const tpb = Array.from({ length: 12 }, (_, i) => ({ bulan: i + 1, terpacking: 0, qtyPanel: 0, qtyNonPanel: 0, qty: 0 }))
   for (const b of [...baris, ...(n ? [{ status: 'Terpacking', tglSelesai: '2026-01-05', tipe: 'FS', qty: 2 }, { status: 'Terpacking', tglSelesai: '2026-01-09', tipe: 'busbar ', qty: 3 }] : [])]) {
     if (b.status !== 'Terpacking' || !b.tglSelesai.startsWith('2026')) continue
-    const x = tpb[+b.tglSelesai.slice(5, 7) - 1]; x.terpacking++; if ((b.tipe ?? '').trim().toUpperCase() === 'BUSBAR') x.nonPanel++; else x.panel++; x.qty += b.qty ?? 0
+    const x = tpb[+b.tglSelesai.slice(5, 7) - 1]; x.terpacking++; const q = b.qty ?? 0; if ((b.tipe ?? '').trim().toUpperCase() === 'BUSBAR') x.qtyNonPanel += q; else x.qtyPanel += q; x.qty += q
   }
   const kk = ketKolom ?? (n ? 'Saringan kolom aktif: Status (1 nilai disembunyikan).' : 'Tanpa saringan kolom.')
   return { terpackingBulanan: tpb, baris, semua: [...baris, ...baris.slice(0, 3).map(b => ({ ...b, cell: 0 }))], tahun: 2026, dasar, sertakanPerkiraan: true, keteranganSaringanKolom: kk, keteranganSaringan: (bulan ? `Bulan: ${BULAN_UJI[bulan - 1]}. ` : '') + kk, diunduhPada: '10 Des 2026 09.00 WIB', bulan }
@@ -243,25 +243,29 @@ async function uji(label, opsi) {
     const a = D.get(`A${r}`); cek(warnaIsi(a.s) === (r % 2 === 0 ? 'F4F7FB' : ''), `belang r${r} salah`)
   }
   cek(warnaIsi(D.get('A4').s) === '1E3A5F' && warnaFont(D.get('A4').s) === 'FFFFFF', 'header bukan #1E3A5F/putih')
-  // Ringkasan Terpacking: nilai = data tab, Terpacking = Panel + Non panel, Total, bulan terpilih biru (hanya itu)
+  // Ringkasan Terpacking: nilai = data tab, QTY Panel + QTY Non panel = Total QTY, Total, bulan terpilih biru (hanya itu)
   {
     const T = sel[IX.tp].m, BLN2 = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']
-    cek(['A4', 'B4', 'C4', 'D4', 'E4'].map(r => T.get(r)?.v).join('|') === 'Bulan|Terpacking|Panel|Non panel|QTY', 'header Ringkasan Terpacking salah')
+    cek(['A4', 'B4', 'C4', 'D4', 'E4'].map(r => T.get(r)?.v).join('|') === 'Bulan|Terpacking (panel)|QTY Panel|QTY Non panel|Total QTY', 'header Ringkasan Terpacking salah')
     cek(T.get('A1')?.v === `Ringkasan Terpacking ${opsi.tahun} - menurut tanggal packing`, `judul Terpacking: ${T.get('A1')?.v}`)
     for (let m = 1; m <= 12; m++) {
       const r = m + 4, h = opsi.terpackingBulanan[m - 1], isi = ['B', 'C', 'D', 'E'].map(k => T.get(`${k}${r}`)?.v)
-      cek(T.get(`A${r}`)?.v === BLN2[m - 1] && isi.join() === [h.terpacking, h.panel, h.nonPanel, h.qty].join(), `Terpacking r${r}: ${isi} != ${JSON.stringify(h)}`)
-      cek(isi[0] === isi[1] + isi[2], `Terpacking r${r}: Terpacking != Panel + Non panel`)
+      cek(T.get(`A${r}`)?.v === BLN2[m - 1] && isi.join() === [h.terpacking, h.qtyPanel, h.qtyNonPanel, h.qty].join(), `Terpacking r${r}: ${isi} != ${JSON.stringify(h)}`)
+      cek(isi[3] === isi[1] + isi[2], `Terpacking r${r}: Total QTY != QTY Panel + QTY Non panel`)
+      if (isi[0] === 0) cek(isi.every(v => v === 0), `Terpacking r${r}: bulan tanpa panel harus 0 di semua kolom`)
       const biru = ['A', 'B', 'C', 'D', 'E'].every(k => warnaIsi(T.get(`${k}${r}`).s) === 'DBEAFE')
       cek(biru === (m === opsi.bulan), `Terpacking r${r}: tanda biru ${biru}, bulan terpilih ${opsi.bulan}`)
     }
-    const totT = ['terpacking', 'panel', 'nonPanel', 'qty'].map(k => opsi.terpackingBulanan.reduce((x, b) => x + b[k], 0))
+    const totT = ['terpacking', 'qtyPanel', 'qtyNonPanel', 'qty'].map(k => opsi.terpackingBulanan.reduce((x, b) => x + b[k], 0))
     cek(T.get('A17')?.v === 'Total' && ['B', 'C', 'D', 'E'].map(k => T.get(`${k}17`)?.v).join() === totT.join(), `Total Terpacking ${['B','C','D','E'].map(k => T.get(`${k}17`)?.v)} != ${totT}`)
+    if (n >= 57) cek(totT[2] > 0 && totT[1] > totT[0] - 0, `data uji: QTY Non panel > 0 (${totT[2]}) & QTY melebihi jumlah panel (${totT[1] + totT[2]} vs ${totT[0]})`)
+    cek(['B', 'C', 'D', 'E'].map(k => T.get(`${k}17`)?.v).every((v, i, a) => i !== 3 || v === a[1] + a[2]), 'Total: Total QTY != QTY Panel + QTY Non panel')
     if (n) cek(opsi.terpackingBulanan[0].terpacking >= 2, 'data uji: panel WO tahun lain yang dipacking Januari ikut di sheet Terpacking')
     // K-a: keterangan Terpacking TIDAK memuat "Bulan: X." (sheet ini setahun), tapi memuat saringan kolom; sheet lain tetap memuat bulan
     { const k2 = String(T.get('A2')?.v)
       cek(!/Bulan: /.test(k2) && k2.endsWith(opsi.keteranganSaringanKolom), `K-a keterangan Terpacking: ${k2}`)
       if (opsi.bulan) for (const i of [IX.daftar, IX.ringkas, IX.proyek]) cek(String(sel[i].m.get('A2')?.v).includes(`Bulan: ${BLN2[opsi.bulan - 1]}.`), `${sheets[i].nama} A2 kehilangan "Bulan:"`) }
+    cek(T.get('A20')?.v === '* Terpacking = jumlah panel. Kolom QTY menjumlahkan unit. Panel = WM, FS, dll.; Non panel = busbar.', `catatan Terpacking: ${T.get('A20')?.v}`)
     const ket = String(T.get('A2')?.v); cek(ket.includes('tanggal packing') && (opsi.bulan ? ket.includes(`${BLN2[opsi.bulan - 1]} ditandai biru`) : !ket.includes('ditandai')), `keterangan Terpacking: ${ket}`)
   }
   const tot = sel[1].m.get('A17'); cek(tot?.v === 'Total' && warnaIsi(tot.s) === 'E8EEF7', 'baris Total Ringkasan salah')
