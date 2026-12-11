@@ -137,11 +137,11 @@ console.log('- Terpacking per bulan')
   cek(tt.qty === tt.qtyPanel + tt.qtyNonPanel, 'Total: QTY Panel + QTY Non panel = Total QTY')
   sama(pb.filter(b => b.terpacking === 0).map(b => b.qty + b.qtyPanel + b.qtyNonPanel), Array(9).fill(0), 'bulan tanpa data = 0 di semua kolom')
   sama(L.totalTerpacking(L.terpackingPerBulan([])), { terpacking: 0, qtyPanel: 0, qtyNonPanel: 0, qty: 0 }, 'Total 0 baris = 0')
-  // tidak ikut Berdasarkan: jumlah = kartu Terpacking dasar selesai (tanpa perkiraan) bila semua bertanggal
+  // tidak ikut Berdasarkan: jumlah = ringkasRekap dasar selesai (tanpa perkiraan) bila semua bertanggal
   const kartuSelesai = L.ringkasRekap(L.barisTahun(semua, 2026, 'selesai', false).baris).terpacking
-  cek(pb.reduce((a, b) => a + b.terpacking, 0) === kartuSelesai, 'total = kartu Terpacking dasar selesai')
+  cek(pb.reduce((a, b) => a + b.terpacking, 0) === kartuSelesai, 'total = ringkasRekap.terpacking dasar selesai')
   const kartuWo = L.ringkasRekap(L.barisTahun(semua, 2026, 'wo', false).baris).terpacking
-  cek(kartuWo === 4 && kartuSelesai === 3, `contoh beda dasar: kartu WO ${kartuWo} (100,101,103 tanpa tgl,105 packing 2027) vs selesai ${kartuSelesai} (100,101,102)`)
+  cek(kartuWo === 4 && kartuSelesai === 3, `contoh beda dasar: ringkasRekap WO ${kartuWo} (100,101,103 tanpa tgl,105 packing 2027) vs selesai ${kartuSelesai} (100,101,102)`)
   sama(L.barisTerpackingTahun(semua, 2027).map(b => b.id), [105], 'tahun 2027')
   sama(L.terpackingPerBulan([]).map(b => b.terpacking + b.qty), Array(12).fill(0), 'kosong = 12 bulan nol')
   cek(L.barisTerpackingTahun([], 2026).length === 0, 'barisTerpackingTahun kosong')
@@ -161,9 +161,10 @@ console.log('- invarian Terpacking per bulan (data acak)')
   cek(['terpacking', 'qtyPanel', 'qtyNonPanel', 'qty'].every(k => pb.reduce((a, b) => a + b[k], 0) === tt[k]), 'acak: jumlah baris bulan = baris Total')
   cek(tt.terpacking === tp.length, 'acak: Total terpacking = jumlah panel terpacking setahun')
   cek(tt.qtyNonPanel > 0 && tt.qtyPanel > tt.terpacking - tp.filter(b => L.kategoriRekap(b.tipe) === 'Non panel').length, 'acak: ada busbar terpacking & panel ber-QTY > 1')
-  // kategori sama dgn kartu Total QTY: dasar selesai tanpa perkiraan, Semua bulan -> kartu = Total tabel
+  // kategori sama dgn kartu Total QTY: dasar selesai tanpa perkiraan, Semua bulan -> ringkasRekap = Total tabel
   const r = L.ringkasRekap(L.barisTahun(semua, 2026, 'selesai', false).baris)
-  sama([r.terpacking, r.qtyPanel, r.qtyNonPanel], [tt.terpacking, tt.qtyPanel, tt.qtyNonPanel], 'acak: kartu (dasar selesai, Semua bulan) = Total tabel Terpacking')
+  sama([r.terpacking, r.qtyPanel, r.qtyNonPanel], [tt.terpacking, tt.qtyPanel, tt.qtyNonPanel], 'acak: ringkasRekap (dasar selesai, Semua bulan) = Total tabel Terpacking')
+  cek([0, ...Array.from({ length: 12 }, (_, i) => i + 1)].every(m => L.angkaKartuTerpacking(pb, m) === (m ? pb[m - 1].terpacking : tt.terpacking)), 'acak: kartu Terpacking = baris bulan / Total')
 }
 
 console.log('- M1 sumber daftar saringan')
@@ -202,6 +203,61 @@ console.log('- M1 sumber daftar saringan')
   const lama = { 'Nama Proyek': new Set(nilai(okt).filter(v => v !== 'PROYEK A')) }
   cek(L.perBulanRekap(L.terapkanSaringan(hasil.baris, lama, L.nilaiKolomRekap))[4].panel === 2, 'sumber lama (1 bulan) memang tidak menyembunyikan D')
   cek(L.sumberDaftarSaringan({ baris: [], tanpaTanggalPacking: [] }, []).length === 0, 'sumber daftar kosong')
+}
+
+// ── 6. Kartu Terpacking = tanggal packing (12 Des): data tiruan 167 setahun / 25 dipacking September / 58 ber-WO September ──
+console.log('- kartu Terpacking (tanggal packing, tidak ikut Berdasarkan)')
+{
+  idBaru = 3000
+  const n = (k, w, at, o = {}) => Array.from({ length: k }, () => panel(w, { packing_done: true, packing_done_at: at, ...o }))
+  const d = {
+    wo: [wo(30, '2026-09-10T03:00:00Z', { proyek: 'PROYEK SEP' }), wo(31, '2026-08-10T03:00:00Z', { proyek: 'PROYEK AGU' }),
+      wo(32, '2025-12-10T03:00:00Z', { proyek: 'PROYEK LAMA' }), wo(33, '2026-10-10T03:00:00Z', { proyek: 'PROYEK OKT' })],
+    aktif: [
+      ...n(10, 30, '2026-09-20T03:00:00Z'), // WO Sep, dipacking Sep
+      ...n(48, 30, '2026-10-15T03:00:00Z', { tipe: 'BUSBAR', qty: 2 }), // WO Sep, dipacking Okt -> WO Sep terpacking = 58
+      ...n(12, 31, '2026-09-05T03:00:00Z', { qty: 3 }), // WO Agu, dipacking Sep
+      ...n(2, 32, '2026-09-30T23:30:00Z'), // WO 2025, 1 Okt 06.30 WIB = hari kerja 30 Sep
+      ...n(1, 32, '2026-09-01T03:00:00Z'), // WO 2025, dipacking Sep -> Sep = 10 + 12 + 3 = 25
+      ...n(20, 31, '2026-08-20T03:00:00Z'), // WO Agu, dipacking Agu
+      ...n(74, 33, '2026-11-10T03:00:00Z'), // WO Okt, dipacking Nov -> setahun 167
+      ...n(1, 33, '2027-01-05T03:00:00Z'), // dipacking 2027 -> tidak ikut 2026
+      ...n(1, 30, '2026-10-01T00:30:00Z'), // 1 Okt 07.30 WIB = Okt (batas hari kerja)
+      panel(30), panel(30), // dalam proses WO Sep
+    ],
+    arsip: [panel(30, { diarsipkan_pada: '2026-09-25T03:00:00Z' })], // diarsipkan tanpa packing (perkiraan Sep)
+  }
+  const semua = L.susunBarisRekap(d)
+  const kartu = (bulan, saringan = {}) => L.angkaKartuTerpacking(L.terpackingPerBulan(L.terapkanSaringan(L.barisTerpackingTahun(semua, 2026), saringan, L.nilaiKolomRekap)), bulan)
+  const pb = L.terpackingPerBulan(L.barisTerpackingTahun(semua, 2026)), tt = L.totalTerpacking(pb)
+  sama([pb[8].terpacking, tt.terpacking, pb[9].terpacking], [25, 168, 49], 'data tiruan: Sep 25, setahun 168 (167 + 1 batas Okt), Okt 48 + 1')
+  // tanpa panel batas Okt: hitung ulang persis 167
+  const tanpaBatas = semua.filter(b => b.id !== 3000 + 168)
+  const pb167 = L.terpackingPerBulan(L.barisTerpackingTahun(tanpaBatas, 2026))
+  sama([L.angkaKartuTerpacking(pb167, 9), L.angkaKartuTerpacking(pb167, L.SEMUA_BULAN)], [25, 167], 'kartu September 2026 = 25, Semua bulan = 167')
+  // kondisi lama (bug): ringkasRekap dasar WO bulan September = 58 (ber-WO Sep yang sudah terpacking)
+  const rWoSep = L.ringkasRekap(L.barisBulan(L.barisTahun(tanpaBatas, 2026, 'wo', false).baris, 9)).terpacking
+  sama(rWoSep, 58 + 0, 'pembanding: ringkasRekap dasar WO September = 58 (angka kartu lama)')
+  // kartu tidak bergantung Berdasarkan / opsi perkiraan: tiap kombinasi menghasilkan sumber yang sama (barisTerpackingTahun tidak menerima dasar)
+  for (const [dasar, perk] of [['wo', false], ['selesai', false], ['selesai', true]]) {
+    const rSep = L.ringkasRekap(L.barisBulan(L.barisTahun(tanpaBatas, 2026, dasar, perk).baris, 9)).terpacking
+    cek(L.angkaKartuTerpacking(pb167, 9) === 25, `kartu Sep tetap 25 (${dasar}${perk ? '+perkiraan' : ''}; ringkasRekap ${rSep})`)
+  }
+  sama(L.ringkasRekap(L.barisBulan(L.barisTahun(tanpaBatas, 2026, 'selesai', false).baris, 9)).terpacking, 25, 'dasar selesai September: ringkasRekap = kartu = 25')
+  // kartu = baris bulan & Total tabel di semua bulan
+  cek(pb.every(b => kartu(b.bulan) === b.terpacking) && kartu(L.SEMUA_BULAN) === tt.terpacking, 'kartu = baris tabel tiap bulan & Total')
+  // saringan kolom ikut (sama dgn tabel)
+  const tanpaAgu = { 'Nama Proyek': new Set(['PROYEK AGU']) }, tanpaLama = { 'Nama Proyek': new Set(['PROYEK LAMA']) }
+  sama([kartu(9, tanpaAgu), kartu(8, tanpaAgu), kartu(L.SEMUA_BULAN, tanpaAgu)], [13, 0, 168 - 32], 'saringan sembunyikan PROYEK AGU: Sep 13, Agu 0, Total 136')
+  sama(kartu(9, tanpaLama), 22, 'saringan sembunyikan PROYEK LAMA (WO 2025 dipacking Sep 2026): Sep 22')
+  // bulan kosong / data kosong / bulan di luar 1-12
+  sama([kartu(3), kartu(12)], [0, 0], 'bulan tanpa data = 0')
+  sama([L.angkaKartuTerpacking(L.terpackingPerBulan([]), 9), L.angkaKartuTerpacking(L.terpackingPerBulan([]), L.SEMUA_BULAN), L.angkaKartuTerpacking([], 9), L.angkaKartuTerpacking([], 0)], [0, 0, 0, 0], 'data kosong = 0')
+  sama(L.angkaKartuTerpacking(pb, 13), 0, 'bulan di luar 1-12 = 0')
+  sama(Array.from({ length: 12 }, (_, i) => L.ketKartuTerpacking(i + 1, 2026)).join(','), 'dipacking Jan,dipacking Feb,dipacking Mar,dipacking Apr,dipacking Mei,dipacking Jun,dipacking Jul,dipacking Agu,dipacking Sep,dipacking Okt,dipacking Nov,dipacking Des', 'keterangan kartu: singkatan 3 huruf')
+  sama([L.ketKartuTerpacking(L.SEMUA_BULAN, 2026), L.ketKartuTerpacking(L.SEMUA_BULAN, 2027)], ['dipacking 2026', 'dipacking 2027'], 'keterangan kartu Semua bulan = tahun')
+  // tahun lain
+  sama(L.angkaKartuTerpacking(L.terpackingPerBulan(L.barisTerpackingTahun(semua, 2027)), L.SEMUA_BULAN), 1, 'tahun 2027 = 1')
 }
 
 console.log(`\n${lulus} lulus, ${gagal} gagal`)

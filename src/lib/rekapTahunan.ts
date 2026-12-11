@@ -144,6 +144,8 @@ export function susunBarisRekap(d: DataRekapMentah): BarisRekap[] {
 }
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+/** Singkatan 3 huruf (keterangan kartu Terpacking, 12 Des) - sumber sama dgn format tanggal rekap. */
+export const BULAN_SINGKAT: readonly string[] = BULAN
 /** "YYYY-MM-DD" -> "9 Des 2026" ('' -> '-'). */
 export const fmtTglRekap = (t: string) => { if (!t) return '-'; const [y, m, d] = t.split('-'); return `${Number(d)} ${BULAN[Number(m) - 1]} ${y}` }
 
@@ -258,6 +260,17 @@ export function terpackingPerBulan(baris: BarisTahun[]): BulanTerpacking[] {
 export function totalTerpacking(bulanan: BulanTerpacking[]): Omit<BulanTerpacking, 'bulan'> {
   return bulanan.reduce((a, b) => ({ terpacking: a.terpacking + b.terpacking, qtyPanel: a.qtyPanel + b.qtyPanel, qtyNonPanel: a.qtyNonPanel + b.qtyNonPanel, qty: a.qty + b.qty }),
     { terpacking: 0, qtyPanel: 0, qtyNonPanel: 0, qty: 0 })
+}
+/** Keterangan dasar kartu Terpacking (12 Des, muat 1 baris di 360 px): "dipacking Sep" / Semua bulan "dipacking 2026". */
+export function ketKartuTerpacking(bulan: number, tahun: number): string {
+  return bulan >= 1 && bulan <= 12 ? `dipacking ${BULAN_SINGKAT[bulan - 1]}` : `dipacking ${tahun}`
+}
+/** Angka KARTU Terpacking (12 Des): jumlah panel DIPACKING pada bulan terpilih (tanggal packing, hari kerja WIB) = baris bulan itu
+ *  di tabel Terpacking per bulan; Semua bulan = baris Total. Sumber = terpackingBulanan (ikut Tahun + saringan kolom), sehingga
+ *  kartu TIDAK ikut "Berdasarkan" dan selalu sama dgn tabel. Kartu lain tetap dari ringkasRekap (ikut Berdasarkan). */
+export function angkaKartuTerpacking(bulanan: BulanTerpacking[], bulan: number): number {
+  if (bulan === SEMUA_BULAN) return totalTerpacking(bulanan).terpacking
+  return bulanan.find(b => b.bulan === bulan)?.terpacking ?? 0
 }
 
 /** Nilai tampilan satu kolom (dipakai AutoFilter; sama dgn yang terlihat di sel). */

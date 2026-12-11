@@ -3,8 +3,8 @@
 //  1. "Daftar Panel"      : satu baris per panel + kolom Tanggal dasar (dipakai rumus sheet lain), Sumber tanggal, penanda.
 //  2. "Ringkasan Bulanan" : bulan, jumlah panel (COUNTIFS), total QTY & jumlah cell (SUMIFS) membaca Daftar Panel, baris total;
 //                           + QTY Panel / QTY Non panel (SUMIFS dgn kolom bantu tersembunyi S "Kategori", 11 Des tahap 4b).
-//  2b. "Ringkasan Terpacking" (11 Des tahap 4c): Terpacking per bulan menurut TANGGAL PACKING (sama dgn rincian kartu Terpacking
-//                           di tab: ikut Tahun & saringan kolom, tidak ikut Berdasarkan/Bulan; bulan terpilih ditandai biru). Nilai
+//  2b. "Ringkasan Terpacking" (11 Des tahap 4c): Terpacking per bulan menurut TANGGAL PACKING (sama dgn rincian & angka kartu
+//                           Terpacking di tab: ikut Tahun & saringan kolom, tidak ikut Berdasarkan/Bulan; bulan terpilih ditandai biru). Nilai
 //                           tetap dari terpackingPerBulan (bukan rumus) - panel ber-WO tahun lain tidak ada di Daftar Panel; Total = SUM.
 //                           Kolom: Bulan, Terpacking (panel) = jumlah panel, QTY Panel, QTY Non panel, Total QTY (unit) - 11 Des.
 //  3. "Per Proyek"        : proyek, jumlah WO (unik, SUMPRODUCT/COUNTIFS), panel, QTY, cell, baris total.
@@ -276,7 +276,7 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
   const iCatatanTp = tp.length + 2
   tp.push([], [{ v: 'Catatan:', s: 'catatanJudul' }],
     [{ v: '* Terpacking = jumlah panel. Kolom QTY menjumlahkan unit. Panel = WM, FS, dll.; Non panel = busbar.', s: 'catatan' }],
-    [{ v: '* Angka kartu Terpacking di aplikasi mengikuti pilihan Berdasarkan, jadi bisa berbeda. Angka di sheet ini nilai tetap saat diunduh (bukan rumus).', s: 'catatan' }])
+    [{ v: '* Angka kartu Terpacking di aplikasi = baris bulan terpilih (atau Total) di sheet ini. Nilai tetap saat diunduh (bukan rumus).', s: 'catatan' }])
 
   // 3. Per Proyek
   const perProyek: Sel[][] = [
