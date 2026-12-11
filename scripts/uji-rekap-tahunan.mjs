@@ -16,7 +16,9 @@ const sama = (a, b, pesan) => cek(JSON.stringify(a) === JSON.stringify(b), `${pe
 fs.mkdirSync(CACHE, { recursive: true })
 const keluar = path.join(CACHE, 'rekapTahunan.mjs')
 await build({
-  entryPoints: [path.join(AKAR, 'src/lib/rekapTahunan.ts')], bundle: true, format: 'esm', platform: 'node', outfile: keluar, logLevel: 'error',
+  // rekapTahunan + terapkanSaringan (autoFilter.ts, sama dgn yang dipakai tab) utk uji saringan (M1)
+  stdin: { contents: "export * from './src/lib/rekapTahunan.ts'; export { terapkanSaringan } from './src/lib/autoFilter.ts'", resolveDir: AKAR, loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'node', outfile: keluar, logLevel: 'error',
   plugins: [{ name: 'stub', setup(b) {
     b.onResolve({ filter: /^\.\/(supabase|fetchAllPaged)$/ }, a => ({ path: a.path, namespace: 'stub' }))
     b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const supabase = null; export const fetchAllPaged = async () => []', loader: 'js' }))
@@ -86,8 +88,11 @@ console.log('- data kosong')
 // ── 3. Kategori Panel / Non panel (tahap 2) ──
 console.log('- kategori Panel/Non panel')
 {
-  sama(['BUSBAR', 'WM_MS', 'FS', 'BOX_KOSONG SS', 'BOX_KOSONG WM', 'F3B', '', 'busbar', 'TIPE_ANEH'].map(L.kategoriRekap),
-    ['Non panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel'], 'kategori per tipe (kosong/tak dikenal = Panel)')
+  sama(['BUSBAR', 'WM_MS', 'FS', 'BOX_KOSONG SS', 'BOX_KOSONG WM', 'F3B', '', 'TIPE_ANEH', 'BUSBAR_X', 'BUS BAR'].map(L.kategoriRekap),
+    ['Non panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel'], 'kategori per tipe (kosong/tak dikenal = Panel)')
+  // K5: tanpa beda huruf besar-kecil & spasi tepi (trim + uppercase)
+  sama(['busbar', 'Busbar', ' BUSBAR ', '\tbusbar\n', 'BuSbAr  '].map(L.kategoriRekap), Array(5).fill('Non panel'), 'K5 busbar huruf kecil/spasi = Non panel')
+  sama(L.kategoriRekap(null), 'Panel', 'K5 tipe null = Panel (tanpa galat)')
   const b = (tipe, qty) => ({ tipe, qty, cell: 1, status: 'Dalam proses' })
   const r = L.ringkasRekap([b('BUSBAR', 8), b('BUSBAR', null), b('WM_MS', 2), b('', 1), b('BOX_KOSONG SS', 1)])
   sama([r.qty, r.qtyPanel, r.qtyNonPanel], [12, 4, 8], 'pecahan QTY')
@@ -133,6 +138,45 @@ console.log('- Terpacking per bulan')
   sama(L.barisTerpackingTahun(semua, 2027).map(b => b.id), [105], 'tahun 2027')
   sama(L.terpackingPerBulan([]).map(b => b.terpacking + b.qty), Array(12).fill(0), 'kosong = 12 bulan nol')
   cek(L.barisTerpackingTahun([], 2026).length === 0, 'barisTerpackingTahun kosong')
+}
+
+// ── 5. M1: daftar pilihan AutoFilter = setahun + Terpacking setahun ──
+console.log('- M1 sumber daftar saringan')
+{
+  idBaru = 200
+  const d = {
+    wo: [wo(20, '2026-10-05T03:00:00Z', { proyek: 'PROYEK A' }), wo(21, '2026-05-05T03:00:00Z', { proyek: 'PROYEK D' }), wo(22, '2025-11-05T03:00:00Z', { proyek: 'PROYEK LAMA' })],
+    aktif: [
+      panel(20, { packing_done: true, packing_done_at: '2026-10-20T03:00:00Z' }), // 200 A Okt
+      panel(21, { packing_done: true, packing_done_at: '2026-05-20T03:00:00Z' }), // 201 D Mei (WO & packing)
+      panel(21), // 202 D Mei dalam proses
+      panel(22, { packing_done: true, packing_done_at: '2026-01-10T03:00:00Z' }), // 203 WO 2025, packing Jan 2026
+    ],
+    arsip: [],
+  }
+  const semua = L.susunBarisRekap(d)
+  const hasil = L.barisTahun(semua, 2026, 'wo', false), tp = L.barisTerpackingTahun(semua, 2026)
+  const sumber = L.sumberDaftarSaringan(hasil, tp)
+  const nilai = rows => [...new Set(rows.map(b => L.nilaiKolomRekap(b, 'Nama Proyek')))].sort()
+  sama(nilai(sumber), ['PROYEK A', 'PROYEK D', 'PROYEK LAMA'], 'daftar = setahun + Terpacking setahun (termasuk WO 2025)')
+  sama(sumber.map(b => b.id).sort((a, b) => a - b), [200, 201, 202, 203], 'unik per id (panel terpacking tidak ganda)')
+  // pilih Oktober, lalu centang hanya PROYEK A -> semua nilai lain di daftar disembunyikan
+  const okt = L.barisBulan(hasil.baris, 10)
+  sama(nilai(okt), ['PROYEK A'], 'Oktober hanya berisi PROYEK A')
+  const saringan = { 'Nama Proyek': new Set(nilai(sumber).filter(v => v !== 'PROYEK A')) }
+  sama(L.terapkanSaringan(okt, saringan, L.nilaiKolomRekap).map(b => b.id), [200], 'tabel Oktober tetap A')
+  const grafik = L.perBulanRekap(L.terapkanSaringan(hasil.baris, saringan, L.nilaiKolomRekap))
+  sama([grafik[4].panel, grafik[9].panel], [0, 1], 'grafik Panel per bulan: D (Mei) tersembunyi, A (Okt) tampil')
+  const rinci = L.terpackingPerBulan(L.terapkanSaringan(tp, saringan, L.nilaiKolomRekap))
+  sama(rinci.map(b => b.terpacking), [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], 'rincian Terpacking: D (Mei) & WO 2025 (Jan) tersembunyi')
+  // panel WO 2025 yang dipacking 2026 bisa disaring di rincian Terpacking
+  const tanpaLama = { 'Nama Proyek': new Set(['PROYEK LAMA']) }
+  sama(L.terpackingPerBulan(L.terapkanSaringan(tp, tanpaLama, L.nilaiKolomRekap)).map(b => b.terpacking), [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0], 'sembunyikan PROYEK LAMA: Januari jadi 0')
+  sama(L.terpackingPerBulan(tp).map(b => b.terpacking)[0], 1, 'tanpa saringan: Januari = 1 (WO 2025)')
+  // pembanding: sumber LAMA (hanya bulan terpilih) tidak menyembunyikan D -> uji ini memang menangkap M1
+  const lama = { 'Nama Proyek': new Set(nilai(okt).filter(v => v !== 'PROYEK A')) }
+  cek(L.perBulanRekap(L.terapkanSaringan(hasil.baris, lama, L.nilaiKolomRekap))[4].panel === 2, 'sumber lama (1 bulan) memang tidak menyembunyikan D')
+  cek(L.sumberDaftarSaringan({ baris: [], tanpaTanggalPacking: [] }, []).length === 0, 'sumber daftar kosong')
 }
 
 console.log(`\n${lulus} lulus, ${gagal} gagal`)

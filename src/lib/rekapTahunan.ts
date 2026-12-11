@@ -180,9 +180,12 @@ export function barisTahun(baris: BarisRekap[], tahun: number, dasar: DasarRekap
 
 // ── Revisi 11 Des 2026: kategori Panel / Non panel (keputusan user) ──
 // Non panel = tipe di TIPE_PANEL_BUSBAR_SAJA (panelHelpers.ts, satu sumber dgn cermin vista-pekerja) = BUSBAR. Semua tipe
-// lain - termasuk BOX_KOSONG, tipe kosong & tipe tak dikenal - masuk Panel. Pencocokan PERSIS (sama dgn prosesBerlakuUntukTipe).
+// lain - termasuk BOX_KOSONG, tipe kosong & tipe tak dikenal - masuk Panel. Pencocokan tanpa beda huruf besar-kecil & spasi tepi
+// (trim + uppercase; keputusan user 11 Des) - HANYA di rekap ini; TIPE_PANEL_BUSBAR_SAJA & cerminnya di vista-pekerja tidak diubah.
 export type KategoriRekap = 'Panel' | 'Non panel'
-export const kategoriRekap = (tipe: string): KategoriRekap => TIPE_PANEL_BUSBAR_SAJA.has(tipe) ? 'Non panel' : 'Panel'
+const normalTipe = (t: string) => (t ?? '').trim().toUpperCase()
+const TIPE_NON_PANEL = new Set([...TIPE_PANEL_BUSBAR_SAJA].map(normalTipe))
+export const kategoriRekap = (tipe: string): KategoriRekap => TIPE_NON_PANEL.has(normalTipe(tipe)) ? 'Non panel' : 'Panel'
 
 export type RingkasanRekap = { panel: number; qty: number; qtyPanel: number; qtyNonPanel: number; cell: number; cellBelumLengkap: number; terpacking: number; dalamProses: number; tanpaPacking: number }
 export function ringkasRekap(baris: BarisRekap[]): RingkasanRekap {
@@ -228,6 +231,15 @@ export function barisBulan<T extends { tglDasar: string }>(baris: T[], bulan: nu
 export function barisTerpackingTahun(baris: BarisRekap[], tahun: number): BarisTahun[] {
   const th = String(tahun)
   return baris.filter(b => b.status === 'Terpacking' && b.tglSelesai.startsWith(th)).map(b => ({ ...b, tglDasar: b.tglSelesai, perkiraanDipakai: false }))
+}
+/** Sumber DAFTAR PILIHAN AutoFilter (keputusan user 11 Des, M1 pilihan a): nilai SETAHUN (baris tahun + tanpa tanggal packing,
+ *  TIDAK dipersempit Bulan) + Terpacking setahun menurut tanggal packing - supaya saringan yang dipakai grafik 12 bulan & rincian
+ *  Terpacking benar-benar menyembunyikan nilai di bulan lain / panel WO tahun lain yang dipacking tahun ini. Tabel & kartu tetap
+ *  ikut Bulan. Unik per id (baris tahun didahulukan) supaya jumlah per nilai di daftar tidak ganda. */
+export function sumberDaftarSaringan(hasil: HasilTahun, terpackingTahun: BarisTahun[]): BarisTahun[] {
+  const dilihat = new Set<number>(), o: BarisTahun[] = []
+  for (const b of [...hasil.baris, ...hasil.tanpaTanggalPacking, ...terpackingTahun]) { if (dilihat.has(b.id)) continue; dilihat.add(b.id); o.push(b) }
+  return o
 }
 export type BulanTerpacking = { bulan: number; terpacking: number; panel: number; nonPanel: number; qty: number }
 /** 12 bulan: jumlah panel terpacking (= panel + nonPanel, menurut kategoriRekap) & total QTY. */
