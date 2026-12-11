@@ -3,10 +3,13 @@
 //  1. "Daftar Panel"      : satu baris per panel + kolom Tanggal dasar (dipakai rumus sheet lain), Sumber tanggal, penanda.
 //  2. "Ringkasan Bulanan" : bulan, jumlah panel (COUNTIFS), total QTY & jumlah cell (SUMIFS) membaca Daftar Panel, baris total;
 //                           + QTY Panel / QTY Non panel (SUMIFS dgn kolom bantu tersembunyi S "Kategori", 11 Des tahap 4b).
+//  2b. "Ringkasan Terpacking" (11 Des tahap 4c): Terpacking per bulan menurut TANGGAL PACKING (sama dgn rincian kartu Terpacking
+//                           di tab: ikut Tahun & saringan kolom, tidak ikut Berdasarkan/Bulan; bulan terpilih ditandai biru). Nilai
+//                           tetap dari terpackingPerBulan (bukan rumus) - panel ber-WO tahun lain tidak ada di Daftar Panel; Total = SUM.
 //  3. "Per Proyek"        : proyek, jumlah WO (unik, SUMPRODUCT/COUNTIFS), panel, QTY, cell, baris total.
 //  4. "Cell 0 perlu dicek": daftar panel jumlah cell 0 (semua tahun) utk ditinjau.
 // Rumus + nilai hasil hitung tersimpan (tampil di Tampilan Terlindungi/pratinjau); fullCalcOnLoad: Excel menghitung ulang saat dibuka.
-import { NAMA_BULAN, DATA_SEJAK, BATAS_INPUT_AWAL, fmtTglRekap, kategoriRekap, type BarisRekap, type BarisTahun, type DasarRekap } from './rekapTahunan'
+import { NAMA_BULAN, DATA_SEJAK, BATAS_INPUT_AWAL, fmtTglRekap, kategoriRekap, type BarisRekap, type BulanTerpacking, type BarisTahun, type DasarRekap } from './rekapTahunan'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   // eslint-disable-next-line no-control-regex -- buang karakter kontrol yang tidak sah di XML
@@ -51,6 +54,7 @@ const DEF_GAYA = {
   stTerpacking: { font: 'hijau', isi: 'hijau', garis: 'tabel', rata: 'tengah' },
   stProses: { font: 'biru', isi: 'biru', garis: 'tabel', rata: 'tengah' },
   stArsip: { font: 'coklat', isi: 'kuning', garis: 'tabel', rata: 'tengah' },
+  pilihTeks: { font: 'biru', isi: 'biru', garis: 'tabel', rata: 'tengah' }, pilihAngka: { font: 'biru', isi: 'biru', garis: 'tabel', rata: 'tengah', fmt: FMT_ANGKA },
   totalTeks: { font: 'total', isi: 'total', garis: 'total', rata: 'tengah' }, totalAngka: { font: 'total', isi: 'total', garis: 'total', rata: 'tengah', fmt: FMT_ANGKA },
 } satisfies Record<string, DefGaya>
 type NamaGaya = keyof typeof DEF_GAYA
@@ -92,10 +96,10 @@ const tinggiKetLipat = (teks: string, lebarTotal: number) => Math.min(TINGGI_MAK
 const tinggiCatatan = (teks: string, lebarTotal: number) => Math.min(TINGGI_MAKS, Math.max(44, jmlBaris(teks, lebarTotal) * 13 + 5))
 const GAYA_STATUS: Record<BarisRekap['status'], NamaGaya> = { 'Terpacking': 'stTerpacking', 'Dalam proses': 'stProses', 'Diarsipkan tanpa packing': 'stArsip' }
 // Lebar kolom = <cols> contoh (Daftar Panel F=44, P=48)
-const LEBAR = { daftar: [6, 11, 13, 21, 26, 44, 13, 7, 11, 14, 23, 10, 25, 8, 13, 48, 9, 8, 11], ringkas: [16, 15, 13, 14, 13, 15], proyek: [30, 12, 13, 12, 13, 12], cellNol: [6, 11, 40, 26, 13, 9] }
+const LEBAR = { daftar: [6, 11, 13, 21, 26, 44, 13, 7, 11, 14, 23, 10, 25, 8, 13, 48, 9, 8, 11], ringkas: [16, 15, 13, 14, 13, 15], proyek: [30, 12, 13, 12, 13, 12], terpacking: [16, 13, 12, 12, 12], cellNol: [6, 11, 40, 26, 13, 9] }
 const jumlah = (a: number[]) => a.reduce((x, y) => x + y, 0)
 // Tinggi tetap dari contoh: judul 26, keterangan 16, header 38 (Daftar Panel) / 30 (sheet lain)
-const TAB = { daftar: 'FF1E3A5F', ringkas: 'FF3B82F6', cellNol: 'FFF59E0B' }
+const TAB = { daftar: 'FF1E3A5F', ringkas: 'FF3B82F6', terpacking: 'FF16A34A', cellNol: 'FFF59E0B' }
 const T_JUDUL = 26, T_KET = 16, T_HEADER_DAFTAR = 38, T_HEADER = 30
 
 type OpsiSheet = {
@@ -166,6 +170,7 @@ export type OpsiExcelRekap = {
   semua: BarisRekap[]        // semua panel (utk sheet "Cell 0 perlu dicek")
   tahun: number; dasar: DasarRekap; sertakanPerkiraan: boolean; keteranganSaringan: string
   bulan?: number             // 1-12 bila filter Bulan dipilih (nama bulan masuk judul sheet); 0/tidak ada = semua bulan
+  terpackingBulanan: BulanTerpacking[] // 12 bulan, sumber sama dgn rincian kartu Terpacking di tab (terpackingPerBulan)
   diunduhPada: string        // teks waktu unduh (WIB)
 }
 
@@ -252,6 +257,25 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
     [{ v: `* Jumlah cell kosong tidak dijumlah dan bukan nol: ${cellKosong} panel datanya belum lengkap. Cell bernilai 0 ditandai kuning (perlu dicek).`, s: 'catatan' }],
     [{ v: o.dasar === 'selesai' ? (o.sertakanPerkiraan ? '* Termasuk perkiraan dari tanggal arsip untuk panel diarsipkan tanpa packing (sel tanggal kuning di Daftar Panel).' : '* Panel diarsipkan tanpa packing tidak dihitung (tanpa tanggal packing).') : '* Berdasarkan tanggal WO: semua panel ikut, termasuk diarsipkan tanpa packing.', s: 'catatan' }])
 
+  // 2b. Ringkasan Terpacking (nilai tetap dari tab; bulan terpilih ditandai biru)
+  const namaBulanPilih = o.bulan && o.bulan >= 1 && o.bulan <= 12 ? NAMA_BULAN[o.bulan - 1] : ''
+  const tp: Sel[][] = [
+    [{ v: `Ringkasan Terpacking ${o.tahun} - menurut tanggal packing`, s: 'judul' }],
+    [{ v: `Menurut tanggal packing ${o.tahun}; tidak ikut pilihan Berdasarkan dan Bulan${namaBulanPilih ? ` (${namaBulanPilih} ditandai biru)` : ''}, ikut saringan kolom. ${o.keteranganSaringan}`, s: 'ketLipat' }],
+    [],
+    ['Bulan', 'Terpacking', 'Panel', 'Non panel', 'QTY'].map(h => ({ v: h, s: 'header' })),
+  ]
+  for (let m = 1; m <= 12; m++) {
+    const b = o.terpackingBulanan.find(x => x.bulan === m) ?? { bulan: m, terpacking: 0, panel: 0, nonPanel: 0, qty: 0 }, pilih = m === o.bulan
+    tp.push([{ v: NAMA_BULAN[m - 1], s: pilih ? 'pilihTeks' : 'teks' }, ...[b.terpacking, b.panel, b.nonPanel, b.qty].map(v => ({ v, s: pilih ? 'pilihAngka' as const : 'angka' as const }))])
+  }
+  const totTp = (k: 'terpacking' | 'panel' | 'nonPanel' | 'qty') => o.terpackingBulanan.filter(x => x.bulan >= 1 && x.bulan <= 12).reduce((x, b) => x + b[k], 0)
+  tp.push([{ v: 'Total', s: 'totalTeks' }, ...(['terpacking', 'panel', 'nonPanel', 'qty'] as const).map((k, i) => ({ f: `SUM(${'BCDE'[i]}${BARIS_HEADER + 1}:${'BCDE'[i]}${BARIS_HEADER + 12})`, v: totTp(k), s: 'totalAngka' as const }))])
+  const iCatatanTp = tp.length + 2
+  tp.push([], [{ v: 'Catatan:', s: 'catatanJudul' }],
+    [{ v: '* Hanya panel berstatus Terpacking dengan tanggal packing di tahun ini; termasuk panel yang WO-nya dari tahun lain. Terpacking = Panel + Non panel.', s: 'catatan' }],
+    [{ v: '* Angka kartu Terpacking di aplikasi mengikuti pilihan Berdasarkan, jadi bisa berbeda. Angka di sheet ini nilai tetap saat diunduh (bukan rumus).', s: 'catatan' }])
+
   // 3. Per Proyek
   const perProyek: Sel[][] = [
     [{ v: `Per Proyek ${periode} - berdasarkan ${labelDasar}`, s: 'judul' }],
@@ -300,12 +324,18 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
   const lipatP = jmlBaris(ketP, lebarP) > 1
   if (lipatP) perProyek[1][0].s = 'ketLipat'
   const tinggiDaftar: Record<number, number> = n === 0 ? { ...tetap(T_HEADER_DAFTAR), [BARIS_HEADER]: 21 } : tetap(T_HEADER_DAFTAR)
+  const lebarTp = jumlah(LEBAR.terpacking)
+  const tinggiTp: Record<number, number> = { ...tetap(T_HEADER, tinggiKetLipat(tp[1][0].v as string, lebarTp)) }
+  const gabungTp = ['A2:E2']
+  for (let i = iCatatanTp; i < tp.length; i++) { tinggiTp[i] = tinggiCatatan(tp[i][0].v as string, lebarTp); gabungTp.push(`A${i + 1}:E${i + 1}`) }
   const sheets: (OpsiSheet & { nama: string; baris: Sel[][] })[] = [
     // AutoFilter: Daftar Panel A..P (Q/R/S kolom bantu tersembunyi), Per Proyek sampai baris proyek terakhir (tanpa Total)
     { nama: 'Daftar Panel', baris: daftar, lebar: LEBAR.daftar, bekuBaris: BARIS_HEADER, bekuKolom: 2, tabelDari: H, tabelSampai: daftar.length, tinggi: tinggiDaftar,
       gabung: n === 0 ? [`A${BARIS_HEADER + 1}:P${BARIS_HEADER + 1}`] : undefined, tab: TAB.daftar, orientasi: 'landscape', filter: { kolom: 16, sampai: akhir }, sembunyi: [17, 18, 19] },
     { nama: 'Ringkasan Bulanan', baris: ringkas, lebar: LEBAR.ringkas, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: BARIS_HEADER + 13, tinggi: tinggiRingkas, gabung: gabungRingkas,
       tab: TAB.ringkas, orientasi: 'portrait' },
+    { nama: 'Ringkasan Terpacking', baris: tp, lebar: LEBAR.terpacking, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: BARIS_HEADER + 13, tinggi: tinggiTp, gabung: gabungTp,
+      tab: TAB.terpacking, orientasi: 'portrait' },
     { nama: 'Per Proyek', baris: perProyek, lebar: LEBAR.proyek, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: perProyek.length, tinggi: tetap(T_HEADER, lipatP ? tinggiKetLipat(ketP, lebarP) : T_KET), gabung: ['A2:F2'],
       tab: TAB.ringkas, orientasi: 'portrait', filter: { kolom: 6, sampai: pAkhir }, sembunyi: [6] },
     { nama: 'Cell 0 perlu dicek', baris: cellNol, lebar: LEBAR.cellNol, bekuBaris: BARIS_HEADER, tabelDari: H, tabelSampai: cellNol.length, tinggi: tetap(T_HEADER), gabung: ['A2:F2'],
