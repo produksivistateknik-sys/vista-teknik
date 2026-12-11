@@ -1,13 +1,14 @@
 // REKAP TAHUNAN PRODUKSI (9 Des 2026) - tab Dashboard menggantikan "Panel List". Data & aturan: lib/rekapTahunan.ts.
 // Tahap 1: muat sekali per sesi + tabel kolom rekap + penanda data. Tahap 2: pilihan Tahun & "Berdasarkan" (Tanggal WO /
 // Tanggal selesai), opsi "Sertakan perkiraan dari tanggal arsip" (default mati), kartu ringkasan + grafik batang per bulan,
-// filter AutoFilter di header kolom. Kartu & grafik mengikuti tahun, dasar, opsi, DAN saringan kolom (= isi tabel).
+// filter AutoFilter di header kolom. Kartu & grafik mengikuti tahun, dasar, opsi, DAN saringan kolom (= isi tabel) - KECUALI kartu
+// Terpacking (12 Des): selalu tanggal packing = baris bulan terpilih / Total tabel Terpacking per bulan (tidak ikut Berdasarkan).
 // Gaya: kelas rkt-* (tanpa kata card/modal), tombol berkelas ...Btn (lolos aturan tombol global mode gelap), teks redup lewat
 // token --text-secondary, kotak galat/lencana berwarna eksplisit (terbaca di terang & gelap).
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   muatDataRekapSesi, susunBarisRekap, fmtTglRekap, DATA_SEJAK, tahunTersedia, barisTahun, ringkasRekap, perBulanRekap, NAMA_BULAN, nilaiKolomRekap, kunciUrutKolomRekap,
-  barisBulan, SEMUA_BULAN, barisTerpackingTahun, terpackingPerBulan, totalTerpacking, sumberDaftarSaringan,
+  barisBulan, SEMUA_BULAN, barisTerpackingTahun, terpackingPerBulan, totalTerpacking, angkaKartuTerpacking, ketKartuTerpacking, sumberDaftarSaringan,
   type BarisRekap, type DasarRekap, type StatusRekap,
 } from '../lib/rekapTahunan'
 import { hariIniWib } from '../lib/tanggalWib'
@@ -123,6 +124,7 @@ const CSS_REKAP_TAHUNAN = `
 .rktKotakBtn{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;margin:0}
 .rktKotakBtn:hover{border-color:var(--ks-done)}
 .rktKotakBtn:focus-visible{outline:2px solid var(--rkt-fokus);outline-offset:2px}
+.rkt-kotak .rkt-kotak-dasar{display:block;font-size:11px;line-height:1.3;font-weight:500;color:var(--text-secondary,#475569)} /* dasar kartu Terpacking (tanggal packing) */
 .rkt-kotak-aksi{display:inline-flex;align-items:center;gap:3px;margin-top:3px;font-size:11px;font-weight:700;color:var(--ks-done)}
 .rktKotakBtn[aria-expanded="true"] .rkt-kotak-aksi .ti{rotate:180deg}
 /* kartu rincian Terpacking: TANPA transform/filter/contain (panel AutoFilter position:fixed); grafik memakai gaya grafik yg ada */
@@ -147,6 +149,7 @@ const CSS_REKAP_HP = aturanHp(480, `
 .rkt-kendali select{height:40px}
 .rktUnduhBtn{min-height:40px}
 .rkt-kotak{padding:9px 10px;gap:8px}
+.rkt-kotak.rktKotakBtn{column-gap:4px} /* kartu Terpacking: +4px ruang teks agar "Lihat per bulan" muat 1 baris di 360px (12 Des) */
 .rkt-kotak .rkt-label{white-space:normal}
 .rkt-ikon{width:30px;height:30px;font-size:16px}
 .rkt-kotak .rkt-angka{font-size:18px}
@@ -180,15 +183,16 @@ const langkahSumbu = (maks: number) => {
 }
 
 /** Kartu ringkasan (tampilan saja): ikon Tabler dlm kotak berwarna, angka, label, catatan kuning opsional, lencana netral opsional. */
-function Kotak({ warna, ikon, angka, label, catatan, garisKuning, lencana, tombol }: {
-  warna: 'biru' | 'hijau' | 'abu' | 'kuning'; ikon: string; angka: number; label: string; catatan?: string; garisKuning?: boolean; lencana?: { teks: string; title: string }[]
-  tombol?: { terbuka: boolean; kontrol: string; onKlik: () => void } // kartu yang bisa diklik (buka/tutup kartu rincian)
+function Kotak({ warna, ikon, angka, label, ketDasar, catatan, garisKuning, lencana, tombol }: {
+  warna: 'biru' | 'hijau' | 'abu' | 'kuning'; ikon: string; angka: number; label: string; ketDasar?: string; catatan?: string; garisKuning?: boolean; lencana?: { teks: string; title: string }[]
+  tombol?: { terbuka: boolean; kontrol: string; judul?: string; onKlik: () => void } // kartu yang bisa diklik (buka/tutup kartu rincian)
 }) {
   const isi = <>
     <span className="rkt-ikon" aria-hidden="true"><i className={`ti ${ikon}`} /></span>
     <span className="rkt-isi">
       <span className="rkt-angka">{fmtAngka(angka)}</span>
       <span className="rkt-label">{label}</span>
+      {ketDasar && <span className="rkt-kotak-dasar">{ketDasar}</span>}
       {catatan && <span className="rkt-lencana-kecil">{catatan}</span>}
       {tombol && <span className="rkt-kotak-aksi">{tombol.terbuka ? 'Tutup rincian' : 'Lihat per bulan'} <i className="ti ti-chevron-down" aria-hidden="true" /></span>}
     </span>
@@ -197,7 +201,7 @@ function Kotak({ warna, ikon, angka, label, catatan, garisKuning, lencana, tombo
   </>
   const kelas = (garisKuning ? 'rkt-kotak rkt-kuning' : 'rkt-kotak') + (lencana ? ' rkt-kotak-qty' : '')
   if (tombol) return (
-    <button type="button" className={`${kelas} rktKotakBtn`} data-warna={warna} aria-expanded={tombol.terbuka} aria-controls={tombol.terbuka ? tombol.kontrol : undefined} onClick={tombol.onKlik}>{isi}</button>
+    <button type="button" className={`${kelas} rktKotakBtn`} data-warna={warna} title={tombol.judul} aria-expanded={tombol.terbuka} aria-controls={tombol.terbuka ? tombol.kontrol : undefined} onClick={tombol.onKlik}>{isi}</button>
   )
   return <div className={kelas} data-warna={warna}>{isi}</div>
 }
@@ -302,6 +306,8 @@ export function RekapTahunanTab() {
   // daftar pilihan AutoFilter: SETAHUN + Terpacking setahun (bukan hanya bulan terpilih) - saringan berlaku sama di tabel, kartu, kedua grafik
   const sumberSaringan = useMemo(() => sumberDaftarSaringan(hasilTahun, terpackingTahun), [hasilTahun, terpackingTahun])
   const totalTp = useMemo(() => totalTerpacking(terpackingBulanan), [terpackingBulanan])
+  // kartu Terpacking = baris bulan terpilih / Total tabel di atas (tanggal packing), BUKAN ringkas.terpacking (ikut Berdasarkan)
+  const kartuTerpacking = useMemo(() => angkaKartuTerpacking(terpackingBulanan, bulan), [terpackingBulanan, bulan])
   const cellNol = useMemo(() => muat.baris.filter(b => b.cell === 0), [muat.baris])
   const adaSaringan = Object.values(saringan).some(s => s.size > 0)
   // Tahap 3: unduh Excel = data yang sedang tampil (tahun, dasar, opsi, saringan); modul Excel & JSZip dimuat saat diklik
@@ -384,8 +390,8 @@ export function RekapTahunanTab() {
             lencana={[{ teks: `QTY Panel: ${fmtAngka(ringkas.qtyPanel)}`, title: 'Panel = WM, FS, dll.' }, { teks: `QTY Non panel: ${fmtAngka(ringkas.qtyNonPanel)}`, title: 'Non panel = busbar' }]} />
           <Kotak warna="biru" ikon="ti-grid-dots" angka={ringkas.cell} label="Jumlah cell"
             catatan={ringkas.cellBelumLengkap ? `${ringkas.cellBelumLengkap} panel belum lengkap` : undefined} />
-          <Kotak warna="hijau" ikon="ti-package" angka={ringkas.terpacking} label="Terpacking"
-            tombol={{ terbuka: bukaTerpacking, kontrol: 'rkt-rinci-terpacking', onKlik: () => setBukaTerpacking(v => !v) }} />
+          <Kotak warna="hijau" ikon="ti-package" angka={kartuTerpacking} label="Terpacking" ketDasar={ketKartuTerpacking(bulan, tahun)}
+            tombol={{ terbuka: bukaTerpacking, kontrol: 'rkt-rinci-terpacking', judul: `Jumlah panel yang dipacking ${namaBulan ? `di ${namaBulan} ${tahun}` : `sepanjang ${tahun}`} (tanggal packing)`, onKlik: () => setBukaTerpacking(v => !v) }} />
           <Kotak warna="abu" ikon="ti-progress" angka={ringkas.dalamProses} label="Dalam proses" />
           {dasar === 'wo' && ringkas.tanpaPacking > 0 && <Kotak warna="kuning" ikon="ti-archive" angka={ringkas.tanpaPacking} label="Diarsipkan tanpa packing" />}
           {dasar === 'selesai' && sertakanPerkiraan && <Kotak warna="kuning" garisKuning ikon="ti-archive" angka={ringkas.tanpaPacking} label="Termasuk perkiraan (diarsipkan tanpa packing)" />}
@@ -398,7 +404,7 @@ export function RekapTahunanTab() {
               subjudul={<>Menurut tanggal packing {tahun}{namaBulan && `. ${namaBulan} ditandai`}</>}
               ariaLabel={`Grafik jumlah panel terpacking per bulan ${tahun} menurut tanggal packing`} bulanPilih={bulan}
               data={terpackingBulanan.map(b => ({ bulan: b.bulan, nilai: b.terpacking, title: `${NAMA_BULAN[b.bulan - 1]}: ${b.terpacking} terpacking; QTY Panel ${b.qtyPanel}, QTY Non panel ${b.qtyNonPanel}, Total QTY ${b.qty}` }))}
-              catatan="Menurut tanggal packing. Angka kartu Terpacking mengikuti pilihan Berdasarkan, jadi bisa berbeda." />
+              catatan="Menurut tanggal packing. Angka kartu Terpacking = baris bulan terpilih (atau Total)." />
             <div className="rkt-rinci-tabel-wadah">
               <table className="rkt-rinci-tabel">
                 <caption className="rkt-sr">Tabel terpacking per bulan {tahun} menurut tanggal packing</caption>
