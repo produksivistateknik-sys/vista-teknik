@@ -4,10 +4,10 @@
 // filter AutoFilter di header kolom. Kartu & grafik mengikuti tahun, dasar, opsi, DAN saringan kolom (= isi tabel).
 // Gaya: kelas rkt-* (tanpa kata card/modal), tombol berkelas ...Btn (lolos aturan tombol global mode gelap), teks redup lewat
 // token --text-secondary, kotak galat/lencana berwarna eksplisit (terbaca di terang & gelap).
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   muatDataRekapSesi, susunBarisRekap, fmtTglRekap, DATA_SEJAK, tahunTersedia, barisTahun, ringkasRekap, perBulanRekap, NAMA_BULAN, nilaiKolomRekap, kunciUrutKolomRekap,
-  barisBulan, SEMUA_BULAN,
+  barisBulan, SEMUA_BULAN, barisTerpackingTahun, terpackingPerBulan,
   type BarisRekap, type DasarRekap, type StatusRekap,
 } from '../lib/rekapTahunan'
 import { hariIniWib } from '../lib/tanggalWib'
@@ -116,6 +116,27 @@ const CSS_REKAP_TAHUNAN = `
 .rkt-batang-label{display:grid;grid-template-columns:26px repeat(12,minmax(0,1fr));gap:4px;padding:5px 12px 0;font-size:10px;text-align:center;color:var(--text-primary,#0f172a)}
 .rkt-batang-label .rkt-bulan-nol{color:var(--text-secondary,#475569)}
 .rkt-catatan-grafik{font-size:10.5px;padding:6px 12px 0}
+/* Revisi 11 Des: kartu Terpacking = tombol (kelas ...Btn -> lolos aturan tombol global mode gelap); tampil sama dgn .rkt-kotak */
+.rktKotakBtn{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;margin:0}
+.rktKotakBtn:hover{border-color:var(--ks-done)}
+.rktKotakBtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+[data-theme="dark"] .rktKotakBtn:focus-visible{outline-color:#93c5fd}
+[data-theme="dark"] .rktKotakBtn{background:var(--card-bg)!important;color:var(--text-primary)!important;border:1px solid var(--border-color)!important}
+[data-theme="dark"] .rktKotakBtn:hover{border-color:var(--ks-done)!important}
+.rkt-kotak-aksi{display:inline-flex;align-items:center;gap:3px;margin-top:3px;font-size:11px;font-weight:700;color:var(--ks-done)}
+.rktKotakBtn[aria-expanded="true"] .rkt-kotak-aksi .ti{rotate:180deg}
+/* kartu rincian Terpacking: TANPA transform/filter/contain (panel AutoFilter position:fixed); grafik memakai gaya grafik yg ada */
+.rkt-rinci{margin:10px 12px 0;padding:10px 0 12px}
+.rkt-rinci-tabel-wadah{margin:10px 12px 0;overflow-x:auto}
+.rkt-rinci-tabel{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-primary,#1e293b)}
+.rkt-rinci-tabel th,.rkt-rinci-tabel td{border:1px solid var(--border-color,#e2e8f0);padding:5px 8px;text-align:center;font-weight:400}
+.rkt-rinci-tabel thead th{background:var(--rkt-kepala);font-weight:700}
+.rkt-rinci-tabel tbody th{text-align:left}
+.rkt-rinci-tabel tr[data-pilih="1"] th,.rkt-rinci-tabel tr[data-pilih="1"] td{background:var(--rkt-sorot);font-weight:700;box-shadow:inset 0 2px 0 var(--rkt-biru),inset 0 -2px 0 var(--rkt-biru)}
+.rkt-rinci-tabel tfoot th,.rkt-rinci-tabel tfoot td{font-weight:800;border-top:2px solid var(--rkt-biru);background:var(--rkt-kepala)}
+[data-theme="dark"] .rkt-rinci-tabel tr:nth-child(n) th,[data-theme="dark"] .rkt-rinci-tabel tr:nth-child(n) td{background:var(--card-bg)!important;color:var(--text-primary)!important;border-color:var(--border-color)!important}
+[data-theme="dark"] .rkt-rinci-tabel thead tr:nth-child(n) th,[data-theme="dark"] .rkt-rinci-tabel tfoot tr:nth-child(n) th,[data-theme="dark"] .rkt-rinci-tabel tfoot tr:nth-child(n) td{background:var(--rkt-kepala)!important}
+[data-theme="dark"] .rkt-rinci-tabel tbody tr[data-pilih="1"]:nth-child(n) th,[data-theme="dark"] .rkt-rinci-tabel tbody tr[data-pilih="1"]:nth-child(n) td{background:var(--rkt-sorot)!important}
 `
 // HP: kartu 2 kolom (label boleh melipat), jarak pembungkus lebih rapat. aturanHp = @media + padanan html[data-mobile="1"]
 const CSS_REKAP_HP = aturanHp(480, `
@@ -133,6 +154,9 @@ const CSS_REKAP_HP = aturanHp(480, `
 .rkt-plot{gap:3px}
 .rkt-batang-label{grid-template-columns:22px repeat(12,minmax(0,1fr));gap:3px;padding:5px 8px 0;font-size:9.5px}
 .rkt-catatan-grafik{padding:6px 8px 0}
+.rkt-rinci{margin:8px 8px 0}
+.rkt-rinci-tabel-wadah{margin:8px 8px 0}
+.rkt-rinci-tabel th,.rkt-rinci-tabel td{padding:5px 4px}
 .rkt-waspada{margin:8px 8px 0}
 .rkt-jumlah{padding:10px 8px 0}
 `)
@@ -153,18 +177,77 @@ const langkahSumbu = (maks: number) => {
 }
 
 /** Kartu ringkasan (tampilan saja): ikon Tabler dlm kotak berwarna, angka, label, catatan kuning opsional, lencana netral opsional. */
-function Kotak({ warna, ikon, angka, label, catatan, garisKuning, lencana }: {
+function Kotak({ warna, ikon, angka, label, catatan, garisKuning, lencana, tombol }: {
   warna: 'biru' | 'hijau' | 'abu' | 'kuning'; ikon: string; angka: number; label: string; catatan?: string; garisKuning?: boolean; lencana?: string[]
+  tombol?: { terbuka: boolean; kontrol: string; onKlik: () => void } // kartu yang bisa diklik (buka/tutup kartu rincian)
 }) {
+  const isi = <>
+    <span className="rkt-ikon" aria-hidden="true"><i className={`ti ${ikon}`} /></span>
+    <div className="rkt-isi">
+      <div className="rkt-angka">{fmtAngka(angka)}</div>
+      <div className="rkt-label">{label}</div>
+      {catatan && <span className="rkt-lencana-kecil">{catatan}</span>}
+      {lencana && <span className="rkt-rincian-qty">{lencana.map(t => <span key={t} className="rkt-lencana-netral">{t}</span>)}</span>}
+      {tombol && <span className="rkt-kotak-aksi">{tombol.terbuka ? 'Tutup rincian' : 'Lihat per bulan'} <i className="ti ti-chevron-down" aria-hidden="true" /></span>}
+    </div>
+  </>
+  const kelas = garisKuning ? 'rkt-kotak rkt-kuning' : 'rkt-kotak'
+  if (tombol) return (
+    <button type="button" className={`${kelas} rktKotakBtn`} data-warna={warna} aria-expanded={tombol.terbuka} aria-controls={tombol.kontrol} onClick={tombol.onKlik}>{isi}</button>
+  )
+  return <div className={kelas} data-warna={warna}>{isi}</div>
+}
+
+/** Grafik batang 12 bulan (dipakai "Panel per bulan" & "Terpacking per bulan"): sumbu kiri + garis bantu, batang absolut
+ *  (tinggi = nilai / puncak sumbu), kolom bulan = tombol (hover/ketuk/fokus -> teks pojok kanan atas), bulan terpilih bergaris tepi. */
+function GrafikBulan({ judul, subjudul, ariaLabel, data, bulanPilih, bintangJuli, catatan, tanpaBingkai }: {
+  judul: string; subjudul: ReactNode; ariaLabel: string; data: { bulan: number; nilai: number; title: string }[]
+  bulanPilih: number; bintangJuli?: boolean; catatan?: string; tanpaBingkai?: boolean
+}) {
+  const [sorotBulan, setSorotBulan] = useState<number | null>(null)
+  const maks = Math.max(1, ...data.map(b => b.nilai))
+  const langkah = langkahSumbu(maks)
+  const puncak = Math.ceil(maks / langkah) * langkah
+  const garis = Array.from({ length: puncak / langkah + 1 }, (_, i) => i * langkah)
+  const total = data.reduce((a, b) => a + b.nilai, 0)
+  const teksBulan = (b: { bulan: number; nilai: number }) =>
+    `${NAMA_BULAN[b.bulan - 1].slice(0, 3)}: ${fmtAngka(b.nilai)} panel (${fmtPersen(total ? (b.nilai / total) * 100 : 0)}%)`
+  const bulanSorot = sorotBulan != null ? data[sorotBulan - 1] : undefined
   return (
-    <div className={garisKuning ? 'rkt-kotak rkt-kuning' : 'rkt-kotak'} data-warna={warna}>
-      <span className="rkt-ikon" aria-hidden="true"><i className={`ti ${ikon}`} /></span>
-      <div className="rkt-isi">
-        <div className="rkt-angka">{fmtAngka(angka)}</div>
-        <div className="rkt-label">{label}</div>
-        {catatan && <span className="rkt-lencana-kecil">{catatan}</span>}
-        {lencana && <span className="rkt-rincian-qty">{lencana.map(t => <span key={t} className="rkt-lencana-netral">{t}</span>)}</span>}
+    <div className={tanpaBingkai ? 'rkt-grafik-dalam' : 'rkt-grafik-bingkai rkt-panel'}>
+      <div className="rkt-grafik-kepala">
+        <div>
+          <div className="rkt-subjudul">{judul}</div>
+          <div className="rkt-redup rkt-kecil">{subjudul}</div>
+        </div>
+        <div className="rkt-grafik-info">{bulanSorot ? teksBulan(bulanSorot) : `Total ${fmtAngka(total)} panel`}</div>
       </div>
+      <div className="rkt-grafik" role="group" aria-label={`${ariaLabel}: ${data.map(b => `${NAMA_BULAN[b.bulan - 1]} ${b.nilai}`).join(', ')}`}>
+        <div className="rkt-sumbu" aria-hidden="true">
+          {garis.map(v => <span key={v} style={{ bottom: `${(v / puncak) * 100}%` }}>{fmtAngka(v)}</span>)}
+        </div>
+        <div className="rkt-plot" onMouseLeave={() => setSorotBulan(null)}>
+          {garis.slice(1).map(v => <span key={v} className="rkt-garis-bantu" style={{ bottom: `${(v / puncak) * 100}%` }} aria-hidden="true" />)}
+          {data.map(b => {
+            const tinggi = (b.nilai / puncak) * 100
+            return (
+              <button key={b.bulan} type="button" className="rktBatangBtn" data-aktif={sorotBulan === b.bulan ? '1' : undefined} data-pilih={bulanPilih === b.bulan ? '1' : undefined}
+                aria-label={teksBulan(b) + (bulanPilih === b.bulan ? ', bulan terpilih' : '')} title={b.title}
+                onMouseEnter={() => setSorotBulan(b.bulan)} onFocus={() => setSorotBulan(b.bulan)} onBlur={() => setSorotBulan(null)}
+                onClick={() => setSorotBulan(b.bulan)}>
+                {b.nilai > 0
+                  ? <><span className="rkt-batang" style={{ height: `${tinggi}%` }} /><span className="rkt-batang-nilai" style={{ bottom: `${tinggi}%` }}>{fmtAngka(b.nilai)}</span></>
+                  : <span className="rkt-nol" aria-hidden="true">–</span>}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="rkt-batang-label" aria-hidden="true">
+        <span />
+        {data.map(b => <span key={b.bulan} className={[b.nilai === 0 ? 'rkt-bulan-nol' : '', bulanPilih === b.bulan ? 'rkt-bulan-pilih' : ''].filter(Boolean).join(' ') || undefined}>{NAMA_BULAN[b.bulan - 1].slice(0, 3)}{bintangJuli && b.bulan === 7 ? '*' : ''}</span>)}
+      </div>
+      {catatan && <div className="rkt-redup rkt-catatan-grafik">{catatan}</div>}
     </div>
   )
 }
@@ -208,16 +291,10 @@ export function RekapTahunanTab() {
   const barisSetahun = useMemo(() => terapkanSaringan(hasilTahun.baris, saringan, nilaiKolomRekap), [hasilTahun.baris, saringan])
   const bulanan = useMemo(() => perBulanRekap(barisSetahun), [barisSetahun])
   const namaBulan = bulan ? NAMA_BULAN[bulan - 1] : ''
-  const maksBulan = Math.max(1, ...bulanan.map(b => b.panel))
-  // tampilan grafik saja: skala sumbu, bulan yang disorot (hover/ketuk/fokus), total utk persen di teks pojok kanan atas
-  const [sorotBulan, setSorotBulan] = useState<number | null>(null)
-  const langkahGrafik = langkahSumbu(maksBulan)
-  const puncakGrafik = Math.ceil(maksBulan / langkahGrafik) * langkahGrafik
-  const garisGrafik = Array.from({ length: puncakGrafik / langkahGrafik + 1 }, (_, i) => i * langkahGrafik)
-  const totalGrafik = bulanan.reduce((a, b) => a + b.panel, 0)
-  const teksBulan = (b: { bulan: number; panel: number }) =>
-    `${NAMA_BULAN[b.bulan - 1].slice(0, 3)}: ${fmtAngka(b.panel)} panel (${fmtPersen(totalGrafik ? (b.panel / totalGrafik) * 100 : 0)}%)`
-  const bulanSorot = sorotBulan != null ? bulanan[sorotBulan - 1] : undefined
+  // Revisi 11 Des: rincian Terpacking per bulan - SELALU tanggal packing, ikut Tahun + saringan kolom, TIDAK ikut Berdasarkan/Bulan
+  const [bukaTerpacking, setBukaTerpacking] = useState(false)
+  const terpackingBulanan = useMemo(() => terpackingPerBulan(terapkanSaringan(barisTerpackingTahun(muat.baris, tahun), saringan, nilaiKolomRekap)), [muat.baris, tahun, saringan])
+  const totalTerpacking = terpackingBulanan.reduce((a, b) => ({ terpacking: a.terpacking + b.terpacking, panel: a.panel + b.panel, nonPanel: a.nonPanel + b.nonPanel, qty: a.qty + b.qty }), { terpacking: 0, panel: 0, nonPanel: 0, qty: 0 })
   const cellNol = useMemo(() => muat.baris.filter(b => b.cell === 0), [muat.baris])
   const adaSaringan = Object.values(saringan).some(s => s.size > 0)
   // Tahap 3: unduh Excel = data yang sedang tampil (tahun, dasar, opsi, saringan); modul Excel & JSZip dimuat saat diklik
@@ -299,48 +376,46 @@ export function RekapTahunanTab() {
             lencana={[`Panel (WM, FS, dll.): ${fmtAngka(ringkas.qtyPanel)}`, `Non panel (busbar): ${fmtAngka(ringkas.qtyNonPanel)}`]} />
           <Kotak warna="biru" ikon="ti-grid-dots" angka={ringkas.cell} label="Jumlah cell"
             catatan={ringkas.cellBelumLengkap ? `${ringkas.cellBelumLengkap} panel belum lengkap` : undefined} />
-          <Kotak warna="hijau" ikon="ti-package" angka={ringkas.terpacking} label="Terpacking" />
+          <Kotak warna="hijau" ikon="ti-package" angka={ringkas.terpacking} label="Terpacking"
+            tombol={{ terbuka: bukaTerpacking, kontrol: 'rkt-rinci-terpacking', onKlik: () => setBukaTerpacking(v => !v) }} />
           <Kotak warna="abu" ikon="ti-progress" angka={ringkas.dalamProses} label="Dalam proses" />
           {dasar === 'wo' && ringkas.tanpaPacking > 0 && <Kotak warna="kuning" ikon="ti-archive" angka={ringkas.tanpaPacking} label="Diarsipkan tanpa packing" />}
           {dasar === 'selesai' && sertakanPerkiraan && <Kotak warna="kuning" garisKuning ikon="ti-archive" angka={ringkas.tanpaPacking} label="Termasuk perkiraan (diarsipkan tanpa packing)" />}
           {dasar === 'selesai' && (!sertakanPerkiraan || tanpaTglTersaring.length > 0) && <Kotak warna="kuning" garisKuning ikon="ti-alert-triangle" angka={tanpaTglTersaring.length} label="Tanpa tanggal packing (tidak dihitung)" />}
         </div>
 
-        <div className="rkt-grafik-bingkai rkt-panel">
-          <div className="rkt-grafik-kepala">
-            <div>
-              <div className="rkt-subjudul">Panel per bulan</div>
-              <div className="rkt-redup rkt-kecil">Menurut {labelDasar} {tahun}{namaBulan && `. ${namaBulan} ditandai`}</div>
+        {bukaTerpacking && (
+          <section id="rkt-rinci-terpacking" className="rkt-rinci rkt-panel" aria-label={`Terpacking per bulan ${tahun}`}>
+            <GrafikBulan judul="Terpacking per bulan" tanpaBingkai
+              subjudul={<>Menurut tanggal packing {tahun}{namaBulan && `. ${namaBulan} ditandai`}</>}
+              ariaLabel={`Grafik jumlah panel terpacking per bulan ${tahun} menurut tanggal packing`} bulanPilih={bulan}
+              data={terpackingBulanan.map(b => ({ bulan: b.bulan, nilai: b.terpacking, title: `${NAMA_BULAN[b.bulan - 1]}: ${b.terpacking} terpacking (panel ${b.panel}, non panel ${b.nonPanel}), QTY ${b.qty}` }))}
+              catatan="Menurut tanggal packing. Angka kartu Terpacking mengikuti pilihan Berdasarkan, jadi bisa berbeda." />
+            <div className="rkt-rinci-tabel-wadah">
+              <table className="rkt-rinci-tabel">
+                <caption className="rkt-sr">Tabel terpacking per bulan {tahun} menurut tanggal packing</caption>
+                <thead><tr><th scope="col">Bulan</th><th scope="col">Terpacking</th><th scope="col">Panel</th><th scope="col">Non panel</th><th scope="col">QTY</th></tr></thead>
+                <tbody>
+                  {terpackingBulanan.map(b => (
+                    <tr key={b.bulan} data-pilih={bulan === b.bulan ? '1' : undefined}>
+                      <th scope="row">{NAMA_BULAN[b.bulan - 1]}{bulan === b.bulan && <span className="rkt-sr"> (bulan terpilih)</span>}</th>
+                      <td>{fmtAngka(b.terpacking)}</td><td>{fmtAngka(b.panel)}</td><td>{fmtAngka(b.nonPanel)}</td><td>{fmtAngka(b.qty)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot><tr>
+                  <th scope="row">Total</th><td>{fmtAngka(totalTerpacking.terpacking)}</td><td>{fmtAngka(totalTerpacking.panel)}</td><td>{fmtAngka(totalTerpacking.nonPanel)}</td><td>{fmtAngka(totalTerpacking.qty)}</td>
+                </tr></tfoot>
+              </table>
             </div>
-            <div className="rkt-grafik-info">{bulanSorot ? teksBulan(bulanSorot) : `Total ${fmtAngka(totalGrafik)} panel`}</div>
-          </div>
-          <div className="rkt-grafik" role="group" aria-label={`Grafik jumlah panel per bulan ${tahun} berdasarkan ${labelDasar}: ${bulanan.map(b => `${NAMA_BULAN[b.bulan - 1]} ${b.panel}`).join(', ')}`}>
-            <div className="rkt-sumbu" aria-hidden="true">
-              {garisGrafik.map(v => <span key={v} style={{ bottom: `${(v / puncakGrafik) * 100}%` }}>{fmtAngka(v)}</span>)}
-            </div>
-            <div className="rkt-plot" onMouseLeave={() => setSorotBulan(null)}>
-              {garisGrafik.slice(1).map(v => <span key={v} className="rkt-garis-bantu" style={{ bottom: `${(v / puncakGrafik) * 100}%` }} aria-hidden="true" />)}
-              {bulanan.map(b => {
-                const tinggi = (b.panel / puncakGrafik) * 100
-                return (
-                  <button key={b.bulan} type="button" className="rktBatangBtn" data-aktif={sorotBulan === b.bulan ? '1' : undefined} data-pilih={bulan === b.bulan ? '1' : undefined}
-                    aria-label={teksBulan(b) + (bulan === b.bulan ? ', bulan terpilih' : '')} title={`${NAMA_BULAN[b.bulan - 1]}: ${b.panel} panel, QTY ${b.qty}, cell ${b.cell}`}
-                    onMouseEnter={() => setSorotBulan(b.bulan)} onFocus={() => setSorotBulan(b.bulan)} onBlur={() => setSorotBulan(null)}
-                    onClick={() => setSorotBulan(b.bulan)}>
-                    {b.panel > 0
-                      ? <><span className="rkt-batang" style={{ height: `${tinggi}%` }} /><span className="rkt-batang-nilai" style={{ bottom: `${tinggi}%` }}>{fmtAngka(b.panel)}</span></>
-                      : <span className="rkt-nol" aria-hidden="true">–</span>}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          <div className="rkt-batang-label" aria-hidden="true">
-            <span />
-            {bulanan.map(b => <span key={b.bulan} className={[b.panel === 0 ? 'rkt-bulan-nol' : '', bulan === b.bulan ? 'rkt-bulan-pilih' : ''].filter(Boolean).join(' ') || undefined}>{NAMA_BULAN[b.bulan - 1].slice(0, 3)}{catatanJuli && b.bulan === 7 ? '*' : ''}</span>)}
-          </div>
-          {catatanJuli && <div className="rkt-redup rkt-catatan-grafik">* Jan sampai Jun belum ada data. Data Jul 2026 memakai tanggal input awal.</div>}
-        </div>
+          </section>
+        )}
+
+        <GrafikBulan judul="Panel per bulan" subjudul={<>Menurut {labelDasar} {tahun}{namaBulan && `. ${namaBulan} ditandai`}</>}
+          ariaLabel={`Grafik jumlah panel per bulan ${tahun} berdasarkan ${labelDasar}`} bulanPilih={bulan}
+          data={bulanan.map(b => ({ bulan: b.bulan, nilai: b.panel, title: `${NAMA_BULAN[b.bulan - 1]}: ${b.panel} panel, QTY ${b.qty}, cell ${b.cell}` }))}
+          bintangJuli={catatanJuli}
+          catatan={catatanJuli ? '* Jan sampai Jun belum ada data. Data Jul 2026 memakai tanggal input awal.' : undefined} />
 
         {cellNol.length > 0 && (
           <details className="rkt-waspada">
