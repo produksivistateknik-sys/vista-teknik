@@ -87,8 +87,10 @@ const CSS_REKAP_TAHUNAN = `
 .rkt-kotak.rkt-kuning .rkt-label{white-space:normal}
 .rkt-kotak.rkt-kuning{border-color:#fcd34d}
 /* lencana NETRAL rincian QTY (biru muda, bukan kuning peringatan); bertumpuk, boleh melipat di HP */
-.rkt-rincian-qty{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:4px}
-.rkt-lencana-netral{display:inline-block;padding:1px 7px;border-radius:6px;font-size:10.5px;font-weight:600;line-height:1.5;background:var(--rkt-biru-soft);color:var(--rkt-biru);white-space:normal}
+.rkt-rincian-qty{display:flex;flex-wrap:wrap;align-items:flex-start;gap:2px 4px}
+.rkt-kotak.rkt-kotak-qty{flex-wrap:wrap;align-content:center;row-gap:1px} /* spesifisitas > aturan HP .rkt-kotak{gap} */
+.rkt-kotak-qty .rkt-rincian-qty{flex-basis:100%;min-width:0}
+.rkt-lencana-netral{display:inline-block;padding:0 7px;border-radius:6px;font-size:10.5px;font-weight:600;line-height:1.35;background:var(--rkt-biru-soft);color:var(--rkt-biru);white-space:normal}
 .rkt-lencana-kecil{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;font-size:10.5px;font-weight:600;line-height:1.5;background:var(--ks-penting-soft);color:var(--ks-penting)}
 /* grafik: kotak berjudul; sumbu kiri + garis bantu; batang diposisikan absolut (tinggi = nilai / puncak sumbu, angka di atas
    batang TIDAK memendekkan batang); kolom bulan = tombol (hover/ketuk/fokus -> teks pojok kanan atas). Lebar kolom sumbu &
@@ -116,6 +118,7 @@ const CSS_REKAP_TAHUNAN = `
 .rkt-batang-label{display:grid;grid-template-columns:26px repeat(12,minmax(0,1fr));gap:4px;padding:5px 12px 0;font-size:10px;text-align:center;color:var(--text-primary,#0f172a)}
 .rkt-batang-label .rkt-bulan-nol{color:var(--text-secondary,#475569)}
 .rkt-catatan-grafik{font-size:10.5px;padding:6px 12px 0}
+.rkt-ket-rinci{font-size:11px}
 /* Revisi 11 Des: kartu Terpacking = tombol (kelas ...Btn -> lolos aturan tombol global mode gelap); tampil sama dgn .rkt-kotak */
 .rktKotakBtn{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;margin:0}
 .rktKotakBtn:hover{border-color:var(--ks-done)}
@@ -178,7 +181,7 @@ const langkahSumbu = (maks: number) => {
 
 /** Kartu ringkasan (tampilan saja): ikon Tabler dlm kotak berwarna, angka, label, catatan kuning opsional, lencana netral opsional. */
 function Kotak({ warna, ikon, angka, label, catatan, garisKuning, lencana, tombol }: {
-  warna: 'biru' | 'hijau' | 'abu' | 'kuning'; ikon: string; angka: number; label: string; catatan?: string; garisKuning?: boolean; lencana?: string[]
+  warna: 'biru' | 'hijau' | 'abu' | 'kuning'; ikon: string; angka: number; label: string; catatan?: string; garisKuning?: boolean; lencana?: { teks: string; title: string }[]
   tombol?: { terbuka: boolean; kontrol: string; onKlik: () => void } // kartu yang bisa diklik (buka/tutup kartu rincian)
 }) {
   const isi = <>
@@ -187,11 +190,12 @@ function Kotak({ warna, ikon, angka, label, catatan, garisKuning, lencana, tombo
       <span className="rkt-angka">{fmtAngka(angka)}</span>
       <span className="rkt-label">{label}</span>
       {catatan && <span className="rkt-lencana-kecil">{catatan}</span>}
-      {lencana && <span className="rkt-rincian-qty">{lencana.map(t => <span key={t} className="rkt-lencana-netral">{t}</span>)}</span>}
       {tombol && <span className="rkt-kotak-aksi">{tombol.terbuka ? 'Tutup rincian' : 'Lihat per bulan'} <i className="ti ti-chevron-down" aria-hidden="true" /></span>}
     </span>
+    {/* lencana QTY selebar kartu (di bawah ikon & isi) - berdampingan bila muat, supaya tidak menambah tinggi baris kartu */}
+    {lencana && <span className="rkt-rincian-qty">{lencana.map(l => <span key={l.teks} className="rkt-lencana-netral" title={l.title}>{l.teks}</span>)}</span>}
   </>
-  const kelas = garisKuning ? 'rkt-kotak rkt-kuning' : 'rkt-kotak'
+  const kelas = (garisKuning ? 'rkt-kotak rkt-kuning' : 'rkt-kotak') + (lencana ? ' rkt-kotak-qty' : '')
   if (tombol) return (
     <button type="button" className={`${kelas} rktKotakBtn`} data-warna={warna} aria-expanded={tombol.terbuka} aria-controls={tombol.terbuka ? tombol.kontrol : undefined} onClick={tombol.onKlik}>{isi}</button>
   )
@@ -377,7 +381,7 @@ export function RekapTahunanTab() {
         <div className="rkt-kartu-baris" role="group" aria-label={`Ringkasan ${namaBulan ? `${namaBulan} ` : ''}${tahun} berdasarkan ${labelDasar}`}>
           <Kotak warna="biru" ikon="ti-layout-grid" angka={ringkas.panel} label="Jumlah panel" />
           <Kotak warna="biru" ikon="ti-stack-2" angka={ringkas.qty} label="Total QTY"
-            lencana={[`QTY Panel (WM, FS, dll.): ${fmtAngka(ringkas.qtyPanel)}`, `QTY Non panel (busbar): ${fmtAngka(ringkas.qtyNonPanel)}`]} />
+            lencana={[{ teks: `QTY Panel: ${fmtAngka(ringkas.qtyPanel)}`, title: 'Panel = WM, FS, dll.' }, { teks: `QTY Non panel: ${fmtAngka(ringkas.qtyNonPanel)}`, title: 'Non panel = busbar' }]} />
           <Kotak warna="biru" ikon="ti-grid-dots" angka={ringkas.cell} label="Jumlah cell"
             catatan={ringkas.cellBelumLengkap ? `${ringkas.cellBelumLengkap} panel belum lengkap` : undefined} />
           <Kotak warna="hijau" ikon="ti-package" angka={ringkas.terpacking} label="Terpacking"
@@ -412,7 +416,7 @@ export function RekapTahunanTab() {
                 </tr></tfoot>
               </table>
             </div>
-            <div className="rkt-redup rkt-catatan-grafik rkt-ket-rinci">Terpacking = jumlah panel. Kolom QTY menjumlahkan unit.</div>
+            <div className="rkt-redup rkt-catatan-grafik rkt-ket-rinci">Terpacking = jumlah panel. Kolom QTY menjumlahkan unit. Panel = WM, FS, dll.; Non panel = busbar.</div>
           </section>
         )}
 

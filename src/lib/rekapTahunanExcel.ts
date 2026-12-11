@@ -275,7 +275,7 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
   tp.push([{ v: 'Total', s: 'totalTeks' }, ...(['terpacking', 'qtyPanel', 'qtyNonPanel', 'qty'] as const).map((k, i) => ({ f: `SUM(${'BCDE'[i]}${BARIS_HEADER + 1}:${'BCDE'[i]}${BARIS_HEADER + 12})`, v: totTp(k), s: 'totalAngka' as const }))])
   const iCatatanTp = tp.length + 2
   tp.push([], [{ v: 'Catatan:', s: 'catatanJudul' }],
-    [{ v: '* Terpacking (panel) = jumlah panel berstatus Terpacking dengan tanggal packing di tahun ini, termasuk yang WO-nya dari tahun lain. Kolom QTY menjumlahkan unit: QTY Panel + QTY Non panel = Total QTY; Non panel = tipe BUSBAR.', s: 'catatan' }],
+    [{ v: '* Terpacking = jumlah panel. Kolom QTY menjumlahkan unit. Panel = WM, FS, dll.; Non panel = busbar.', s: 'catatan' }],
     [{ v: '* Angka kartu Terpacking di aplikasi mengikuti pilihan Berdasarkan, jadi bisa berbeda. Angka di sheet ini nilai tetap saat diunduh (bukan rumus).', s: 'catatan' }])
 
   // 3. Per Proyek

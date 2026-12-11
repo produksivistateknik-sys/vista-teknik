@@ -265,6 +265,7 @@ async function uji(label, opsi) {
     { const k2 = String(T.get('A2')?.v)
       cek(!/Bulan: /.test(k2) && k2.endsWith(opsi.keteranganSaringanKolom), `K-a keterangan Terpacking: ${k2}`)
       if (opsi.bulan) for (const i of [IX.daftar, IX.ringkas, IX.proyek]) cek(String(sel[i].m.get('A2')?.v).includes(`Bulan: ${BLN2[opsi.bulan - 1]}.`), `${sheets[i].nama} A2 kehilangan "Bulan:"`) }
+    cek(T.get('A20')?.v === '* Terpacking = jumlah panel. Kolom QTY menjumlahkan unit. Panel = WM, FS, dll.; Non panel = busbar.', `catatan Terpacking: ${T.get('A20')?.v}`)
     const ket = String(T.get('A2')?.v); cek(ket.includes('tanggal packing') && (opsi.bulan ? ket.includes(`${BLN2[opsi.bulan - 1]} ditandai biru`) : !ket.includes('ditandai')), `keterangan Terpacking: ${ket}`)
   }
   const tot = sel[1].m.get('A17'); cek(tot?.v === 'Total' && warnaIsi(tot.s) === 'E8EEF7', 'baris Total Ringkasan salah')
