@@ -11,6 +11,7 @@
 import { supabase } from './supabase'
 import { fetchAllPaged } from './fetchAllPaged'
 import { tanggalWibDari, hariKerjaDari } from './tanggalWib'
+import { TIPE_PANEL_BUSBAR_SAJA } from './panelHelpers'
 
 export const BATAS_INPUT_AWAL = '2026-08-01' // WO dibuat sebelum tanggal ini = tanggal input awal
 export const DATA_SEJAK = 'Juli 2026'
@@ -177,11 +178,22 @@ export function barisTahun(baris: BarisRekap[], tahun: number, dasar: DasarRekap
   return { baris: hasil, tanpaTanggalPacking }
 }
 
-export type RingkasanRekap = { panel: number; qty: number; cell: number; cellBelumLengkap: number; terpacking: number; dalamProses: number; tanpaPacking: number }
+// ── Revisi 11 Des 2026: kategori Panel / Non panel (keputusan user) ──
+// Non panel = tipe di TIPE_PANEL_BUSBAR_SAJA (panelHelpers.ts, satu sumber dgn cermin vista-pekerja) = BUSBAR. Semua tipe
+// lain - termasuk BOX_KOSONG, tipe kosong & tipe tak dikenal - masuk Panel. Pencocokan tanpa beda huruf besar-kecil & spasi tepi
+// (trim + uppercase; keputusan user 11 Des) - HANYA di rekap ini; TIPE_PANEL_BUSBAR_SAJA & cerminnya di vista-pekerja tidak diubah.
+export type KategoriRekap = 'Panel' | 'Non panel'
+const normalTipe = (t: string) => (t ?? '').trim().toUpperCase()
+const TIPE_NON_PANEL = new Set([...TIPE_PANEL_BUSBAR_SAJA].map(normalTipe))
+export const kategoriRekap = (tipe: string): KategoriRekap => TIPE_NON_PANEL.has(normalTipe(tipe)) ? 'Non panel' : 'Panel'
+
+export type RingkasanRekap = { panel: number; qty: number; qtyPanel: number; qtyNonPanel: number; cell: number; cellBelumLengkap: number; terpacking: number; dalamProses: number; tanpaPacking: number }
 export function ringkasRekap(baris: BarisRekap[]): RingkasanRekap {
-  const r: RingkasanRekap = { panel: 0, qty: 0, cell: 0, cellBelumLengkap: 0, terpacking: 0, dalamProses: 0, tanpaPacking: 0 }
+  const r: RingkasanRekap = { panel: 0, qty: 0, qtyPanel: 0, qtyNonPanel: 0, cell: 0, cellBelumLengkap: 0, terpacking: 0, dalamProses: 0, tanpaPacking: 0 }
   for (const b of baris) {
+    // qty = qtyPanel + qtyNonPanel selalu (QTY kosong = 0 di ketiganya)
     r.panel++; r.qty += b.qty ?? 0
+    if (kategoriRekap(b.tipe) === 'Non panel') r.qtyNonPanel += b.qty ?? 0; else r.qtyPanel += b.qty ?? 0
     if (b.cell == null) r.cellBelumLengkap++; else r.cell += b.cell
     if (b.status === 'Terpacking') r.terpacking++; else if (b.status === 'Dalam proses') r.dalamProses++; else r.tanpaPacking++
   }
@@ -195,6 +207,49 @@ export function perBulanRekap(baris: BarisTahun[]): { bulan: number; panel: numb
   for (const b of baris) {
     const m = Number(b.tglDasar.slice(5, 7)); if (!(m >= 1 && m <= 12)) continue
     o[m - 1].panel++; o[m - 1].qty += b.qty ?? 0; o[m - 1].cell += b.cell ?? 0
+  }
+  return o
+}
+
+// ── Revisi 11 Des 2026: filter BULAN (satu sumber utk tab & Excel) ──
+// Bulan dibaca dari tglDasar yang sudah dipilih barisTahun: dasar Tanggal WO -> tanggal kalender WIB (tanggalWibDari);
+// dasar Tanggal selesai -> HARI KERJA WIB packing (hariKerjaDari: 00.00-06.59 WIB masih hari sebelumnya, keputusan user =
+// sama dgn seluruh aplikasi) atau tanggal perkiraan. Tanggal berupa teks YYYY-MM-DD, bulan diambil dari teks (tanpa Date ->
+// tidak bergantung zona waktu perangkat). bulan 0 = semua bulan.
+export const SEMUA_BULAN = 0
+export function barisBulan<T extends { tglDasar: string }>(baris: T[], bulan: number): T[] {
+  if (!bulan) return baris
+  const mm = String(bulan).padStart(2, '0')
+  return baris.filter(b => b.tglDasar.slice(5, 7) === mm)
+}
+
+// ── Revisi 11 Des 2026: TERPACKING PER BULAN (kartu rincian Terpacking) ──
+// SELALU menurut tanggal packing (tglSelesai = hari kerja WIB packing_done_at, sumber Pasti) - TIDAK ikut "Berdasarkan" & tidak
+// ikut filter Bulan (bulan terpilih hanya ditandai di tampilan). Hanya status Terpacking; "Diarsipkan tanpa packing" & perkiraan
+// tidak ikut. Terpacking tanpa tanggal packing (data live 10 Des: 0) tidak punya bulan -> tidak ikut.
+// Dikembalikan sbg BarisTahun (tglDasar = tanggal packing) supaya saringan kolom (nilaiKolomRekap) bisa diterapkan.
+export function barisTerpackingTahun(baris: BarisRekap[], tahun: number): BarisTahun[] {
+  const th = String(tahun)
+  return baris.filter(b => b.status === 'Terpacking' && b.tglSelesai.startsWith(th)).map(b => ({ ...b, tglDasar: b.tglSelesai, perkiraanDipakai: false }))
+}
+/** Sumber DAFTAR PILIHAN AutoFilter (keputusan user 11 Des, M1 pilihan a): nilai SETAHUN (baris tahun + tanpa tanggal packing,
+ *  TIDAK dipersempit Bulan) + Terpacking setahun menurut tanggal packing - supaya saringan yang dipakai grafik 12 bulan & rincian
+ *  Terpacking benar-benar menyembunyikan nilai di bulan lain / panel WO tahun lain yang dipacking tahun ini. Tabel & kartu tetap
+ *  ikut Bulan. Unik per id (baris tahun didahulukan) supaya jumlah per nilai di daftar tidak ganda. */
+export function sumberDaftarSaringan(hasil: HasilTahun, terpackingTahun: BarisTahun[]): BarisTahun[] {
+  const dilihat = new Set<number>(), o: BarisTahun[] = []
+  for (const b of [...hasil.baris, ...hasil.tanpaTanggalPacking, ...terpackingTahun]) { if (dilihat.has(b.id)) continue; dilihat.add(b.id); o.push(b) }
+  return o
+}
+export type BulanTerpacking = { bulan: number; terpacking: number; panel: number; nonPanel: number; qty: number }
+/** 12 bulan: jumlah panel terpacking (= panel + nonPanel, menurut kategoriRekap) & total QTY. */
+export function terpackingPerBulan(baris: BarisTahun[]): BulanTerpacking[] {
+  const o = Array.from({ length: 12 }, (_, i) => ({ bulan: i + 1, terpacking: 0, panel: 0, nonPanel: 0, qty: 0 }))
+  for (const b of baris) {
+    if (b.status !== 'Terpacking') continue
+    const m = Number(b.tglDasar.slice(5, 7)); if (!(m >= 1 && m <= 12)) continue
+    const x = o[m - 1]; x.terpacking++; x.qty += b.qty ?? 0
+    if (kategoriRekap(b.tipe) === 'Non panel') x.nonPanel++; else x.panel++
   }
   return o
 }
