@@ -1,0 +1,87 @@
+// UJI LOGIKA REKAP TAHUNAN (dev-only, tidak masuk bundel aplikasi). 11 Des 2026 - revisi bos: filter Bulan, kategori
+// Panel/Non panel, Terpacking per bulan. Pakai: node scripts/uji-rekap-tahunan.mjs
+// Membundel src/lib/rekapTahunan.ts dgn esbuild (supabase/fetchAllPaged diganti stub - tanpa jaringan, tanpa kunci), lalu
+// menguji data tiruan: 0 baris, batas bulan hari kerja WIB (00.00-06.59 = hari sebelumnya), batas tahun, kategori, Terpacking.
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+
+const AKAR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const CACHE = path.join(AKAR, 'node_modules', '.cache', 'uji-rekap-tahunan')
+let gagal = 0, lulus = 0
+const cek = (syarat, pesan) => { if (syarat) lulus++; else { gagal++; console.log('  GAGAL:', pesan) } }
+const sama = (a, b, pesan) => cek(JSON.stringify(a) === JSON.stringify(b), `${pesan}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`)
+
+fs.mkdirSync(CACHE, { recursive: true })
+const keluar = path.join(CACHE, 'rekapTahunan.mjs')
+await build({
+  entryPoints: [path.join(AKAR, 'src/lib/rekapTahunan.ts')], bundle: true, format: 'esm', platform: 'node', outfile: keluar, logLevel: 'error',
+  plugins: [{ name: 'stub', setup(b) {
+    b.onResolve({ filter: /^\.\/(supabase|fetchAllPaged)$/ }, a => ({ path: a.path, namespace: 'stub' }))
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const supabase = null; export const fetchAllPaged = async () => []', loader: 'js' }))
+  } }],
+})
+const L = await import(pathToFileURL(keluar).href)
+
+// ── data mentah tiruan (bentuk = hasil query tab) ──
+let idBaru = 1
+const wo = (id, created_at, extra = {}) => ({ id, wo: String(id).padStart(3, '0'), proyek: 'PROYEK ' + id, created_at, deleted_at: null, is_archived: false, ...extra })
+const panel = (wo_id, o = {}) => ({ id: idBaru++, wo_id, nama: 'PANEL ' + idBaru, tipe: 'WM_MS', qty: 1, jumlah_cell: 2, created_at: '2026-09-01T03:00:00Z', deleted_at: null, packing_done: false, packing_done_at: null, qc_status: null, qc_complete_at: null, ...o })
+
+// ── 1. Batas bulan & tahun ──
+console.log('- batas bulan/tahun (hari kerja WIB utk packing, kalender WIB utk WO)')
+{
+  const d = {
+    wo: [
+      wo(1, '2026-10-31T16:59:00Z'), // 31 Okt 23.59 WIB -> Oktober
+      wo(2, '2026-10-31T17:00:00Z'), // 1 Nov 00.00 WIB -> November (kalender, BUKAN hari kerja)
+      wo(3, '2026-12-31T17:30:00Z'), // 1 Jan 2027 00.30 WIB -> 2027
+    ],
+    aktif: [
+      panel(1, { packing_done: true, packing_done_at: '2026-10-31T23:59:00Z' }), // 1 Nov 06.59 WIB -> hari kerja 31 Okt
+      panel(1, { packing_done: true, packing_done_at: '2026-11-01T00:00:00Z' }), // 1 Nov 07.00 WIB -> hari kerja 1 Nov
+      panel(2, { packing_done: true, packing_done_at: '2026-12-31T22:00:00Z' }), // 1 Jan 2027 05.00 WIB -> hari kerja 31 Des 2026
+      panel(3, { packing_done: true, packing_done_at: '2027-01-01T00:00:00Z' }), // 1 Jan 07.00 WIB -> 2027
+      panel(2), // dalam proses
+    ],
+    arsip: [panel(2, { diarsipkan_pada: '2026-11-30T23:30:00Z' })], // arsip tanpa packing: perkiraan hari kerja 30 Nov
+  }
+  const semua = L.susunBarisRekap(d)
+  const byId = Object.fromEntries(semua.map(b => [b.id, b]))
+  sama([byId[1].tglSelesai, byId[2].tglSelesai, byId[3].tglSelesai, byId[4].tglSelesai], ['2026-10-31', '2026-11-01', '2026-12-31', '2027-01-01'], 'tglSelesai hari kerja')
+  sama([byId[1].tglWo, byId[3].tglWo, byId[4].tglWo], ['2026-10-31', '2026-11-01', '2027-01-01'], 'tglWo kalender WIB')
+  sama(byId[6].tglPerkiraan, '2026-11-30', 'tglPerkiraan hari kerja')
+
+  const wo26 = L.barisTahun(semua, 2026, 'wo', false).baris
+  sama(L.barisBulan(wo26, 10).map(b => b.id), [1, 2], 'dasar WO Oktober')
+  sama(L.barisBulan(wo26, 11).map(b => b.id).sort((a, b) => a - b), [3, 5, 6], 'dasar WO November (WO 1 Nov 00.00 WIB)')
+  sama(L.barisBulan(wo26, L.SEMUA_BULAN).length, wo26.length, 'Semua bulan = setahun')
+  cek(L.barisBulan(wo26, 12).length === 0, 'dasar WO Desember kosong')
+  const sel26 = L.barisTahun(semua, 2026, 'selesai', false)
+  sama(L.barisBulan(sel26.baris, 10).map(b => b.id), [1], 'dasar selesai Oktober (06.59 WIB 1 Nov masih Oktober)')
+  sama(L.barisBulan(sel26.baris, 11).map(b => b.id), [2], 'dasar selesai November (07.00 WIB)')
+  sama(L.barisBulan(sel26.baris, 12).map(b => b.id), [3], 'dasar selesai Desember (1 Jan 05.00 WIB masih 31 Des 2026)')
+  sama(L.barisBulan(sel26.tanpaTanggalPacking, 11).map(b => b.id), [6], 'tanpa tanggal packing ikut bulan perkiraan')
+  const selKira = L.barisTahun(semua, 2026, 'selesai', true)
+  sama(L.barisBulan(selKira.baris, 11).map(b => b.id).sort((a, b) => a - b), [2, 6], 'perkiraan dipakai -> bulan tanggal perkiraan')
+  sama(L.barisTahun(semua, 2027, 'selesai', false).baris.map(b => b.id), [4], 'tahun 2027 dasar selesai')
+  // total semua bulan = setahun (tiap baris tepat satu bulan)
+  for (const [nama, x] of [['wo', wo26], ['selesai', sel26.baris], ['kira', selKira.baris]]) {
+    const jml = Array.from({ length: 12 }, (_, i) => L.barisBulan(x, i + 1).length).reduce((a, b) => a + b, 0)
+    cek(jml === x.length, `${nama}: jumlah 12 bulan ${jml} != setahun ${x.length}`)
+  }
+}
+
+// ── 2. Data kosong ──
+console.log('- data kosong')
+{
+  const semua = L.susunBarisRekap({ wo: [], aktif: [], arsip: [] })
+  cek(semua.length === 0, 'susun kosong')
+  const t = L.barisTahun(semua, 2026, 'wo', false)
+  cek(L.barisBulan(t.baris, 5).length === 0 && L.barisBulan(t.baris, 0).length === 0, 'bulan dari kosong')
+  sama(L.ringkasRekap([]).panel, 0, 'ringkas kosong')
+}
+
+console.log(`\n${lulus} lulus, ${gagal} gagal`)
+process.exit(gagal ? 1 : 0)

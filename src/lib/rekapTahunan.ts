@@ -199,6 +199,18 @@ export function perBulanRekap(baris: BarisTahun[]): { bulan: number; panel: numb
   return o
 }
 
+// ── Revisi 11 Des 2026: filter BULAN (satu sumber utk tab & Excel) ──
+// Bulan dibaca dari tglDasar yang sudah dipilih barisTahun: dasar Tanggal WO -> tanggal kalender WIB (tanggalWibDari);
+// dasar Tanggal selesai -> HARI KERJA WIB packing (hariKerjaDari: 00.00-06.59 WIB masih hari sebelumnya, keputusan user =
+// sama dgn seluruh aplikasi) atau tanggal perkiraan. Tanggal berupa teks YYYY-MM-DD, bulan diambil dari teks (tanpa Date ->
+// tidak bergantung zona waktu perangkat). bulan 0 = semua bulan.
+export const SEMUA_BULAN = 0
+export function barisBulan<T extends { tglDasar: string }>(baris: T[], bulan: number): T[] {
+  if (!bulan) return baris
+  const mm = String(bulan).padStart(2, '0')
+  return baris.filter(b => b.tglDasar.slice(5, 7) === mm)
+}
+
 /** Nilai tampilan satu kolom (dipakai AutoFilter; sama dgn yang terlihat di sel). */
 export function nilaiKolomRekap(b: BarisTahun, kolom: string): string {
   switch (kolom) {
