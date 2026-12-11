@@ -40,7 +40,7 @@ const PROYEK = ['WELTES BRT-MED', 'CIMORY CITEURE', 'AYANA', 'Proyek *bintang? ~
 const NAMA = ['PANEL PP.AB.01', 'LP-GDFG', 'CAPACITOR BANK 400 KVAR DENGAN NAMA PANEL YANG SANGAT PANJANG UNTUK MENGUJI LIPAT', 'PLAT BUSBAR 4OO A', 'MDP & SDP "utama"',
   'PANEL DUA BARIS\nBARIS KEDUA\n\nBARIS KEEMPAT', 'SANGAT PANJANG '.repeat(400)] // K4 baris baru, K3 batas 409 pt
 const tgl = (b, h) => `2026-${String(b).padStart(2, '0')}-${String(h).padStart(2, '0')}`
-function tiruan(n, dasar, ketSaringan) {
+function tiruan(n, dasar, ketSaringan, bulan) {
   benih = 7 + n
   const baris = []
   for (let i = 0; i < n; i++) {
@@ -50,7 +50,7 @@ function tiruan(n, dasar, ketSaringan) {
     const tglPerkiraan = status === 'Diarsipkan tanpa packing' && acak() < 0.6 ? tgl(9 + Math.floor(acak() * 4), 1 + Math.floor(acak() * 28)) : ''
     const b = {
       id: i + 1, arsip: status !== 'Dalam proses' && acak() < 0.5, noWo: acak() < 0.05 ? '' : String(1 + Math.floor(acak() * 60)).padStart(3, '0'),
-      tglWo, tglWoTanda: pilih(['', '', 'tanggal input awal', 'perkiraan']), proyek: pilih(PROYEK), nama: pilih(NAMA), tipe: pilih(['FS', 'WM_MS', 'BUSBAR', '']),
+      tglWo, tglWoTanda: pilih(['', '', 'tanggal input awal', 'perkiraan']), proyek: pilih(PROYEK), nama: pilih(NAMA), tipe: pilih(['FS', 'WM_MS', 'BUSBAR', '', ' busbar', 'BOX_KOSONG SS']),
       qty: acak() < 0.05 ? null : 1 + Math.floor(acak() * 4), cell: acak() < 0.1 ? null : acak() < 0.1 ? 0 : Math.floor(acak() * 9),
       status, tglSelesai, tglPerkiraan, sumberSelesai: tglSelesai ? 'Pasti' : tglPerkiraan ? 'Perkiraan (QC)' : '',
       durasiHari: tglSelesai ? Math.floor(acak() * 90) : null, penanda: acak() < 0.3 ? ['Tanggal WO = tanggal input awal ke aplikasi', 'cell belum diisi'] : [],
@@ -59,7 +59,7 @@ function tiruan(n, dasar, ketSaringan) {
     const tglDasar = dasar === 'wo' ? tglWo : tglSelesai || (perkiraanDipakai ? tglPerkiraan : '')
     baris.push({ ...b, tglDasar: tglDasar || tgl(12, 31), perkiraanDipakai })
   }
-  return { baris, semua: [...baris, ...baris.slice(0, 3).map(b => ({ ...b, cell: 0 }))], tahun: 2026, dasar, sertakanPerkiraan: true, keteranganSaringan: ketSaringan ?? (n ? 'Saringan: Status = Dalam proses.' : ''), diunduhPada: '10 Des 2026 09.00 WIB' }
+  return { baris, semua: [...baris, ...baris.slice(0, 3).map(b => ({ ...b, cell: 0 }))], tahun: 2026, dasar, sertakanPerkiraan: true, keteranganSaringan: ketSaringan ?? (n ? 'Saringan: Status = Dalam proses.' : ''), diunduhPada: '10 Des 2026 09.00 WIB', bulan }
 }
 
 // ── 3. Pembantu XML ──
@@ -169,7 +169,10 @@ async function uji(label, opsi) {
   // cache rumus = hitung ulang JS dari kolom Daftar Panel (H qty, I cell, O dasar, Q kode proyek, R kode WO)
   const D = sel[0].m, n = opsi.baris.length, akhir = 4 + Math.max(1, n)
   const kol = h => Array.from({ length: akhir - 4 }, (_, k) => D.get(`${h}${k + 5}`)?.v ?? null)
-  const H = kol('H'), I = kol('I'), O = kol('O'), Q = kol('Q'), R = kol('R')
+  const H = kol('H'), I = kol('I'), O = kol('O'), Q = kol('Q'), R = kol('R'), S = kol('S')
+  // kolom S Kategori: dihitung MANDIRI dari tipe masukan (BUSBAR tanpa beda huruf/spasi = Non panel)
+  opsi.baris.forEach((b, k) => cek(S[k] === ((b.tipe ?? '').trim().toUpperCase() === 'BUSBAR' ? 'Non panel' : 'Panel'), `Kategori r${k + 5} ${S[k]} untuk tipe '${b.tipe}'`))
+  cek(D.get('S4')?.v === 'Kategori', 'header S bukan Kategori')
   const num = x => (typeof x === 'number' ? x : 0)
   let nRumus = 0
   const hitung = (f, m) => {
@@ -181,6 +184,10 @@ async function uji(label, opsi) {
     if ((x = f.match(/^SUMIFS\('Daftar Panel'!\$([HI])\$5:\$[HI]\$\d+,'Daftar Panel'!\$O\$5:\$O\$\d+,">="&DATE\((\d+),(\d+),1\),'Daftar Panel'!\$O\$5:\$O\$\d+,"<"&DATE\((\d+),(\d+),1\)\)$/))) {
       const a = serial(+x[2], +x[3], 1), b = serial(+x[4], +x[5], 1), src = x[1] === 'H' ? H : I
       return O.reduce((t, v, k) => t + (typeof v === 'number' && v >= a && v < b ? num(src[k]) : 0), 0)
+    }
+    if ((x = f.match(/^SUMIFS\('Daftar Panel'!\$H\$5:\$H\$\d+,'Daftar Panel'!\$O\$5:\$O\$\d+,">="&DATE\((\d+),(\d+),1\),'Daftar Panel'!\$O\$5:\$O\$\d+,"<"&DATE\((\d+),(\d+),1\),'Daftar Panel'!\$S\$5:\$S\$\d+,"(Panel|Non panel)"\)$/))) {
+      const a = serial(+x[1], +x[2], 1), b = serial(+x[3], +x[4], 1)
+      return O.reduce((t, v, k) => t + (typeof v === 'number' && v >= a && v < b && S[k] === x[5] ? num(H[k]) : 0), 0)
     }
     if ((x = f.match(/^SUMPRODUCT\(\('Daftar Panel'!\$Q\$5:\$Q\$\d+=(\d+)\)\*\('Daftar Panel'!\$R\$5:\$R\$\d+>0\)\/COUNTIFS\(.*\)\)$/))) return new Set(Q.map((q, k) => (q === +x[1] && num(R[k]) > 0 ? R[k] : null)).filter(v => v != null)).size
     if ((x = f.match(/^COUNTIFS\('Daftar Panel'!\$Q\$5:\$Q\$\d+,(\d+)\)$/))) return Q.filter(q => q === +x[1]).length
@@ -202,7 +209,16 @@ async function uji(label, opsi) {
   const nProyekSheet = [...sel[2].m.keys()].filter(r => /^A\d+$/.test(r) && +r.slice(1) > 4).length - 1 - (nProyekHarap === 0 ? 1 : 0)
   cek(nProyekSheet === nProyekHarap, `Per Proyek: ${nProyekSheet} proyek != data ${nProyekHarap}`)
   // jumlah rumus TEPAT: Ringkasan 12 bulan x 3 + 3 Total; Per Proyek 4 per proyek + 4 Total
-  const nRumusHarap = (12 * 3 + 3) + (nProyekHarap * 4 + 4)
+  const nRumusHarap = (12 * 5 + 5) + (nProyekHarap * 4 + 4)
+  // QTY Panel + QTY Non panel = Total QTY per bulan & Total (baris 5..17)
+  const Rk = sel[1].m
+  for (let r = 5; r <= 17; r++) cek(Rk.get(`C${r}`)?.v === Rk.get(`E${r}`)?.v + Rk.get(`F${r}`)?.v, `Ringkasan r${r}: C ${Rk.get(`C${r}`)?.v} != E+F`)
+  cek(Rk.get('E4')?.v === 'QTY Panel' && Rk.get('F4')?.v === 'QTY Non panel', 'header E/F Ringkasan salah')
+  // judul memuat nama bulan hanya bila Bulan dipilih (Daftar, Ringkasan, Per Proyek); Cell 0 tidak
+  const BLN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']
+  const per = opsi.bulan ? `${BLN[opsi.bulan - 1]} ${opsi.tahun}` : `${opsi.tahun}`
+  for (const [i, awalan] of [[0, 'Rekap Tahunan Produksi'], [1, 'Ringkasan Bulanan'], [2, 'Per Proyek']]) cek(sel[i].m.get('A1')?.v === `${awalan} ${per} - berdasarkan ${opsi.dasar === 'wo' ? 'Tanggal WO' : 'Tanggal selesai (terpacking)'}`, `${sheets[i].nama} judul: ${sel[i].m.get('A1')?.v}`)
+  cek(!BLN.some(b => String(sel[3].m.get('A1')?.v).includes(b)), 'judul Cell 0 tidak boleh memuat bulan')
   cek(nRumus === nRumusHarap, `jumlah rumus ${nRumus} != ${nRumusHarap}`)
 
   // gaya status & kuning (cari xf menurut tampilannya, bukan indeks tetap)
@@ -237,7 +253,7 @@ async function uji(label, opsi) {
     cek(!semuaTag(sel[1].d, 'autoFilter').length && !cari('_xlnm._FilterDatabase', 1).length, 'Ringkasan tidak boleh punya AutoFilter')
     cek(+akhirP < +[...pp.keys()].map(r => +r.slice(1)).sort((x, y) => y - x)[0], 'AutoFilter Per Proyek harus berhenti sebelum Total')
     const hidden = i => semuaTag(sel[i].d, 'col').filter(c => c.getAttribute('hidden') === '1').map(c => +c.getAttribute('min'))
-    cek(hidden(0).join() === '17,18', `Daftar Panel hidden ${hidden(0)}`); cek(hidden(2).join() === '6', `Per Proyek hidden ${hidden(2)}`)
+    cek(hidden(0).join() === '17,18,19', `Daftar Panel hidden ${hidden(0)}`); cek(hidden(2).join() === '6', `Per Proyek hidden ${hidden(2)}`)
     cek(!hidden(1).length && !hidden(3).length, 'sheet lain tidak boleh punya kolom hidden')
     cek(cari('_xlnm.Print_Area', 0)[0]?.t === `'Daftar Panel'!$A$1:$P$${akhir}`, 'Print_Area Daftar Panel salah')
     for (let i = 0; i < 4; i++) {
@@ -280,7 +296,9 @@ async function bandingContoh(fileContoh, hasil) {
     const lebih = [...tK].filter(t => !tC.has(t)); cek(!lebih.length, `sheet${i}: gaya tidak ada di contoh: ${lebih.join(' ; ')}`)
     const colsC = semuaTag(dC, 'col').map(c => `${c.getAttribute('min')}:${+c.getAttribute('width')}${TAHAP >= 2 && c.getAttribute('hidden') === '1' ? 'h' : ''}`).join(' ')
     const colsK = semuaTag(hasil.dok[berkas], 'col').map(c => `${c.getAttribute('min')}:${+c.getAttribute('width')}${TAHAP >= 2 && c.getAttribute('hidden') === '1' ? 'h' : ''}`).join(' ')
-    cek(colsC === colsK, `sheet${i}: lebar kolom beda\n    contoh ${colsC}\n    kita   ${colsK}`)
+    // kolom tambahan tahap 4b (Daftar Panel S, Ringkasan E/F) di kanan kolom contoh: kolom contoh tetap identik
+    const nC = colsC.split(' ').length, tambah = { 1: '19:11h', 2: '5:13 6:15' }[i] ?? ''
+    cek(colsK === [colsC, tambah].filter(Boolean).join(' ') && colsK.split(' ').slice(0, nC).join(' ') === colsC, `sheet${i}: lebar kolom beda\n    contoh ${colsC} (+ ${tambah})\n    kita   ${colsK}`)
     const htC = semuaTag(dC, 'row').filter(r => +r.getAttribute('r') <= 4).map(r => `${r.getAttribute('r')}:${r.getAttribute('ht')}`).join(' ')
     const htK = semuaTag(hasil.dok[berkas], 'row').filter(r => +r.getAttribute('r') <= 4).map(r => `${r.getAttribute('r')}:${r.getAttribute('ht')}`).join(' ')
     cek(htC === htK, `sheet${i}: tinggi judul/keterangan/header beda: contoh ${htC} | kita ${htK}`)
@@ -292,6 +310,8 @@ const sumber = fs.readFileSync(path.join(AKAR, 'src/lib/rekapTahunanExcel.ts'), 
 cek(!/\b33[0-9]\b/.test(sumber), 'ada angka tetap jumlah baris (33x) di rekapTahunanExcel.ts')
 let h330
 for (const n of [0, 1, 57, 330]) for (const dasar of ['wo', 'selesai']) { const h = await uji(`${n} baris, dasar ${dasar}`, tiruan(n, dasar)); if (n === 330 && dasar === 'wo') h330 = h }
+await uji('57 baris, Bulan Oktober', tiruan(57, 'wo', undefined, 10))
+await uji('0 baris, Bulan Januari', tiruan(0, 'selesai', undefined, 1))
 // K2: keterangan saringan panjang (banyak kolom tersaring) -> Per Proyek A2 dilipat
 await uji('57 baris, keterangan saringan panjang', tiruan(57, 'wo', 'Bulan: Oktober. Saringan kolom aktif: ' + ['Nomor WO', 'Nama Proyek', 'Tipe Panel', 'Status', 'Arsip', 'Sumber tanggal'].map(k => `${k} (12 nilai disembunyikan)`).join('; ') + '.'))
 const contoh = process.argv[2]

@@ -310,10 +310,10 @@ export function RekapTahunanTab() {
       const ket = Object.entries(saringan).filter(([, v]) => v.size > 0)
       const keteranganSaringan = (namaBulan ? `Bulan: ${namaBulan}. ` : '') + (ket.length ? `Saringan kolom aktif: ${ket.map(([k, v]) => `${k} (${v.size} nilai disembunyikan)`).join('; ')}.` : 'Tanpa saringan kolom.')
       const waktu = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' WIB'
-      const blob = await buatExcelRekap({ baris, semua: muat.baris, tahun, dasar, sertakanPerkiraan, keteranganSaringan, diunduhPada: waktu })
+      const blob = await buatExcelRekap({ baris, semua: muat.baris, tahun, bulan, dasar, sertakanPerkiraan, keteranganSaringan, diunduhPada: waktu })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
-      a.href = url; a.download = `Rekap_Tahunan_${tahun}_${dasar === 'wo' ? 'Tanggal_WO' : 'Tanggal_Selesai'}.xlsx`
+      a.href = url; a.download = `Rekap_Tahunan_${tahun}_${namaBulan ? `${namaBulan}_` : ''}${dasar === 'wo' ? 'Tanggal_WO' : 'Tanggal_Selesai'}.xlsx`
       document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 30000)
       setUnduh({ jalan: false, pesan: `Excel diunduh: ${baris.length} panel.` })
