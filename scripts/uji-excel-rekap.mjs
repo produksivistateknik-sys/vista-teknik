@@ -40,7 +40,9 @@ const PROYEK = ['WELTES BRT-MED', 'CIMORY CITEURE', 'AYANA', 'Proyek *bintang? ~
 const NAMA = ['PANEL PP.AB.01', 'LP-GDFG', 'CAPACITOR BANK 400 KVAR DENGAN NAMA PANEL YANG SANGAT PANJANG UNTUK MENGUJI LIPAT', 'PLAT BUSBAR 4OO A', 'MDP & SDP "utama"',
   'PANEL DUA BARIS\nBARIS KEDUA\n\nBARIS KEEMPAT', 'SANGAT PANJANG '.repeat(400)] // K4 baris baru, K3 batas 409 pt
 const tgl = (b, h) => `2026-${String(b).padStart(2, '0')}-${String(h).padStart(2, '0')}`
-function tiruan(n, dasar, ketSaringan, bulan) {
+// ketKolom = keterangan saringan kolom; keteranganSaringan disusun spt tab: "Bulan: X. " + ketKolom bila Bulan dipilih
+const BULAN_UJI = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']
+function tiruan(n, dasar, ketKolom, bulan) {
   benih = 7 + n
   const baris = []
   for (let i = 0; i < n; i++) {
@@ -65,7 +67,8 @@ function tiruan(n, dasar, ketSaringan, bulan) {
     if (b.status !== 'Terpacking' || !b.tglSelesai.startsWith('2026')) continue
     const x = tpb[+b.tglSelesai.slice(5, 7) - 1]; x.terpacking++; if ((b.tipe ?? '').trim().toUpperCase() === 'BUSBAR') x.nonPanel++; else x.panel++; x.qty += b.qty ?? 0
   }
-  return { terpackingBulanan: tpb, baris, semua: [...baris, ...baris.slice(0, 3).map(b => ({ ...b, cell: 0 }))], tahun: 2026, dasar, sertakanPerkiraan: true, keteranganSaringan: ketSaringan ?? (n ? 'Saringan: Status = Dalam proses.' : ''), diunduhPada: '10 Des 2026 09.00 WIB', bulan }
+  const kk = ketKolom ?? (n ? 'Saringan kolom aktif: Status (1 nilai disembunyikan).' : 'Tanpa saringan kolom.')
+  return { terpackingBulanan: tpb, baris, semua: [...baris, ...baris.slice(0, 3).map(b => ({ ...b, cell: 0 }))], tahun: 2026, dasar, sertakanPerkiraan: true, keteranganSaringanKolom: kk, keteranganSaringan: (bulan ? `Bulan: ${BULAN_UJI[bulan - 1]}. ` : '') + kk, diunduhPada: '10 Des 2026 09.00 WIB', bulan }
 }
 
 // ── 3. Pembantu XML ──
@@ -255,6 +258,10 @@ async function uji(label, opsi) {
     const totT = ['terpacking', 'panel', 'nonPanel', 'qty'].map(k => opsi.terpackingBulanan.reduce((x, b) => x + b[k], 0))
     cek(T.get('A17')?.v === 'Total' && ['B', 'C', 'D', 'E'].map(k => T.get(`${k}17`)?.v).join() === totT.join(), `Total Terpacking ${['B','C','D','E'].map(k => T.get(`${k}17`)?.v)} != ${totT}`)
     if (n) cek(opsi.terpackingBulanan[0].terpacking >= 2, 'data uji: panel WO tahun lain yang dipacking Januari ikut di sheet Terpacking')
+    // K-a: keterangan Terpacking TIDAK memuat "Bulan: X." (sheet ini setahun), tapi memuat saringan kolom; sheet lain tetap memuat bulan
+    { const k2 = String(T.get('A2')?.v)
+      cek(!/Bulan: /.test(k2) && k2.endsWith(opsi.keteranganSaringanKolom), `K-a keterangan Terpacking: ${k2}`)
+      if (opsi.bulan) for (const i of [IX.daftar, IX.ringkas, IX.proyek]) cek(String(sel[i].m.get('A2')?.v).includes(`Bulan: ${BLN2[opsi.bulan - 1]}.`), `${sheets[i].nama} A2 kehilangan "Bulan:"`) }
     const ket = String(T.get('A2')?.v); cek(ket.includes('tanggal packing') && (opsi.bulan ? ket.includes(`${BLN2[opsi.bulan - 1]} ditandai biru`) : !ket.includes('ditandai')), `keterangan Terpacking: ${ket}`)
   }
   const tot = sel[1].m.get('A17'); cek(tot?.v === 'Total' && warnaIsi(tot.s) === 'E8EEF7', 'baris Total Ringkasan salah')
@@ -340,7 +347,7 @@ for (const n of [0, 1, 57, 330]) for (const dasar of ['wo', 'selesai']) { const 
 await uji('57 baris, Bulan Oktober', tiruan(57, 'wo', undefined, 10))
 await uji('0 baris, Bulan Januari', tiruan(0, 'selesai', undefined, 1))
 // K2: keterangan saringan panjang (banyak kolom tersaring) -> Per Proyek A2 dilipat
-await uji('57 baris, keterangan saringan panjang', tiruan(57, 'wo', 'Bulan: Oktober. Saringan kolom aktif: ' + ['Nomor WO', 'Nama Proyek', 'Tipe Panel', 'Status', 'Arsip', 'Sumber tanggal'].map(k => `${k} (12 nilai disembunyikan)`).join('; ') + '.'))
+await uji('57 baris, keterangan saringan panjang + Bulan Oktober', tiruan(57, 'wo', 'Saringan kolom aktif: ' + ['Nomor WO', 'Nama Proyek', 'Tipe Panel', 'Status', 'Arsip', 'Sumber tanggal'].map(k => `${k} (12 nilai disembunyikan)`).join('; ') + '.', 10))
 const contoh = process.argv[2]
 if (contoh) { if (fs.existsSync(contoh)) await bandingContoh(contoh, h330); else { gagal++; console.log('  GAGAL: berkas contoh tidak ada:', contoh) } }
 console.log(`\nTAHAP ${TAHAP}: ${lulus} lulus, ${gagal} gagal`)

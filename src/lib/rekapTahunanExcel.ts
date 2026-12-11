@@ -169,6 +169,7 @@ export type OpsiExcelRekap = {
   baris: BarisTahun[]        // baris yang sedang tampil (sudah tahun/dasar/opsi/saringan)
   semua: BarisRekap[]        // semua panel (utk sheet "Cell 0 perlu dicek")
   tahun: number; dasar: DasarRekap; sertakanPerkiraan: boolean; keteranganSaringan: string
+  keteranganSaringanKolom: string // HANYA saringan kolom (tanpa "Bulan: X.") - utk sheet Ringkasan Terpacking yg menghitung setahun (K-a, 11 Des)
   bulan?: number             // 1-12 bila filter Bulan dipilih (nama bulan masuk judul sheet); 0/tidak ada = semua bulan
   terpackingBulanan: BulanTerpacking[] // 12 bulan, sumber sama dgn rincian kartu Terpacking di tab (terpackingPerBulan)
   diunduhPada: string        // teks waktu unduh (WIB)
@@ -261,7 +262,7 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
   const namaBulanPilih = o.bulan && o.bulan >= 1 && o.bulan <= 12 ? NAMA_BULAN[o.bulan - 1] : ''
   const tp: Sel[][] = [
     [{ v: `Ringkasan Terpacking ${o.tahun} - menurut tanggal packing`, s: 'judul' }],
-    [{ v: `Menurut tanggal packing ${o.tahun}; tidak ikut pilihan Berdasarkan dan Bulan${namaBulanPilih ? ` (${namaBulanPilih} ditandai biru)` : ''}, ikut saringan kolom. ${o.keteranganSaringan}`, s: 'ketLipat' }],
+    [{ v: `Menurut tanggal packing ${o.tahun}; tidak ikut pilihan Berdasarkan dan Bulan${namaBulanPilih ? ` (${namaBulanPilih} ditandai biru)` : ''}, ikut saringan kolom. ${o.keteranganSaringanKolom}`, s: 'ketLipat' }],
     [],
     ['Bulan', 'Terpacking', 'Panel', 'Non panel', 'QTY'].map(h => ({ v: h, s: 'header' })),
   ]
