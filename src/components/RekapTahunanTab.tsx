@@ -83,6 +83,9 @@ const CSS_REKAP_TAHUNAN = `
 .rkt-kotak .rkt-label{font-size:11.5px;line-height:1.3;color:var(--text-secondary,#475569);font-weight:600;white-space:nowrap}
 .rkt-kotak.rkt-kuning .rkt-label{white-space:normal}
 .rkt-kotak.rkt-kuning{border-color:#fcd34d}
+/* lencana NETRAL rincian QTY (biru muda, bukan kuning peringatan); bertumpuk, boleh melipat di HP */
+.rkt-rincian-qty{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:4px}
+.rkt-lencana-netral{display:inline-block;padding:1px 7px;border-radius:6px;font-size:10.5px;font-weight:600;line-height:1.5;background:var(--rkt-biru-soft);color:var(--rkt-biru);white-space:normal}
 .rkt-lencana-kecil{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;font-size:10.5px;font-weight:600;line-height:1.5;background:var(--ks-penting-soft);color:var(--ks-penting)}
 /* grafik: kotak berjudul; sumbu kiri + garis bantu; batang diposisikan absolut (tinggi = nilai / puncak sumbu, angka di atas
    batang TIDAK memendekkan batang); kolom bulan = tombol (hover/ketuk/fokus -> teks pojok kanan atas). Lebar kolom sumbu &
@@ -149,9 +152,9 @@ const langkahSumbu = (maks: number) => {
   return Math.max(1, (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p)
 }
 
-/** Kartu ringkasan (tampilan saja): ikon Tabler dlm kotak berwarna, angka, label, catatan kuning opsional. */
-function Kotak({ warna, ikon, angka, label, catatan, garisKuning }: {
-  warna: 'biru' | 'hijau' | 'abu' | 'kuning'; ikon: string; angka: number; label: string; catatan?: string; garisKuning?: boolean
+/** Kartu ringkasan (tampilan saja): ikon Tabler dlm kotak berwarna, angka, label, catatan kuning opsional, lencana netral opsional. */
+function Kotak({ warna, ikon, angka, label, catatan, garisKuning, lencana }: {
+  warna: 'biru' | 'hijau' | 'abu' | 'kuning'; ikon: string; angka: number; label: string; catatan?: string; garisKuning?: boolean; lencana?: string[]
 }) {
   return (
     <div className={garisKuning ? 'rkt-kotak rkt-kuning' : 'rkt-kotak'} data-warna={warna}>
@@ -160,6 +163,7 @@ function Kotak({ warna, ikon, angka, label, catatan, garisKuning }: {
         <div className="rkt-angka">{fmtAngka(angka)}</div>
         <div className="rkt-label">{label}</div>
         {catatan && <span className="rkt-lencana-kecil">{catatan}</span>}
+        {lencana && <span className="rkt-rincian-qty">{lencana.map(t => <span key={t} className="rkt-lencana-netral">{t}</span>)}</span>}
       </div>
     </div>
   )
@@ -291,7 +295,8 @@ export function RekapTahunanTab() {
 
         <div className="rkt-kartu-baris" role="group" aria-label={`Ringkasan ${namaBulan ? `${namaBulan} ` : ''}${tahun} berdasarkan ${labelDasar}`}>
           <Kotak warna="biru" ikon="ti-layout-grid" angka={ringkas.panel} label="Jumlah panel" />
-          <Kotak warna="biru" ikon="ti-stack-2" angka={ringkas.qty} label="Total QTY" />
+          <Kotak warna="biru" ikon="ti-stack-2" angka={ringkas.qty} label="Total QTY"
+            lencana={[`Panel (WM, FS, dll.): ${fmtAngka(ringkas.qtyPanel)}`, `Non panel (busbar): ${fmtAngka(ringkas.qtyNonPanel)}`]} />
           <Kotak warna="biru" ikon="ti-grid-dots" angka={ringkas.cell} label="Jumlah cell"
             catatan={ringkas.cellBelumLengkap ? `${ringkas.cellBelumLengkap} panel belum lengkap` : undefined} />
           <Kotak warna="hijau" ikon="ti-package" angka={ringkas.terpacking} label="Terpacking" />

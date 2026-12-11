@@ -11,6 +11,7 @@
 import { supabase } from './supabase'
 import { fetchAllPaged } from './fetchAllPaged'
 import { tanggalWibDari, hariKerjaDari } from './tanggalWib'
+import { TIPE_PANEL_BUSBAR_SAJA } from './panelHelpers'
 
 export const BATAS_INPUT_AWAL = '2026-08-01' // WO dibuat sebelum tanggal ini = tanggal input awal
 export const DATA_SEJAK = 'Juli 2026'
@@ -177,11 +178,19 @@ export function barisTahun(baris: BarisRekap[], tahun: number, dasar: DasarRekap
   return { baris: hasil, tanpaTanggalPacking }
 }
 
-export type RingkasanRekap = { panel: number; qty: number; cell: number; cellBelumLengkap: number; terpacking: number; dalamProses: number; tanpaPacking: number }
+// ── Revisi 11 Des 2026: kategori Panel / Non panel (keputusan user) ──
+// Non panel = tipe di TIPE_PANEL_BUSBAR_SAJA (panelHelpers.ts, satu sumber dgn cermin vista-pekerja) = BUSBAR. Semua tipe
+// lain - termasuk BOX_KOSONG, tipe kosong & tipe tak dikenal - masuk Panel. Pencocokan PERSIS (sama dgn prosesBerlakuUntukTipe).
+export type KategoriRekap = 'Panel' | 'Non panel'
+export const kategoriRekap = (tipe: string): KategoriRekap => TIPE_PANEL_BUSBAR_SAJA.has(tipe) ? 'Non panel' : 'Panel'
+
+export type RingkasanRekap = { panel: number; qty: number; qtyPanel: number; qtyNonPanel: number; cell: number; cellBelumLengkap: number; terpacking: number; dalamProses: number; tanpaPacking: number }
 export function ringkasRekap(baris: BarisRekap[]): RingkasanRekap {
-  const r: RingkasanRekap = { panel: 0, qty: 0, cell: 0, cellBelumLengkap: 0, terpacking: 0, dalamProses: 0, tanpaPacking: 0 }
+  const r: RingkasanRekap = { panel: 0, qty: 0, qtyPanel: 0, qtyNonPanel: 0, cell: 0, cellBelumLengkap: 0, terpacking: 0, dalamProses: 0, tanpaPacking: 0 }
   for (const b of baris) {
+    // qty = qtyPanel + qtyNonPanel selalu (QTY kosong = 0 di ketiganya)
     r.panel++; r.qty += b.qty ?? 0
+    if (kategoriRekap(b.tipe) === 'Non panel') r.qtyNonPanel += b.qty ?? 0; else r.qtyPanel += b.qty ?? 0
     if (b.cell == null) r.cellBelumLengkap++; else r.cell += b.cell
     if (b.status === 'Terpacking') r.terpacking++; else if (b.status === 'Dalam proses') r.dalamProses++; else r.tanpaPacking++
   }

@@ -83,5 +83,22 @@ console.log('- data kosong')
   sama(L.ringkasRekap([]).panel, 0, 'ringkas kosong')
 }
 
+// ── 3. Kategori Panel / Non panel (tahap 2) ──
+console.log('- kategori Panel/Non panel')
+{
+  sama(['BUSBAR', 'WM_MS', 'FS', 'BOX_KOSONG SS', 'BOX_KOSONG WM', 'F3B', '', 'busbar', 'TIPE_ANEH'].map(L.kategoriRekap),
+    ['Non panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel', 'Panel'], 'kategori per tipe (kosong/tak dikenal = Panel)')
+  const b = (tipe, qty) => ({ tipe, qty, cell: 1, status: 'Dalam proses' })
+  const r = L.ringkasRekap([b('BUSBAR', 8), b('BUSBAR', null), b('WM_MS', 2), b('', 1), b('BOX_KOSONG SS', 1)])
+  sama([r.qty, r.qtyPanel, r.qtyNonPanel], [12, 4, 8], 'pecahan QTY')
+  // invarian acak: total = panel + non panel
+  let benih = 3; const acak = () => (benih = (benih * 1103515245 + 12345) % 2147483648) / 2147483648
+  for (let k = 0; k < 50; k++) {
+    const x = Array.from({ length: Math.floor(acak() * 40) }, () => b(['BUSBAR', 'FS', 'WM_MS', ''][Math.floor(acak() * 4)], acak() < 0.1 ? null : 1 + Math.floor(acak() * 9)))
+    const s = L.ringkasRekap(x); cek(s.qty === s.qtyPanel + s.qtyNonPanel, `invarian QTY ${s.qty} != ${s.qtyPanel}+${s.qtyNonPanel}`)
+  }
+  const nol = L.ringkasRekap([]); sama([nol.qty, nol.qtyPanel, nol.qtyNonPanel], [0, 0, 0], 'pecahan QTY kosong')
+}
+
 console.log(`\n${lulus} lulus, ${gagal} gagal`)
 process.exit(gagal ? 1 : 0)
