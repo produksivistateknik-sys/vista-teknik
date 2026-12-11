@@ -127,9 +127,16 @@ console.log('- Terpacking per bulan')
   cek(tp26.every(b => b.tglDasar === b.tglSelesai && !b.perkiraanDipakai), 'tglDasar = tanggal packing')
   const pb = L.terpackingPerBulan(tp26)
   sama(pb.map(b => b.terpacking), [1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0], 'terpacking per bulan (06.59 WIB 1 Nov = Okt)')
-  sama([pb[10].panel, pb[10].nonPanel, pb[10].qty], [0, 1, 8], 'November: BUSBAR = non panel')
-  sama([pb[0].panel, pb[0].nonPanel], [1, 0], 'Januari: BOX_KOSONG = panel, WO 2025 ikut tahun packing 2026')
-  cek(pb.every(b => b.terpacking === b.panel + b.nonPanel), 'terpacking = panel + non panel')
+  // terpacking = jumlah PANEL; qtyPanel/qtyNonPanel = jumlah QTY (unit) per kategori
+  sama([pb[10].terpacking, pb[10].qtyPanel, pb[10].qtyNonPanel, pb[10].qty], [1, 0, 8, 8], 'November: 1 panel BUSBAR qty 8 -> QTY Non panel 8')
+  sama([pb[9].terpacking, pb[9].qtyPanel, pb[9].qtyNonPanel, pb[9].qty], [1, 2, 0, 2], 'Oktober: 1 panel qty 2 -> QTY Panel 2 (bukan 1)')
+  sama([pb[0].qtyPanel, pb[0].qtyNonPanel], [1, 0], 'Januari: BOX_KOSONG = QTY Panel, WO 2025 ikut tahun packing 2026')
+  cek(pb.every(b => b.qty === b.qtyPanel + b.qtyNonPanel), 'QTY Panel + QTY Non panel = Total QTY tiap bulan')
+  const tt = L.totalTerpacking(pb)
+  sama(tt, { terpacking: 3, qtyPanel: 3, qtyNonPanel: 8, qty: 11 }, 'baris Total = jumlah tiap kolom')
+  cek(tt.qty === tt.qtyPanel + tt.qtyNonPanel, 'Total: QTY Panel + QTY Non panel = Total QTY')
+  sama(pb.filter(b => b.terpacking === 0).map(b => b.qty + b.qtyPanel + b.qtyNonPanel), Array(9).fill(0), 'bulan tanpa data = 0 di semua kolom')
+  sama(L.totalTerpacking(L.terpackingPerBulan([])), { terpacking: 0, qtyPanel: 0, qtyNonPanel: 0, qty: 0 }, 'Total 0 baris = 0')
   // tidak ikut Berdasarkan: jumlah = kartu Terpacking dasar selesai (tanpa perkiraan) bila semua bertanggal
   const kartuSelesai = L.ringkasRekap(L.barisTahun(semua, 2026, 'selesai', false).baris).terpacking
   cek(pb.reduce((a, b) => a + b.terpacking, 0) === kartuSelesai, 'total = kartu Terpacking dasar selesai')
@@ -141,6 +148,24 @@ console.log('- Terpacking per bulan')
 }
 
 // ── 5. M1: daftar pilihan AutoFilter = setahun + Terpacking setahun ──
+console.log('- invarian Terpacking per bulan (data acak)')
+{
+  let benih = 11; const acak = () => (benih = (benih * 1103515245 + 12345) % 2147483648) / 2147483648
+  idBaru = 1000
+  const wos = Array.from({ length: 20 }, (_, i) => wo(1000 + i, `2026-${String(1 + (i % 12)).padStart(2, '0')}-10T03:00:00Z`))
+  const aktif = Array.from({ length: 400 }, () => { const w = 1000 + Math.floor(acak() * 20), r = acak()
+    return panel(w, { tipe: ['FS', 'WM_MS', 'BUSBAR', ' busbar', '', 'BOX_KOSONG SS'][Math.floor(acak() * 6)], qty: acak() < 0.1 ? null : 1 + Math.floor(acak() * 5),
+      ...(r < 0.6 ? { packing_done: true, packing_done_at: `2026-${String(1 + Math.floor(acak() * 12)).padStart(2, '0')}-${String(1 + Math.floor(acak() * 28)).padStart(2, '0')}T0${Math.floor(acak() * 10)}:00:00Z` } : {}) }) })
+  const semua = L.susunBarisRekap({ wo: wos, aktif, arsip: [] }), tp = L.barisTerpackingTahun(semua, 2026), pb = L.terpackingPerBulan(tp), tt = L.totalTerpacking(pb)
+  cek(pb.every(b => b.qty === b.qtyPanel + b.qtyNonPanel), 'acak: QTY Panel + QTY Non panel = Total QTY tiap bulan')
+  cek(['terpacking', 'qtyPanel', 'qtyNonPanel', 'qty'].every(k => pb.reduce((a, b) => a + b[k], 0) === tt[k]), 'acak: jumlah baris bulan = baris Total')
+  cek(tt.terpacking === tp.length, 'acak: Total terpacking = jumlah panel terpacking setahun')
+  cek(tt.qtyNonPanel > 0 && tt.qtyPanel > tt.terpacking - tp.filter(b => L.kategoriRekap(b.tipe) === 'Non panel').length, 'acak: ada busbar terpacking & panel ber-QTY > 1')
+  // kategori sama dgn kartu Total QTY: dasar selesai tanpa perkiraan, Semua bulan -> kartu = Total tabel
+  const r = L.ringkasRekap(L.barisTahun(semua, 2026, 'selesai', false).baris)
+  sama([r.terpacking, r.qtyPanel, r.qtyNonPanel], [tt.terpacking, tt.qtyPanel, tt.qtyNonPanel], 'acak: kartu (dasar selesai, Semua bulan) = Total tabel Terpacking')
+}
+
 console.log('- M1 sumber daftar saringan')
 {
   idBaru = 200

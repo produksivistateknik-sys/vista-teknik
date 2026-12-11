@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   muatDataRekapSesi, susunBarisRekap, fmtTglRekap, DATA_SEJAK, tahunTersedia, barisTahun, ringkasRekap, perBulanRekap, NAMA_BULAN, nilaiKolomRekap, kunciUrutKolomRekap,
-  barisBulan, SEMUA_BULAN, barisTerpackingTahun, terpackingPerBulan, sumberDaftarSaringan,
+  barisBulan, SEMUA_BULAN, barisTerpackingTahun, terpackingPerBulan, totalTerpacking, sumberDaftarSaringan,
   type BarisRekap, type DasarRekap, type StatusRekap,
 } from '../lib/rekapTahunan'
 import { hariIniWib } from '../lib/tanggalWib'
@@ -297,7 +297,7 @@ export function RekapTahunanTab() {
   const terpackingBulanan = useMemo(() => terpackingPerBulan(terapkanSaringan(terpackingTahun, saringan, nilaiKolomRekap)), [terpackingTahun, saringan])
   // daftar pilihan AutoFilter: SETAHUN + Terpacking setahun (bukan hanya bulan terpilih) - saringan berlaku sama di tabel, kartu, kedua grafik
   const sumberSaringan = useMemo(() => sumberDaftarSaringan(hasilTahun, terpackingTahun), [hasilTahun, terpackingTahun])
-  const totalTerpacking = terpackingBulanan.reduce((a, b) => ({ terpacking: a.terpacking + b.terpacking, panel: a.panel + b.panel, nonPanel: a.nonPanel + b.nonPanel, qty: a.qty + b.qty }), { terpacking: 0, panel: 0, nonPanel: 0, qty: 0 })
+  const totalTp = useMemo(() => totalTerpacking(terpackingBulanan), [terpackingBulanan])
   const cellNol = useMemo(() => muat.baris.filter(b => b.cell === 0), [muat.baris])
   const adaSaringan = Object.values(saringan).some(s => s.size > 0)
   // Tahap 3: unduh Excel = data yang sedang tampil (tahun, dasar, opsi, saringan); modul Excel & JSZip dimuat saat diklik
@@ -377,7 +377,7 @@ export function RekapTahunanTab() {
         <div className="rkt-kartu-baris" role="group" aria-label={`Ringkasan ${namaBulan ? `${namaBulan} ` : ''}${tahun} berdasarkan ${labelDasar}`}>
           <Kotak warna="biru" ikon="ti-layout-grid" angka={ringkas.panel} label="Jumlah panel" />
           <Kotak warna="biru" ikon="ti-stack-2" angka={ringkas.qty} label="Total QTY"
-            lencana={[`Panel (WM, FS, dll.): ${fmtAngka(ringkas.qtyPanel)}`, `Non panel (busbar): ${fmtAngka(ringkas.qtyNonPanel)}`]} />
+            lencana={[`QTY Panel (WM, FS, dll.): ${fmtAngka(ringkas.qtyPanel)}`, `QTY Non panel (busbar): ${fmtAngka(ringkas.qtyNonPanel)}`]} />
           <Kotak warna="biru" ikon="ti-grid-dots" angka={ringkas.cell} label="Jumlah cell"
             catatan={ringkas.cellBelumLengkap ? `${ringkas.cellBelumLengkap} panel belum lengkap` : undefined} />
           <Kotak warna="hijau" ikon="ti-package" angka={ringkas.terpacking} label="Terpacking"
@@ -393,25 +393,26 @@ export function RekapTahunanTab() {
             <GrafikBulan judul="Terpacking per bulan" tanpaBingkai satuan="terpacking"
               subjudul={<>Menurut tanggal packing {tahun}{namaBulan && `. ${namaBulan} ditandai`}</>}
               ariaLabel={`Grafik jumlah panel terpacking per bulan ${tahun} menurut tanggal packing`} bulanPilih={bulan}
-              data={terpackingBulanan.map(b => ({ bulan: b.bulan, nilai: b.terpacking, title: `${NAMA_BULAN[b.bulan - 1]}: ${b.terpacking} terpacking (panel ${b.panel}, non panel ${b.nonPanel}), QTY ${b.qty}` }))}
+              data={terpackingBulanan.map(b => ({ bulan: b.bulan, nilai: b.terpacking, title: `${NAMA_BULAN[b.bulan - 1]}: ${b.terpacking} terpacking; QTY Panel ${b.qtyPanel}, QTY Non panel ${b.qtyNonPanel}, Total QTY ${b.qty}` }))}
               catatan="Menurut tanggal packing. Angka kartu Terpacking mengikuti pilihan Berdasarkan, jadi bisa berbeda." />
             <div className="rkt-rinci-tabel-wadah">
               <table className="rkt-rinci-tabel">
                 <caption className="rkt-sr">Tabel terpacking per bulan {tahun} menurut tanggal packing</caption>
-                <thead><tr><th scope="col">Bulan</th><th scope="col">Terpacking</th><th scope="col">Panel</th><th scope="col">Non panel</th><th scope="col">QTY</th></tr></thead>
+                <thead><tr><th scope="col">Bulan</th><th scope="col">Terpacking (panel)</th><th scope="col">QTY Panel</th><th scope="col">QTY Non panel</th><th scope="col">Total QTY</th></tr></thead>
                 <tbody>
                   {terpackingBulanan.map(b => (
                     <tr key={b.bulan} data-pilih={bulan === b.bulan ? '1' : undefined}>
                       <th scope="row">{NAMA_BULAN[b.bulan - 1]}{bulan === b.bulan && <span className="rkt-sr"> (bulan terpilih)</span>}</th>
-                      <td>{fmtAngka(b.terpacking)}</td><td>{fmtAngka(b.panel)}</td><td>{fmtAngka(b.nonPanel)}</td><td>{fmtAngka(b.qty)}</td>
+                      <td>{fmtAngka(b.terpacking)}</td><td>{fmtAngka(b.qtyPanel)}</td><td>{fmtAngka(b.qtyNonPanel)}</td><td>{fmtAngka(b.qty)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot><tr>
-                  <th scope="row">Total</th><td>{fmtAngka(totalTerpacking.terpacking)}</td><td>{fmtAngka(totalTerpacking.panel)}</td><td>{fmtAngka(totalTerpacking.nonPanel)}</td><td>{fmtAngka(totalTerpacking.qty)}</td>
+                  <th scope="row">Total</th><td>{fmtAngka(totalTp.terpacking)}</td><td>{fmtAngka(totalTp.qtyPanel)}</td><td>{fmtAngka(totalTp.qtyNonPanel)}</td><td>{fmtAngka(totalTp.qty)}</td>
                 </tr></tfoot>
               </table>
             </div>
+            <div className="rkt-redup rkt-catatan-grafik rkt-ket-rinci">Terpacking = jumlah panel. Kolom QTY menjumlahkan unit.</div>
           </section>
         )}
 

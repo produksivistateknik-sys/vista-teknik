@@ -6,6 +6,7 @@
 //  2b. "Ringkasan Terpacking" (11 Des tahap 4c): Terpacking per bulan menurut TANGGAL PACKING (sama dgn rincian kartu Terpacking
 //                           di tab: ikut Tahun & saringan kolom, tidak ikut Berdasarkan/Bulan; bulan terpilih ditandai biru). Nilai
 //                           tetap dari terpackingPerBulan (bukan rumus) - panel ber-WO tahun lain tidak ada di Daftar Panel; Total = SUM.
+//                           Kolom: Bulan, Terpacking (panel) = jumlah panel, QTY Panel, QTY Non panel, Total QTY (unit) - 11 Des.
 //  3. "Per Proyek"        : proyek, jumlah WO (unik, SUMPRODUCT/COUNTIFS), panel, QTY, cell, baris total.
 //  4. "Cell 0 perlu dicek": daftar panel jumlah cell 0 (semua tahun) utk ditinjau.
 // Rumus + nilai hasil hitung tersimpan (tampil di Tampilan Terlindungi/pratinjau); fullCalcOnLoad: Excel menghitung ulang saat dibuka.
@@ -96,7 +97,7 @@ const tinggiKetLipat = (teks: string, lebarTotal: number) => Math.min(TINGGI_MAK
 const tinggiCatatan = (teks: string, lebarTotal: number) => Math.min(TINGGI_MAKS, Math.max(44, jmlBaris(teks, lebarTotal) * 13 + 5))
 const GAYA_STATUS: Record<BarisRekap['status'], NamaGaya> = { 'Terpacking': 'stTerpacking', 'Dalam proses': 'stProses', 'Diarsipkan tanpa packing': 'stArsip' }
 // Lebar kolom = <cols> contoh (Daftar Panel F=44, P=48)
-const LEBAR = { daftar: [6, 11, 13, 21, 26, 44, 13, 7, 11, 14, 23, 10, 25, 8, 13, 48, 9, 8, 11], ringkas: [16, 15, 13, 14, 13, 15], proyek: [30, 12, 13, 12, 13, 12], terpacking: [16, 13, 12, 12, 12], cellNol: [6, 11, 40, 26, 13, 9] }
+const LEBAR = { daftar: [6, 11, 13, 21, 26, 44, 13, 7, 11, 14, 23, 10, 25, 8, 13, 48, 9, 8, 11], ringkas: [16, 15, 13, 14, 13, 15], proyek: [30, 12, 13, 12, 13, 12], terpacking: [16, 18, 12, 15, 12], cellNol: [6, 11, 40, 26, 13, 9] }
 const jumlah = (a: number[]) => a.reduce((x, y) => x + y, 0)
 // Tinggi tetap dari contoh: judul 26, keterangan 16, header 38 (Daftar Panel) / 30 (sheet lain)
 const TAB = { daftar: 'FF1E3A5F', ringkas: 'FF3B82F6', terpacking: 'FF16A34A', cellNol: 'FFF59E0B' }
@@ -264,17 +265,17 @@ export function susunSheetRekap(o: OpsiExcelRekap) {
     [{ v: `Ringkasan Terpacking ${o.tahun} - menurut tanggal packing`, s: 'judul' }],
     [{ v: `Menurut tanggal packing ${o.tahun}; tidak ikut pilihan Berdasarkan dan Bulan${namaBulanPilih ? ` (${namaBulanPilih} ditandai biru)` : ''}, ikut saringan kolom. ${o.keteranganSaringanKolom}`, s: 'ketLipat' }],
     [],
-    ['Bulan', 'Terpacking', 'Panel', 'Non panel', 'QTY'].map(h => ({ v: h, s: 'header' })),
+    ['Bulan', 'Terpacking (panel)', 'QTY Panel', 'QTY Non panel', 'Total QTY'].map(h => ({ v: h, s: 'header' })),
   ]
   for (let m = 1; m <= 12; m++) {
-    const b = o.terpackingBulanan.find(x => x.bulan === m) ?? { bulan: m, terpacking: 0, panel: 0, nonPanel: 0, qty: 0 }, pilih = m === o.bulan
-    tp.push([{ v: NAMA_BULAN[m - 1], s: pilih ? 'pilihTeks' : 'teks' }, ...[b.terpacking, b.panel, b.nonPanel, b.qty].map(v => ({ v, s: pilih ? 'pilihAngka' as const : 'angka' as const }))])
+    const b = o.terpackingBulanan.find(x => x.bulan === m) ?? { bulan: m, terpacking: 0, qtyPanel: 0, qtyNonPanel: 0, qty: 0 }, pilih = m === o.bulan
+    tp.push([{ v: NAMA_BULAN[m - 1], s: pilih ? 'pilihTeks' : 'teks' }, ...[b.terpacking, b.qtyPanel, b.qtyNonPanel, b.qty].map(v => ({ v, s: pilih ? 'pilihAngka' as const : 'angka' as const }))])
   }
-  const totTp = (k: 'terpacking' | 'panel' | 'nonPanel' | 'qty') => o.terpackingBulanan.filter(x => x.bulan >= 1 && x.bulan <= 12).reduce((x, b) => x + b[k], 0)
-  tp.push([{ v: 'Total', s: 'totalTeks' }, ...(['terpacking', 'panel', 'nonPanel', 'qty'] as const).map((k, i) => ({ f: `SUM(${'BCDE'[i]}${BARIS_HEADER + 1}:${'BCDE'[i]}${BARIS_HEADER + 12})`, v: totTp(k), s: 'totalAngka' as const }))])
+  const totTp = (k: 'terpacking' | 'qtyPanel' | 'qtyNonPanel' | 'qty') => o.terpackingBulanan.filter(x => x.bulan >= 1 && x.bulan <= 12).reduce((x, b) => x + b[k], 0)
+  tp.push([{ v: 'Total', s: 'totalTeks' }, ...(['terpacking', 'qtyPanel', 'qtyNonPanel', 'qty'] as const).map((k, i) => ({ f: `SUM(${'BCDE'[i]}${BARIS_HEADER + 1}:${'BCDE'[i]}${BARIS_HEADER + 12})`, v: totTp(k), s: 'totalAngka' as const }))])
   const iCatatanTp = tp.length + 2
   tp.push([], [{ v: 'Catatan:', s: 'catatanJudul' }],
-    [{ v: '* Hanya panel berstatus Terpacking dengan tanggal packing di tahun ini; termasuk panel yang WO-nya dari tahun lain. Terpacking = Panel + Non panel.', s: 'catatan' }],
+    [{ v: '* Terpacking (panel) = jumlah panel berstatus Terpacking dengan tanggal packing di tahun ini, termasuk yang WO-nya dari tahun lain. Kolom QTY menjumlahkan unit: QTY Panel + QTY Non panel = Total QTY; Non panel = tipe BUSBAR.', s: 'catatan' }],
     [{ v: '* Angka kartu Terpacking di aplikasi mengikuti pilihan Berdasarkan, jadi bisa berbeda. Angka di sheet ini nilai tetap saat diunduh (bukan rumus).', s: 'catatan' }])
 
   // 3. Per Proyek

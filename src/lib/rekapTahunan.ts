@@ -241,17 +241,23 @@ export function sumberDaftarSaringan(hasil: HasilTahun, terpackingTahun: BarisTa
   for (const b of [...hasil.baris, ...hasil.tanpaTanggalPacking, ...terpackingTahun]) { if (dilihat.has(b.id)) continue; dilihat.add(b.id); o.push(b) }
   return o
 }
-export type BulanTerpacking = { bulan: number; terpacking: number; panel: number; nonPanel: number; qty: number }
-/** 12 bulan: jumlah panel terpacking (= panel + nonPanel, menurut kategoriRekap) & total QTY. */
+/** Terpacking per bulan (11 Des, revisi "arti ganda Panel"): terpacking = JUMLAH PANEL (baris); qtyPanel / qtyNonPanel = jumlah
+ *  QTY (unit) per kategori - penentu kategoriRekap, sama dgn kartu Total QTY; qty = qtyPanel + qtyNonPanel (Total QTY). */
+export type BulanTerpacking = { bulan: number; terpacking: number; qtyPanel: number; qtyNonPanel: number; qty: number }
 export function terpackingPerBulan(baris: BarisTahun[]): BulanTerpacking[] {
-  const o = Array.from({ length: 12 }, (_, i) => ({ bulan: i + 1, terpacking: 0, panel: 0, nonPanel: 0, qty: 0 }))
+  const o = Array.from({ length: 12 }, (_, i) => ({ bulan: i + 1, terpacking: 0, qtyPanel: 0, qtyNonPanel: 0, qty: 0 }))
   for (const b of baris) {
     if (b.status !== 'Terpacking') continue
     const m = Number(b.tglDasar.slice(5, 7)); if (!(m >= 1 && m <= 12)) continue
-    const x = o[m - 1]; x.terpacking++; x.qty += b.qty ?? 0
-    if (kategoriRekap(b.tipe) === 'Non panel') x.nonPanel++; else x.panel++
+    const x = o[m - 1], q = b.qty ?? 0; x.terpacking++; x.qty += q
+    if (kategoriRekap(b.tipe) === 'Non panel') x.qtyNonPanel += q; else x.qtyPanel += q
   }
   return o
+}
+/** Baris Total tabel Terpacking per bulan (jumlah tiap kolom). */
+export function totalTerpacking(bulanan: BulanTerpacking[]): Omit<BulanTerpacking, 'bulan'> {
+  return bulanan.reduce((a, b) => ({ terpacking: a.terpacking + b.terpacking, qtyPanel: a.qtyPanel + b.qtyPanel, qtyNonPanel: a.qtyNonPanel + b.qtyNonPanel, qty: a.qty + b.qty }),
+    { terpacking: 0, qtyPanel: 0, qtyNonPanel: 0, qty: 0 })
 }
 
 /** Nilai tampilan satu kolom (dipakai AutoFilter; sama dgn yang terlihat di sel). */
