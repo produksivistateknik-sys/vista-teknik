@@ -6,6 +6,12 @@
 --  3. Penolakan permintaan barang (semua status, lewat wo_id / panel_id / panel_id_arsip) TETAP.
 --  4. hapus_wo_aman: TOLAK bila WO ini masih memegang dokumen gambar milik panel yang sekarang ada di WO lain
 --     (sisa split sebelum 12 Okt 2026) - dokumen itu tidak boleh ikut terhapus. Pesan menyebut panel & WO tujuannya.
+--  5. hapus_wo_aman: TOLAK bila WO masih punya panel di arsip (panels_archived.wo_id = WO ini). Saat panel diarsip,
+--     dokumen gambarnya kehilangan panel_id (FK set null) tapi tetap ber-wo_id WO ini; riwayat panel arsip juga merujuk WO ini.
+--     Tabel arsip lain tidak dipakai sebagai penanda: *_archived turunan (raw_schedule/renhar/fcs_schedule/timer/checkpoint/
+--     kendala/fcs_tracking_komponen/fcs_tracking_komponen_foto) ikut dipindah bersama panels_archived oleh arsip_panel; panel_seksi_archived = salinan seksi panel AKTIF; fcs_arsip_wo =
+--     snapshot level WO (bukan panel). hapus_panel_aman & cek_tanda_pekerjaan_panel TIDAK memakai cek ini.
+--     Baris arsip dgn deleted_at terisi tetap dihitung (riwayatnya tetap ada); baris arsip ber-wo_id NULL tidak menolak WO mana pun.
 --  Definisi "sudah dikerjakan" (revisi keputusan 12 Des): + qtyProses > 0 & packing_done_at; "pasang komponen" juga membaca
 --  progres per tahap checklist[kode].pasangKomponenTahap (WIRING/ASSEMBLING). TIDAK termasuk kendala,
 --  catatan Warehouse (fcs_tracking_komponen), dan arsip seksi (panel_seksi_archived: artinya tidak seragam).
@@ -91,7 +97,7 @@ security definer
 set search_path = public
 as $$
 declare
-  v_wo record; v_panel_ids bigint[]; v_perm int; v_nk int; v_kerja text; v_nl int; v_lain text;
+  v_wo record; v_panel_ids bigint[]; v_perm int; v_nk int; v_kerja text; v_nl int; v_lain text; v_na int; v_arsip text;
   v_dok int; v_rev int; v_url jsonb; v_n jsonb := '{}'::jsonb; v_c int;
 begin
   select id, wo, proyek into v_wo from public.work_orders where id = p_wo_id for update;
@@ -111,8 +117,18 @@ begin
     into v_nk, v_kerja
     from public.panel_tanda_pekerjaan(v_panel_ids) t;
   if v_nk > 0 then
-    raise exception 'WO % - % tidak bisa dihapus karena pekerjaan sudah dikerjakan pada % panel: %. Arsipkan panelnya lewat tombol "Arsip" pada kartu WO di Manajemen WO (akun Admin). Tidak ada data yang dihapus.',
+    raise exception 'WO % - % tidak bisa dihapus karena pekerjaan sudah dikerjakan pada % panel: %. Panel yang tidak dilanjutkan diarsipkan lewat tombol "Arsip" pada kartu WO di Manajemen WO (akun Admin); WO-nya tetap tersimpan sebagai induk panel arsip, tidak dihapus. Tidak ada data yang dihapus.',
       v_wo.wo, v_wo.proyek, v_nk, v_kerja using errcode = 'P0001';
+  end if;
+
+  -- WO masih punya panel di arsip -> TOLAK (riwayat & dokumen gambar panel arsip ikut WO ini)
+  select count(*), string_agg(trim(a.nama), ', ' order by a.id)
+    into v_na, v_arsip
+    from public.panels_archived a
+   where a.wo_id = p_wo_id;
+  if v_na > 0 then
+    raise exception 'WO % - % tidak bisa dihapus karena masih punya % panel di arsip: %. Riwayat dan dokumen gambar panel arsip tersebut merujuk WO ini, jadi WO ini dibiarkan tersimpan (jangan dihapus). Tidak ada data yang dihapus.',
+      v_wo.wo, v_wo.proyek, v_na, v_arsip using errcode = 'P0001';
   end if;
 
   -- dokumen gambar milik panel yang sekarang ada di WO lain (sisa split lama) -> TOLAK, jangan ikut terhapus

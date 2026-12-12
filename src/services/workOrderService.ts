@@ -159,7 +159,8 @@ export const workOrderService = {
   // activity_log 'HAPUS WO' ditulis di server. Gagal = THROW (pesan dari server).
   // REVISI (12 Des 2026, migrasi 20261212010000): dokumen gambar WO Digital TIDAK lagi menolak - ikut terhapus, berkas PDF
   // di R2 dibiarkan & URL-nya dicatat di activity_log. Ditolak bila ada permintaan barang, panel yang sudah dikerjakan
-  // (definisi tunggal di server: panel_tanda_pekerjaan), ATAU dokumen milik panel yang sekarang ada di WO lain.
+  // (definisi tunggal di server: panel_tanda_pekerjaan), WO yang masih punya panel di arsip (panels_archived), ATAU dokumen
+  // milik panel yang sekarang ada di WO lain.
   async removeWithDependencies(id: number, user_name = 'Admin', extra?: { halaman?: string }) {
     const { data: woToDelete, error: bacaErr } = await supabase.from('work_orders').select('*').eq('id', id).maybeSingle()
     if (bacaErr) throw new Error('Gagal membaca WO: ' + bacaErr.message)

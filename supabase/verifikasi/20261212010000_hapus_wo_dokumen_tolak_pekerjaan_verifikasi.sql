@@ -23,7 +23,7 @@ begin
     where not t.tgisinternal
       and (c.relname in ('work_orders', 'panels', 'permintaan', 'permintaan_item', 'raw_schedule', 'renhar', 'fcs_timer_kerja',
                          'progress_checkpoint_log', 'component_process_progress', 'work_instructions', 'wi_revisions',
-                         'fcs_tracking_komponen', 'kendala', 'activity_log', 'wo_dilihat_admin', 'raw_schedule_panel_order')
+                         'fcs_tracking_komponen', 'kendala', 'activity_log', 'wo_dilihat_admin', 'raw_schedule_panel_order', 'panels_archived')
            -- plus semua tabel yang punya FK ke work_orders / panels / work_instructions (ikut tersentuh cascade / set null)
            or c.oid in (select f.conrelid from pg_constraint f where f.contype = 'f'
                         and f.confrelid in ('public.work_orders'::regclass, 'public.panels'::regclass, 'public.work_instructions'::regclass)))
@@ -113,6 +113,30 @@ begin
   if not exists (select 1 from public.work_instructions where id = v_wi) or not exists (select 1 from public.work_orders where id = v_wo) then
     raise exception 'GAGAL U2b: ada data yang terhapus'; end if;
   raise notice 'LULUS U2b: %', v_pesan;
+
+  -- U2c: WO masih punya panel di arsip -> hapus WO DITOLAK, pesan sebut nama panel arsip, data utuh.
+  --      hapus_panel_aman & cek_tanda_pekerjaan_panel utk panel AKTIF bersih di WO yang sama TIDAK terpengaruh.
+  insert into public.work_orders (wo, proyek, target) values ('ZZ-UJI-HAPUS-2C', 'ZZ-UJI-HAPUS', current_date + 30) returning id into v_wo;
+  insert into public.panels (wo_id, no_pnl, nama, tipe, qty, checklist) values (v_wo, 1, 'ZZ-UJI-HAPUS P2C-ARSIP', 'FS', 1, '{}'::jsonb) returning id into v_p;
+  perform public.arsip_panel_aman(v_p, 'ZZ-UJI-HAPUS', 0);  -- jalur arsip asli (sama dgn tombol Arsip)
+  if exists (select 1 from public.panels where id = v_p) or not exists (select 1 from public.panels_archived where id = v_p and wo_id = v_wo) then
+    raise exception 'GAGAL U2c: arsip_panel_aman tidak memindah panel ke panels_archived dgn wo_id WO ini'; end if;
+  insert into public.panels (wo_id, no_pnl, nama, tipe, qty, checklist) values (v_wo, 2, 'ZZ-UJI-HAPUS P2C-AKTIF', 'FS', 1, '{}'::jsonb) returning id into v_p2;
+  insert into public.work_instructions (wo_id, panel_id, judul) values (v_wo, null, 'ZZ-UJI-HAPUS GAMBAR PANEL ARSIP') returning id into v_wi;
+  v_tolak := false; v_pesan := null;
+  begin perform public.hapus_wo_aman(v_wo, 'ZZ-UJI-HAPUS', 'Verifikasi');
+  exception when sqlstate 'P0001' then v_tolak := true; v_pesan := sqlerrm; end;
+  if not v_tolak or v_pesan not ilike '%panel di arsip%' or position('ZZ-UJI-HAPUS P2C-ARSIP' in v_pesan) = 0 then
+    raise exception 'GAGAL U2c: %', coalesce(v_pesan, 'tidak ditolak'); end if;
+  if not exists (select 1 from public.work_orders where id = v_wo) or not exists (select 1 from public.panels_archived where id = v_p)
+     or not exists (select 1 from public.work_instructions where id = v_wi) or not exists (select 1 from public.panels where id = v_p2) then
+    raise exception 'GAGAL U2c: ada data yang terhapus'; end if;
+  if (select count(*) from public.cek_tanda_pekerjaan_panel(array[v_p2])) <> 0 then
+    raise exception 'GAGAL U2c: cek_tanda_pekerjaan_panel terpengaruh panel arsip'; end if;
+  v_hasil := public.hapus_panel_aman(array[v_p2], 'ZZ-UJI-HAPUS', 'ZZ-UJI-HAPUS-2C', 'ZZ-UJI-HAPUS');
+  if (v_hasil->>'panel')::int <> 1 or exists (select 1 from public.panels where id = v_p2) then
+    raise exception 'GAGAL U2c: hapus_panel_aman terpengaruh panel arsip, hasil %', v_hasil; end if;
+  raise notice 'LULUS U2c: % | hapus_panel_aman & cek_tanda_pekerjaan_panel tidak terpengaruh', v_pesan;
 
   -- U3: tiap tanda pekerjaan -> hapus_wo_aman & hapus_panel_aman DITOLAK, data utuh, cek_tanda_pekerjaan_panel melaporkan
   foreach v_kasus in array v_daftar loop
@@ -208,7 +232,7 @@ begin
     raise exception 'GAGAL U4: hasil %', v_hasil; end if;
   raise notice 'LULUS U4: WO berjadwal tanpa pekerjaan terhapus, hasil %', v_hasil;
 
-  -- U5: WO kosong (tanpa panel) -> TERHAPUS
+  -- U5: WO kosong (tanpa panel, tanpa panel arsip) -> TERHAPUS; panel arsip milik WO LAIN (U2c) tidak berpengaruh
   insert into public.work_orders (wo, proyek, target) values ('ZZ-UJI-HAPUS-5', 'ZZ-UJI-HAPUS', current_date + 30) returning id into v_wo;
   v_hasil := public.hapus_wo_aman(v_wo, 'ZZ-UJI-HAPUS', 'Verifikasi');
   if exists (select 1 from public.work_orders where id = v_wo) or (v_hasil->>'dokumen_gambar')::int <> 0 then
