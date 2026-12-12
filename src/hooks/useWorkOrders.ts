@@ -142,16 +142,7 @@ export function useWorkOrders() {
     }
   }
 
-  const remove = async (id: number) => {
-    try {
-      const uname = getUname()
-      await workOrderService.remove(id, uname)
-      setData(prev => prev.filter(r => r.id !== id))
-      return { success: true }
-    } catch (err) {
-      return { success: false, error: err instanceof Error ? err.message : 'Error' }
-    }
-  }
-
-  return { data, loading, error, refetch: fetch, create, update, remove }
+  // remove() DIHAPUS 12 Des 2026 - tidak dipakai (App.tsx tidak mengambilnya) & memanggil delete WO tanpa pengecekan.
+  // Hapus WO = workOrderService.removeWithDependencies (RPC hapus_wo_aman).
+  return { data, loading, error, refetch: fetch, create, update }
 }

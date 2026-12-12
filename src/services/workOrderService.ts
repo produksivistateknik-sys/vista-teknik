@@ -147,16 +147,9 @@ export const workOrderService = {
     return data
   },
 
-  async remove(id: number, user_name = 'Admin') {
-    const { data: old } = await supabase.from('work_orders').select('*').eq('id', id).single()
-    const { error } = await supabase.from('work_orders').delete().eq('id', id)
-    if (error) throw new Error(error.message)
-    await logActivity(user_name, 'HAPUS WO', `Hapus WO ${old?.wo} - ${old?.proyek}`, { wo_number: old?.wo, proyek: old?.proyek })
-  },
-
   // Hapus WO + SEMUA data terkait, FK-safe (EKSTRAK 4 Sep 2026 dari ManajemenWO.tsx, dulu
-  // inline di JSX onClick). Beda dari remove() polos di atas - itu bakal 409 Conflict kalau
-  // WO-nya punya data terkait (kasus nyata: WO id=139). Tiap step WAJIB lolos cek error dulu
+  // inline di JSX onClick). (remove() polos - delete work_orders tanpa pengecekan - DIHAPUS 12 Des 2026: tidak dipakai, dan
+  // melewati semua penolakan; dulu 409 Conflict kalau WO punya data terkait, kasus nyata WO id=139). Tiap step WAJIB lolos cek error dulu
   // (helper `step`, throw kalau gagal) sebelum lanjut ke step berikutnya - kalau ada yang
   // gagal, PROSES BERHENTI TOTAL (gak ada activity_log, gak ada apa pun yang keburu terhapus
   // dianggap sukses), caller dapat pesan jelas tabel mana yang masih megang data terkait.
@@ -164,6 +157,9 @@ export const workOrderService = {
   // atomik - gagal di tengah = sebagian sudah terhapus) & ikut menghapus permintaan barang. Sekarang 1 RPC
   // atomik hapus_wo_aman: WO yang masih punya permintaan barang DITOLAK, selain itu semua-atau-tidak,
   // activity_log 'HAPUS WO' ditulis di server. Gagal = THROW (pesan dari server).
+  // REVISI (12 Des 2026, migrasi 20261212010000): dokumen gambar WO Digital TIDAK lagi menolak - ikut terhapus, berkas PDF
+  // di R2 dibiarkan & URL-nya dicatat di activity_log. Ditolak bila ada permintaan barang ATAU panel yang sudah dikerjakan
+  // (definisi tunggal di server: panel_tanda_pekerjaan).
   async removeWithDependencies(id: number, user_name = 'Admin', extra?: { halaman?: string }) {
     const { data: woToDelete, error: bacaErr } = await supabase.from('work_orders').select('*').eq('id', id).maybeSingle()
     if (bacaErr) throw new Error('Gagal membaca WO: ' + bacaErr.message)
@@ -204,12 +200,26 @@ export const workOrderService = {
   },
 
   // Hapus panel + data turunannya lewat RPC hapus_panel_aman (1 transaksi, semua-atau-tidak, menolak panel
-  // ber-permintaan). Gagal = THROW (pemanggil berhenti, tidak ada yang terhapus).
+  // ber-permintaan & - sejak 12 Des 2026 - panel yang sudah dikerjakan). Gagal = THROW (pemanggil berhenti, tidak ada yang terhapus).
   async hapusPanelAman(panelIds: number[], uname: string, wo?: string, proyek?: string) {
     if (!panelIds.length) return null
     const { data, error } = await supabase.rpc('hapus_panel_aman' as any, { p_panel_ids: panelIds, p_user: uname, p_wo: wo ?? null, p_proyek: proyek ?? null } as any)
     if (error) throw new Error(error.message || 'Gagal menghapus panel')
     return data
+  },
+
+  // Panel yang SUDAH DIKERJAKAN (12 Des 2026) - RPC baca-saja cek_tanda_pekerjaan_panel memakai definisi yang SAMA dgn penolakan
+  // hapus_panel_aman / hapus_wo_aman di server (panel_tanda_pekerjaan): timer kerja, progres komponen (termasuk BUSBAR), pasang
+  // komponen, nameplate/yellowmark/warehouse/QS, QC/packing, riwayat simpan progres. Per potongan 200 id (hasil <= 200 baris,
+  // jauh di bawah batas 1000 baris). Gagal = THROW.
+  async cekTandaPekerjaanPanel(panelIds: number[]): Promise<{ panel_id: number; nama: string; tanda: string[] }[]> {
+    const hasil: { panel_id: number; nama: string; tanda: string[] }[] = []
+    for (let i = 0; i < panelIds.length; i += 200) {
+      const { data, error } = await supabase.rpc('cek_tanda_pekerjaan_panel' as never, { p_panel_ids: panelIds.slice(i, i + 200) } as never)
+      if (error) throw new Error('Gagal memeriksa pekerjaan panel: ' + error.message)
+      hasil.push(...((data as unknown as { panel_id: number; nama: string; tanda: string[] }[] | null) || []))
+    }
+    return hasil
   },
 
   // Panel existing WO yang AKAN dihapus bila form disimpan (tidak ada di form) - logika SAMA dgn savePanels &

@@ -844,7 +844,8 @@ ${aturanHp(640, `.woRincian{padding-left:16px}`)}
         <Modal title="Hapus WO?" onClose={()=>setDelId(null)} width={360}>
           <div style={{textAlign:"center"}}>
             <div style={{fontSize:32,marginBottom:8}}>🗑</div>
-            <div style={{fontSize:13,color:"#64748b",marginBottom:20}}>Data tidak dapat dikembalikan.</div>
+            <div style={{fontSize:13,color:"#64748b",marginBottom:8}}>Data tidak dapat dikembalikan.</div>
+            <div style={{fontSize:12,color:"#64748b",marginBottom:20,lineHeight:1.45}}>WO yang punya permintaan barang atau sudah dikerjakan tidak bisa dihapus. Dokumen gambar WO Digital ikut terhapus; berkas PDF tetap tersimpan dan tautannya dicatat di Riwayat Aktivitas.</div>
             <div style={{display:"flex",gap:10,justifyContent:"center"}}>
               <Btn outline color="#64748b" onClick={()=>setDelId(null)}>Batal</Btn>
               <Btn color="#dc2626" onClick={async()=>{
