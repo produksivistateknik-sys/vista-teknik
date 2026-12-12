@@ -10,6 +10,9 @@ do $$
 declare
   r record; v_bahaya text := '';
 begin
+  if to_regprocedure('public.panel_tanda_pekerjaan(bigint[])') is null then
+    raise exception 'BERHENTI: migrasi 20261212010000 belum dijalankan - jalankan migrasi dulu, lalu verifikasi ini.';
+  end if;
   for r in
     select c.relname as tabel, t.tgname, n.nspname as skema_fungsi, p.proname, pg_get_functiondef(p.oid) as src
     from pg_trigger t
@@ -40,9 +43,9 @@ end $$;
 
 do $$
 declare
-  v_pk bigint; v_wo bigint; v_p bigint; v_p2 bigint; v_wi bigint; v_raw bigint; v_hasil jsonb; v_tolak boolean; v_pesan text;
+  v_pk bigint; v_wo bigint; v_wo2 bigint; v_p bigint; v_p2 bigint; v_wi bigint; v_raw bigint; v_hasil jsonb; v_tolak boolean; v_pesan text;
   v_kasus text; v_label text; v_n int;
-  v_daftar text[] := array['timer', 'checklist', 'busbar', 'cpp', 'nameplate', 'yellowmark', 'warehouse', 'qs', 'qc_proses', 'qc_selesai', 'packing', 'checkpoint'];
+  v_daftar text[] := array['timer', 'checklist', 'busbar', 'qtyproses', 'cpp', 'tahap_wiring', 'nameplate', 'yellowmark', 'warehouse', 'qs', 'qc_proses', 'qc_selesai', 'packing', 'packing_at', 'checkpoint'];
 begin
   select id into v_pk from public.pekerja order by id limit 1;
 
@@ -97,20 +100,37 @@ begin
     raise exception 'GAGAL U2: URL berkas tidak tercatat di activity_log'; end if;
   raise notice 'LULUS U2: WO bergambar terhapus, URL tercatat, hasil %', v_hasil;
 
+  -- U2b: WO memegang dokumen milik panel yang sekarang di WO lain -> DITOLAK, sebut panel & WO tujuan, dokumen utuh
+  insert into public.work_orders (wo, proyek, target) values ('ZZ-UJI-HAPUS-2B-LAMA', 'ZZ-UJI-HAPUS', current_date + 30) returning id into v_wo;
+  insert into public.work_orders (wo, proyek, target) values ('ZZ-UJI-HAPUS-2B-BARU', 'ZZ-UJI-HAPUS', current_date + 30) returning id into v_wo2;
+  insert into public.panels (wo_id, no_pnl, nama, tipe, qty, checklist) values (v_wo2, 1, 'ZZ-UJI-HAPUS P2B', 'FS', 1, '{}'::jsonb) returning id into v_p;
+  insert into public.work_instructions (wo_id, panel_id, judul) values (v_wo, v_p, 'ZZ-UJI-HAPUS GAMBAR PINDAH') returning id into v_wi;
+  v_tolak := false; v_pesan := null;
+  begin perform public.hapus_wo_aman(v_wo, 'ZZ-UJI-HAPUS', 'Verifikasi');
+  exception when sqlstate 'P0001' then v_tolak := true; v_pesan := sqlerrm; end;
+  if not v_tolak or position('ZZ-UJI-HAPUS-2B-BARU' in v_pesan) = 0 or position('ZZ-UJI-HAPUS P2B' in v_pesan) = 0 then
+    raise exception 'GAGAL U2b: %', coalesce(v_pesan, 'tidak ditolak'); end if;
+  if not exists (select 1 from public.work_instructions where id = v_wi) or not exists (select 1 from public.work_orders where id = v_wo) then
+    raise exception 'GAGAL U2b: ada data yang terhapus'; end if;
+  raise notice 'LULUS U2b: %', v_pesan;
+
   -- U3: tiap tanda pekerjaan -> hapus_wo_aman & hapus_panel_aman DITOLAK, data utuh, cek_tanda_pekerjaan_panel melaporkan
   foreach v_kasus in array v_daftar loop
     if v_kasus = 'timer' and v_pk is null then raise notice 'DILEWATI U3 timer: tabel pekerja kosong'; continue; end if;
     insert into public.work_orders (wo, proyek, target) values ('ZZ-UJI-HAPUS-3-' || v_kasus, 'ZZ-UJI-HAPUS', current_date + 30) returning id into v_wo;
-    insert into public.panels (wo_id, no_pnl, nama, tipe, qty, checklist, nameplate_progress, yellowmark_progress, warehouse_progress, qs_progress, packing_done, qc_checklist)
+    insert into public.panels (wo_id, no_pnl, nama, tipe, qty, checklist, nameplate_progress, yellowmark_progress, warehouse_progress, qs_progress, packing_done, packing_done_at, qc_checklist)
       values (v_wo, 1, 'ZZ-UJI-HAPUS P3 ' || v_kasus, 'FS', 1,
         case v_kasus when 'checklist' then '{"FS.1":{"progress":{"POTONG":40}}}'::jsonb
                      when 'busbar' then '{"LINE":{"progress":{"BUSBAR":25}}}'::jsonb
+                     when 'qtyproses' then '{"FS.1":{"qtyProses":{"POTONG":1},"progress":{"POTONG":0}}}'::jsonb
+                     when 'tahap_wiring' then '{"MCB.1":{"pasangKomponenTahap":{"WIRING":{"progress":20}}}}'::jsonb
                      else '{"FS.1":{"progress":{"POTONG":0}}}'::jsonb end,
         case when v_kasus = 'nameplate' then 10 else 0 end,
         case when v_kasus = 'yellowmark' then 10 else 0 end,
         case when v_kasus = 'warehouse' then 10 else 0 end,
         case when v_kasus = 'qs' then 10 else 0 end,
         v_kasus = 'packing',
+        case when v_kasus = 'packing_at' then now() end,
         case v_kasus when 'qc_proses' then '{"_global":{"status":"in_progress"}}'::jsonb
                      when 'qc_selesai' then '{"_global":{"status":"complete"}}'::jsonb
                      else '{"_global":{"status":"to_do"}}'::jsonb end)
@@ -125,8 +145,8 @@ begin
       insert into public.progress_checkpoint_log (panel_id, kode_komponen, proses, checkpoint, pekerja_nama, tanggal, ts)
         values (v_p, 'FS.1', 'POTONG', 50, 'ZZ-UJI-HAPUS', current_date, now());
     end if;
-    v_label := case v_kasus when 'timer' then 'timer kerja' when 'checklist' then 'progres komponen' when 'busbar' then 'progres komponen'
-                 when 'cpp' then 'pasang komponen' when 'checkpoint' then 'riwayat simpan progres'
+    v_label := case v_kasus when 'timer' then 'timer kerja' when 'checklist' then 'progres komponen' when 'busbar' then 'progres komponen' when 'qtyproses' then 'progres komponen'
+                 when 'cpp' then 'pasang komponen' when 'tahap_wiring' then 'pasang komponen' when 'checkpoint' then 'riwayat simpan progres'
                  when 'nameplate' then 'nameplate/yellowmark/warehouse/QS' when 'yellowmark' then 'nameplate/yellowmark/warehouse/QS'
                  when 'warehouse' then 'nameplate/yellowmark/warehouse/QS' when 'qs' then 'nameplate/yellowmark/warehouse/QS'
                  else 'QC/packing' end;
@@ -138,7 +158,7 @@ begin
     v_tolak := false; v_pesan := null;
     begin perform public.hapus_panel_aman(array[v_p], 'ZZ-UJI-HAPUS', 'ZZ-UJI-HAPUS-3', 'ZZ-UJI-HAPUS');
     exception when sqlstate 'P0001' then v_tolak := true; v_pesan := sqlerrm; end;
-    if not v_tolak or v_pesan not ilike '%pekerjaan sudah dikerjakan%' or v_pesan not ilike '%Arsipkan Panel%' then
+    if not v_tolak or v_pesan not ilike '%pekerjaan sudah dikerjakan%' or v_pesan not ilike '%tombol "Arsip"%' then
       raise exception 'GAGAL U3 % (hapus panel): %', v_kasus, coalesce(v_pesan, 'tidak ditolak'); end if;
     if not exists (select 1 from public.panels where id = v_p) or not exists (select 1 from public.work_orders where id = v_wo) then
       raise exception 'GAGAL U3 %: ada data yang terhapus', v_kasus; end if;

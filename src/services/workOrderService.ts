@@ -158,8 +158,8 @@ export const workOrderService = {
   // atomik hapus_wo_aman: WO yang masih punya permintaan barang DITOLAK, selain itu semua-atau-tidak,
   // activity_log 'HAPUS WO' ditulis di server. Gagal = THROW (pesan dari server).
   // REVISI (12 Des 2026, migrasi 20261212010000): dokumen gambar WO Digital TIDAK lagi menolak - ikut terhapus, berkas PDF
-  // di R2 dibiarkan & URL-nya dicatat di activity_log. Ditolak bila ada permintaan barang ATAU panel yang sudah dikerjakan
-  // (definisi tunggal di server: panel_tanda_pekerjaan).
+  // di R2 dibiarkan & URL-nya dicatat di activity_log. Ditolak bila ada permintaan barang, panel yang sudah dikerjakan
+  // (definisi tunggal di server: panel_tanda_pekerjaan), ATAU dokumen milik panel yang sekarang ada di WO lain.
   async removeWithDependencies(id: number, user_name = 'Admin', extra?: { halaman?: string }) {
     const { data: woToDelete, error: bacaErr } = await supabase.from('work_orders').select('*').eq('id', id).maybeSingle()
     if (bacaErr) throw new Error('Gagal membaca WO: ' + bacaErr.message)
@@ -209,8 +209,8 @@ export const workOrderService = {
   },
 
   // Panel yang SUDAH DIKERJAKAN (12 Des 2026) - RPC baca-saja cek_tanda_pekerjaan_panel memakai definisi yang SAMA dgn penolakan
-  // hapus_panel_aman / hapus_wo_aman di server (panel_tanda_pekerjaan): timer kerja, progres komponen (termasuk BUSBAR), pasang
-  // komponen, nameplate/yellowmark/warehouse/QS, QC/packing, riwayat simpan progres. Per potongan 200 id (hasil <= 200 baris,
+  // hapus_panel_aman / hapus_wo_aman di server (panel_tanda_pekerjaan): timer kerja, progres komponen (progress / qtyProses > 0,
+  // termasuk BUSBAR), pasang komponen, nameplate/yellowmark/warehouse/QS, QC/packing (termasuk packing_done_at), riwayat simpan progres. Per potongan 200 id (hasil <= 200 baris,
   // jauh di bawah batas 1000 baris). Gagal = THROW.
   async cekTandaPekerjaanPanel(panelIds: number[]): Promise<{ panel_id: number; nama: string; tanda: string[] }[]> {
     const hasil: { panel_id: number; nama: string; tanda: string[] }[] = []

@@ -4,10 +4,17 @@
 --     DIBIARKAN (opsi ii) dan semua URL-nya dicatat di activity_log 'HAPUS WO' (jalan pulih bila salah hapus).
 --  2. hapus_wo_aman & hapus_panel_aman: TOLAK bila ada panel yang sudah dikerjakan (definisi di panel_tanda_pekerjaan).
 --  3. Penolakan permintaan barang (semua status, lewat wo_id / panel_id / panel_id_arsip) TETAP.
+--  4. hapus_wo_aman: TOLAK bila WO ini masih memegang dokumen gambar milik panel yang sekarang ada di WO lain
+--     (sisa split sebelum 12 Okt 2026) - dokumen itu tidak boleh ikut terhapus. Pesan menyebut panel & WO tujuannya.
+--  Definisi "sudah dikerjakan" (revisi keputusan 12 Des): + qtyProses > 0 & packing_done_at; "pasang komponen" juga membaca
+--  progres per tahap checklist[kode].pasangKomponenTahap (WIRING/ASSEMBLING). TIDAK termasuk kendala,
+--  catatan Warehouse (fcs_tracking_komponen), dan arsip seksi (panel_seksi_archived: artinya tidak seragam).
 -- Tanda tangan hapus_wo_aman(bigint,text,text) & hapus_panel_aman(bigint[],text,text,text) TIDAK berubah.
--- Hak akses: aplikasi admin memakai kunci anon tanpa login Supabase Auth (src/lib/supabase.ts, tidak ada supabase.auth di src),
--- jadi fungsi yang dipanggil aplikasi tetap EXECUTE ke anon & authenticated (sama dgn sekarang). Fungsi bantu internal ditutup
--- dari semua peran aplikasi. Rollback: supabase/rollback/20261212010000_hapus_wo_dokumen_tolak_pekerjaan_rollback.sql
+-- Hak akses (keputusan user 12 Des): hak akses hapus_wo_aman & hapus_panel_aman yang berlaku sekarang TIDAK diubah - berkas ini
+-- tidak memuat GRANT/REVOKE untuk keduanya (CREATE OR REPLACE mempertahankan hak akses yang ada). Fungsi baru mengikuti pola
+-- fungsi serupa di repo: pembungkus yang dipanggil aplikasi = revoke public + grant anon, authenticated; fungsi bantu internal =
+-- revoke public, anon, authenticated. Semua SECURITY DEFINER + search_path=public.
+-- Perubahan kecil lain: p_user kosong/spasi dicatat 'Admin'; nomor WO/proyek NULL tidak membuat deskripsi log NULL. Rollback: supabase/rollback/20261212010000_hapus_wo_dokumen_tolak_pekerjaan_rollback.sql
 
 begin;
 set local lock_timeout = '5s';
@@ -29,19 +36,27 @@ as $$
       case when exists (
           select 1
           from jsonb_each(case when jsonb_typeof(p.checklist) = 'object' then p.checklist else '{}'::jsonb end) k(kode, v),
-               jsonb_each(case when jsonb_typeof(k.v -> 'progress') = 'object' then k.v -> 'progress' else '{}'::jsonb end) g(proses, n)
+               unnest(array['progress', 'qtyProses']) f(bidang),
+               jsonb_each(case when jsonb_typeof(k.v -> f.bidang) = 'object' then k.v -> f.bidang else '{}'::jsonb end) g(proses, n)
           where jsonb_typeof(g.n) in ('number', 'string')
             and (g.n #>> '{}') ~ '^[0-9]+(\.[0-9]+)?$'
             and (g.n #>> '{}')::numeric > 0)
         then 'progres komponen' end,
       case when exists (select 1 from public.component_process_progress c
                         where c.panel_id = p.id and (c.progress_pct > 0 or coalesce(c.qty_done, 0) > 0 or c.sudah_disimpan_100))
+             or exists (
+               select 1
+               from jsonb_each(case when jsonb_typeof(p.checklist) = 'object' then p.checklist else '{}'::jsonb end) k(kode, v),
+                    jsonb_each(case when jsonb_typeof(k.v -> 'pasangKomponenTahap') = 'object' then k.v -> 'pasangKomponenTahap' else '{}'::jsonb end) t(tahap, tv)
+               where jsonb_typeof(t.tv) = 'object'
+                 and (((t.tv ->> 'progress') ~ '^[0-9]+(.[0-9]+)?$' and (t.tv ->> 'progress')::numeric > 0)
+                      or (t.tv ->> 'sudahDisimpan100') = 'true'))
         then 'pasang komponen' end,
       case when coalesce(p.nameplate_progress, 0) > 0 or coalesce(p.yellowmark_progress, 0) > 0
              or coalesce(p.warehouse_progress, 0) > 0 or coalesce(p.qs_progress, 0) > 0
         then 'nameplate/yellowmark/warehouse/QS' end,
       case when coalesce(p.qc_checklist -> '_global' ->> 'status', 'to_do') in ('in_progress', 'complete')
-             or coalesce(p.packing_done, false)
+             or coalesce(p.packing_done, false) or p.packing_done_at is not null
         then 'QC/packing' end,
       case when exists (select 1 from public.progress_checkpoint_log c where c.panel_id = p.id)
         then 'riwayat simpan progres' end
@@ -76,7 +91,7 @@ security definer
 set search_path = public
 as $$
 declare
-  v_wo record; v_panel_ids bigint[]; v_perm int; v_nk int; v_kerja text;
+  v_wo record; v_panel_ids bigint[]; v_perm int; v_nk int; v_kerja text; v_nl int; v_lain text;
   v_dok int; v_rev int; v_url jsonb; v_n jsonb := '{}'::jsonb; v_c int;
 begin
   select id, wo, proyek into v_wo from public.work_orders where id = p_wo_id for update;
@@ -96,11 +111,25 @@ begin
     into v_nk, v_kerja
     from public.panel_tanda_pekerjaan(v_panel_ids) t;
   if v_nk > 0 then
-    raise exception 'WO % - % tidak bisa dihapus karena pekerjaan sudah dikerjakan pada % panel: %. Tidak ada data yang dihapus.',
+    raise exception 'WO % - % tidak bisa dihapus karena pekerjaan sudah dikerjakan pada % panel: %. Arsipkan panelnya lewat tombol "Arsip" pada kartu WO di Manajemen WO (akun Admin). Tidak ada data yang dihapus.',
       v_wo.wo, v_wo.proyek, v_nk, v_kerja using errcode = 'P0001';
   end if;
 
-  -- dokumen gambar WO Digital ikut terhapus; berkas PDF di R2 dibiarkan, URL dicatat (opsi ii)
+  -- dokumen gambar milik panel yang sekarang ada di WO lain (sisa split lama) -> TOLAK, jangan ikut terhapus
+  select count(*), string_agg(format('"%s" (panel %s %s)', i.judul, trim(p.nama), coalesce('di WO ' || w.wo, 'tanpa WO')), '; ' order by i.id)
+    into v_nl, v_lain
+    from public.work_instructions i
+    join public.panels p on p.id = i.panel_id
+    left join public.work_orders w on w.id = p.wo_id
+   where i.wo_id = p_wo_id and p.wo_id is distinct from p_wo_id;
+  if v_nl > 0 then
+    raise exception 'WO % - % tidak bisa dihapus karena memegang % dokumen gambar WO Digital milik panel yang sekarang ada di WO lain: %. Pindahkan dokumen tersebut ke WO panelnya dulu. Tidak ada data yang dihapus.',
+      v_wo.wo, v_wo.proyek, v_nl, v_lain using errcode = 'P0001';
+  end if;
+
+  -- dokumen gambar WO Digital ikut terhapus; berkas PDF di R2 dibiarkan, URL dicatat (opsi ii).
+  -- Kunci dulu baris dokumen supaya revisi yang masuk bersamaan tidak terhapus tanpa URL tercatat.
+  perform 1 from public.work_instructions where wo_id = p_wo_id for update;
   select count(distinct i.id), count(r.id), coalesce(jsonb_agg(r.file_url order by r.id) filter (where r.id is not null), '[]'::jsonb)
     into v_dok, v_rev, v_url
     from public.work_instructions i
@@ -129,7 +158,7 @@ begin
 
   insert into public.activity_log (user_name, action, description, module, halaman, proyek, wo_number)
   values (coalesce(nullif(trim(p_user), ''), 'Admin'), 'HAPUS WO',
-          'Hapus WO ' || v_wo.wo || ' - ' || v_wo.proyek || ' beserta semua data terkait ' || v_n::text
+          'Hapus WO ' || coalesce(v_wo.wo, '-') || ' - ' || coalesce(v_wo.proyek, '-') || ' beserta semua data terkait ' || v_n::text
           || case when v_dok > 0
                then '. Dokumen gambar WO Digital ikut terhapus: ' || v_dok || ' dokumen, ' || v_rev
                     || ' revisi. Berkas PDF tetap tersimpan di R2: ' || v_url::text
@@ -138,8 +167,7 @@ begin
   return v_n || jsonb_build_object('berkas_r2', v_url);
 end $$;
 
-revoke all on function public.hapus_wo_aman(bigint, text, text) from public;
-grant execute on function public.hapus_wo_aman(bigint, text, text) to anon, authenticated;
+-- hak akses hapus_wo_aman TIDAK diubah (lihat header)
 
 -- 4. HAPUS PANEL (Edit WO): sama dgn 20261010010000 + tolak panel yang sudah dikerjakan
 create or replace function public.hapus_panel_aman(p_panel_ids bigint[], p_user text, p_wo text default null, p_proyek text default null)
@@ -170,7 +198,7 @@ begin
   select string_agg(format('%s (%s)', t.nama, array_to_string(t.tanda, ', ')), '; ' order by t.panel_id) into v_kerja
     from public.panel_tanda_pekerjaan(v_ids) t;
   if v_kerja is not null then
-    raise exception 'Panel tidak bisa dihapus karena pekerjaan sudah dikerjakan: %. Gunakan "Arsipkan Panel" agar riwayatnya tersimpan. Tidak ada data yang dihapus.', v_kerja
+    raise exception 'Panel tidak bisa dihapus karena pekerjaan sudah dikerjakan: %. Arsipkan lewat tombol "Arsip" pada kartu WO di Manajemen WO (akun Admin) agar riwayatnya tersimpan. Tidak ada data yang dihapus.', v_kerja
       using errcode = 'P0001';
   end if;
 
@@ -195,7 +223,6 @@ begin
 end;
 $$;
 
-revoke all on function public.hapus_panel_aman(bigint[], text, text, text) from public;
-grant execute on function public.hapus_panel_aman(bigint[], text, text, text) to anon, authenticated;
+-- hak akses hapus_panel_aman TIDAK diubah (lihat header)
 
 commit;

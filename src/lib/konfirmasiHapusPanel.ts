@@ -2,7 +2,7 @@
 // Panel existing yang TIDAK ada di form akan dihapus permanen saat simpan (savePanels/saveWOWithSplit). Dipanggil
 // form Manajemen WO & WO Digital SEBELUM apa pun disimpan:
 //  - panel masih punya permintaan barang -> simpan DIBATALKAN (keputusan user), tidak ada yang disimpan.
-//  - panel sudah dikerjakan (12 Des 2026, keputusan user) -> simpan DIBATALKAN, saran "Arsipkan Panel". Definisi = RPC
+//  - panel sudah dikerjakan (12 Des 2026, keputusan user) -> simpan DIBATALKAN, saran tombol "Arsip" (Arsip Panel). Definisi = RPC
 //    cek_tanda_pekerjaan_panel (sama dgn penolakan hapus_panel_aman di server).
 //  - selain itu -> tampilkan jadwal / rencana harian yang ikut terhapus, minta konfirmasi.
 // true = boleh lanjut simpan.
@@ -35,7 +35,7 @@ export async function konfirmasiHapusPanel(woId: number, idPanelDiForm: number[]
   if (dikerjakan.length > 0) {
     alert('Simpan DIBATALKAN - panel berikut tidak ada di form (akan terhapus), tapi SUDAH DIKERJAKAN sehingga TIDAK BOLEH dihapus:\n\n' +
       dikerjakan.map(d => `• ${d.nama} — ${d.tanda.join(', ')}`).join('\n') +
-      '\n\nKembalikan panel tersebut di form, lalu simpan lagi. Bila panel memang tidak dilanjutkan, gunakan "Arsipkan Panel" agar riwayatnya tersimpan. Tidak ada yang disimpan.')
+      '\n\nKembalikan panel tersebut di form, lalu simpan lagi. Bila panel memang tidak dilanjutkan, arsipkan lewat tombol "Arsip" pada kartu WO di Manajemen WO (akun Admin) agar riwayatnya tersimpan. Tidak ada yang disimpan.')
     return false
   }
   return window.confirm('PERHATIAN: panel berikut TIDAK ADA di form dan akan DIHAPUS PERMANEN beserta jadwal & rencana harian-nya:\n\n' +

@@ -6,6 +6,7 @@
 -- pesan galat (tidak ada data yang terhapus). Tidak ada data yang diubah oleh berkas ini.
 -- WO, dokumen gambar & revisinya yang terhapus selama versi 20261212010000 berlaku TIDAK dikembalikan oleh berkas ini;
 -- URL PDF-nya ada di activity_log action = 'HAPUS WO' (selama log belum dibersihkan).
+-- Hak akses hapus_wo_aman & hapus_panel_aman tidak disentuh (sama dgn migrasi).
 
 begin;
 set local lock_timeout = '5s';
@@ -64,7 +65,7 @@ begin
   return v_n;
 end $$;
 
-grant execute on function public.hapus_wo_aman(bigint, text, text) to anon, authenticated;
+-- hak akses hapus_wo_aman TIDAK diubah (CREATE OR REPLACE mempertahankan hak akses yang ada)
 
 create or replace function public.hapus_panel_aman(p_panel_ids bigint[], p_user text, p_wo text default null, p_proyek text default null)
 returns jsonb
@@ -114,7 +115,7 @@ begin
 end;
 $$;
 
-grant execute on function public.hapus_panel_aman(bigint[], text, text, text) to anon, authenticated;
+-- hak akses hapus_panel_aman TIDAK diubah
 
 drop function if exists public.cek_tanda_pekerjaan_panel(bigint[]);
 drop function if exists public.panel_tanda_pekerjaan(bigint[]);

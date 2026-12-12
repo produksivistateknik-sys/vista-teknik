@@ -769,7 +769,8 @@ export function WoDigitalTab({user,livePanelTypes}:{user?:any;livePanelTypes?:an
           <div style={{textAlign:"center"}}>
             <div style={{fontSize:32,marginBottom:8}}>🗑</div>
             <div style={{fontSize:13,color:"#64748b",marginBottom:8}}>Data tidak dapat dikembalikan.</div>
-            <div style={{fontSize:12,color:"#64748b",marginBottom:20,lineHeight:1.45}}>WO yang punya permintaan barang atau sudah dikerjakan tidak bisa dihapus. Dokumen gambar WO Digital ikut terhapus; berkas PDF tetap tersimpan dan tautannya dicatat di Riwayat Aktivitas.</div>
+            <div style={{fontSize:13,color:"#64748b",marginBottom:6,lineHeight:1.45,textAlign:"left"}}>WO tidak bisa dihapus bila punya permintaan barang atau panelnya sudah dikerjakan. Arsipkan panelnya lewat tombol "Arsip" pada kartu WO di Manajemen WO (akun Admin).</div>
+            <div style={{fontSize:13,color:"#64748b",marginBottom:20,lineHeight:1.45,textAlign:"left"}}>Gambar WO Digital ikut terhapus. Berkas PDF tetap tersimpan; tautannya dicatat di Riwayat Aktivitas.</div>
             <div style={{display:"flex",gap:10,justifyContent:"center"}}>
               <Btn outline color="#64748b" onClick={()=>setDelId(null)} disabled={delLoading}>Batal</Btn>
               <Btn color="#dc2626" onClick={doDeleteWo} disabled={delLoading}>{delLoading?"Menghapus...":"Hapus"}</Btn>
