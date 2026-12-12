@@ -49,7 +49,7 @@ as $$
                from jsonb_each(case when jsonb_typeof(p.checklist) = 'object' then p.checklist else '{}'::jsonb end) k(kode, v),
                     jsonb_each(case when jsonb_typeof(k.v -> 'pasangKomponenTahap') = 'object' then k.v -> 'pasangKomponenTahap' else '{}'::jsonb end) t(tahap, tv)
                where jsonb_typeof(t.tv) = 'object'
-                 and (((t.tv ->> 'progress') ~ '^[0-9]+(.[0-9]+)? and (t.tv ->> 'progress')::numeric > 0)
+                 and (((t.tv ->> 'progress') ~ '^[0-9]+(\.[0-9]+)?$' and (t.tv ->> 'progress')::numeric > 0)
                       or (t.tv ->> 'sudahDisimpan100') = 'true'))
         then 'pasang komponen' end,
       case when coalesce(p.nameplate_progress, 0) > 0 or coalesce(p.yellowmark_progress, 0) > 0
