@@ -30,12 +30,39 @@ export type KartuProyek = {
 }
 
 // Peringkat deadline: 0 = ada WO belum 100% bertarget, 1 = deadline hanya dari WO 100% (woUmumProyek jatuh ke WO selesai bila
-// tidak ada WO belum 100% yang bertarget), 2 = tanpa deadline. Target "YYYY-MM-DD" -> urut teks.
-const peringkat = (d: InfoWo | null) => (!d || !d.target ? 2 : d.selesai ? 1 : 0)
+// tidak ada WO belum 100% yang bertarget), 2 = tanpa deadline ATAU target tidak terbaca sebagai tanggal.
+// (15 Des 2026, keputusan user Tahap 2) urutan = tanggal sungguhan (parseTanggal), BUKAN perbandingan teks.
+const peringkat = (d: InfoWo | null) => (!d || parseTanggal(d.target) == null ? 2 : d.selesai ? 1 : 0)
 const bandingDeadline = (a: InfoWo | null, b: InfoWo | null) => {
   const pa = peringkat(a), pb = peringkat(b)
   if (pa !== pb) return pa - pb
-  return pa === 2 ? 0 : String(a!.target).localeCompare(String(b!.target))
+  return pa === 2 ? 0 : parseTanggal(a!.target)! - parseTanggal(b!.target)!
+}
+
+// Tanggal deadline -> nomor hari (hari sejak 1970-01-01, kalender WIB), null = kosong / tidak terbaca / tanggal mustahil.
+// Diterima: "YYYY-MM-DD" atau "YYYY/M/D" (boleh diikuti jam tanpa zona = diabaikan), stempel waktu ISO berzona (Z / +07:00 ->
+// dikonversi ke tanggal WIB), dan "D/M/YYYY" / "D-M-YYYY" / "D.M.YYYY" (urutan hari-bulan Indonesia). Selain itu null.
+export function parseTanggal(nilai: unknown): number | null {
+  if (nilai == null) return null
+  const s = String(nilai).trim()
+  if (!s) return null
+  const hari = (y: number, m: number, d: number) => {
+    if (!(y >= 1900 && y <= 2999 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null
+    const t = Date.UTC(y, m - 1, d), c = new Date(t)
+    return c.getUTCFullYear() === y && c.getUTCMonth() === m - 1 && c.getUTCDate() === d ? Math.round(t / 864e5) : null // 31 Feb dst ditolak
+  }
+  let m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(s)
+  if (m) {
+    if (m[5]) { // berzona -> tanggal WIB (UTC+7) dari titik waktu itu
+      const ms = Date.parse(`${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}T${m[4].replace(/^(\d):/, '0$1:')}${m[5].toUpperCase() === 'Z' ? 'Z' : m[5].length === 5 ? m[5].slice(0, 3) + ':' + m[5].slice(3) : m[5]}`)
+      if (!Number.isFinite(ms) || hari(+m[1], +m[2], +m[3]) == null) return null
+      const w = new Date(ms + 7 * 3600e3)
+      return hari(w.getUTCFullYear(), w.getUTCMonth() + 1, w.getUTCDate())
+    }
+    return hari(+m[1], +m[2], +m[3])
+  }
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(s)
+  return m ? hari(+m[3], +m[2], +m[1]) : null
 }
 const bandingNama = (a: string, b: string) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0)
 const terbaruDulu = (a: Kendala, b: Kendala) => (b.dicatat_pada || '').localeCompare(a.dicatat_pada || '') || b.id - a.id

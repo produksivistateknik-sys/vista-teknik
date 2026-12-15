@@ -198,5 +198,34 @@ console.log('- kasus tepi (bug-detector Tahap 1; data sendiri, tidak bergantung 
   sama([r1.tandai.length, r2.tandai.length, k1.find((c) => c.proyek === 'CAMPUR').idBaru.length], [2, 0, 2], 'tandai gagal: tidak dicoba ulang sampai kartu ditutup-buka')
 }
 
+console.log('- tanggal deadline sungguhan (Tahap 2: parse, bukan teks)')
+{
+  const P = L.parseTanggal, H = (y, m, d) => Math.round(Date.UTC(y, m - 1, d) / 864e5)
+  sama([P('2026-12-05'), P('2026/12/5'), P('5/12/2026'), P('05-12-2026'), P('5.12.2026'), P('2026-12-05 10:00'), P('2026-12-05T23:00:00')],
+    Array(7).fill(H(2026, 12, 5)), 'format ISO, garis miring, hari-bulan Indonesia, jam tanpa zona -> tanggal sama')
+  sama([P('2026-12-04T17:00:00Z'), P('2026-12-04T16:59:59Z'), P('2026-12-05T01:00:00+07:00'), P('2026-12-05T1:00:00+0700')],
+    [H(2026, 12, 5), H(2026, 12, 4), H(2026, 12, 5), H(2026, 12, 5)], 'stempel waktu berzona -> tanggal WIB')
+  sama([P(null), P(undefined), P(''), P('   '), P('-'), P('TBA'), P('2026-02-30'), P('31/02/2026'), P('2026-13-01'), P('12/2026'), P('20261205'), P(NaN), P({}), P('0000-01-01')],
+    Array(14).fill(null), 'kosong / aneh / tanggal mustahil -> null')
+  sama(P(new Date('2026-12-05T00:00:00Z').toISOString()), H(2026, 12, 5), 'ISO dari Date')
+  // urutan: teks akan salah ("5/1/2027" < "2026-..." secara teks, "9/12/2026" > "10/12/2026"); tanggal tidak terbaca = tanpa deadline
+  const wd = [
+    { id: 1, wo: '1', proyek: 'JAN 2027 (D/M)', target: '5/1/2027', pct: 0, panels: [] },
+    { id: 2, wo: '2', proyek: 'DES 10', target: '10/12/2026', pct: 0, panels: [] },
+    { id: 3, wo: '3', proyek: 'DES 9', target: '9/12/2026', pct: 0, panels: [] },
+    { id: 4, wo: '4', proyek: 'DES 20 ISO', target: '2026-12-20', pct: 0, panels: [] },
+    { id: 5, wo: '5', proyek: 'ANEH', target: 'segera', pct: 0, panels: [] },
+    { id: 6, wo: '6', proyek: 'MUSTAHIL', target: '2026-02-30', pct: 0, panels: [] },
+    { id: 7, wo: '7', proyek: 'KOSONG', target: '', pct: 0, panels: [] },
+    { id: 8, wo: '8', proyek: 'BERZONA', target: '2026-12-14T18:00:00Z', pct: 0, panels: [] }, // 15 Des 01.00 WIB
+  ]
+  const pt = L.bangunPetaWo(wd, (w) => w.pct)
+  let n = 5000
+  const rows = wd.map((w) => ({ id: n++, proyek: w.proyek, wo_id: null, wo_number: null, panel_id: null, panel_nama: null, teks: 't', pencatat: 'OP', divisi: 'qc', sumber: 'operator',
+    dicatat_pada: '2026-12-15T01:00:00Z', tanggal: '2026-12-15', diubah_pada: null, teratasi_pada: null, teratasi_oleh: null, dihapus_pada: null, dihapus_oleh: null }))
+  sama(L.kelompokkanPerProyek(rows, { proyekAktif: [], peta: pt }).map((c) => c.proyek),
+    ['DES 9', 'DES 10', 'BERZONA', 'DES 20 ISO', 'JAN 2027 (D/M)', 'ANEH', 'KOSONG', 'MUSTAHIL'], 'urutan tanggal sungguhan; tidak terbaca/kosong paling bawah (lalu nama)')
+}
+
 console.log(`\nHASIL: ${lulus} lulus, ${gagal} gagal`)
 process.exit(gagal ? 1 : 0)
