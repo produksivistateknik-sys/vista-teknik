@@ -1,3 +1,6 @@
+// TAHAP 3 (15 Des 2026, tampilan saja): kartu proyek putih + garis atas 4px (kendala / hijau bila semua selesai), baris 1 pil + BARU +
+// nomor WO + chevron, judul 22px, ringkasan panel/kendala + chip deadline, "Diperbarui <waktu terbaru WIB>" (tanpa nama orang).
+// Lokasi proyek TIDAK ditampilkan: kolom lokasi tidak ada di data tab ini (work_orders/kendala_produksi) - tanpa query baru.
 // KARTU PER PROYEK (15 Des 2026, permintaan user): kartu-per-panel diganti SATU kartu per PROYEK (nama proyek persis) yang bisa
 // dibuka-tutup; isi (hanya dirender saat terbuka) = bagian Umum lalu blok per panel (2 kolom >=700px) berisi item kendala yang
 // sama seperti sebelumnya. Pengelompokan, urutan (deadline terdekat; lewat paling atas; tanpa/tak terbaca paling bawah) & label
@@ -12,7 +15,7 @@
 // tampilan baris 23 Okt: + Catat kendala, Tandai selesai / Buka lagi (dulu lingkaran centang, alasan otomatis), Ubah (belum
 // selesai), menu ⋯ = Riwayat & Hapus (konfirmasi di tempat, tanpa alasan). Urutan: proyek aktif (abjad) lalu proyek lain; panel:
 // Umum, panel aktif (no_pnl), lalu panel lain; kendala terbaru di atas.
-// Jebakan mode gelap (globalCss): kelas ber-kata "card" dipaksa latar --card-bg, jadi kartu memakai kelas "kda-kt";
+// Jebakan mode gelap (globalCss): kelas ber-kata "card" dipaksa latar --card-bg, jadi kartu memakai kelas "kdp-kt" (dulu "kda-kt");
 // tombol tanpa "Btn" di kelasnya ditimpa -> semua tombol ber-class "kdaBtn". Data & aturan: lib/kendalaProduksi.ts (sama dgn vista-pekerja).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -38,41 +41,62 @@ import {
 const CSS = CSS_KARTU_PANEL + `
 .kdp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;overflow-anchor:none}
 ${aturanHp(820, `.kdp-grid{grid-template-columns:minmax(0,1fr)}`)}
-.kdp-grid>.kda-kt{margin:0;padding:0}
-.kda-kt.kdp-buka{grid-column:1/-1}
-.kda-kt.ada-baru{cursor:default}
-.kdp-kh{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;min-height:44px;padding:16px 16px 14px;cursor:pointer;border-radius:16px;outline:none}
+/* (Tahap 3, 15 Des 2026) kartu proyek: latar putih (--kd-card), border tipis, radius 16, bayangan lembut, garis atas 4px =
+   warna kendala (--kd-warn) bila masih ada yang belum selesai, hijau (--kd-ok) bila semua selesai. */
+.kdp-kt{background:var(--kd-card);border:1px solid var(--kd-line);border-radius:16px;min-width:0;
+  box-shadow:inset 0 4px 0 var(--kdp-garis),var(--shadow,0 1px 4px #00000008),0 4px 14px rgba(15,23,42,.06)}
+.kdp-kt.kdp-w{--kdp-garis:var(--kd-warn)}
+.kdp-kt.kdp-o{--kdp-garis:var(--kd-ok)}
+.kdp-kt.kdp-buka{grid-column:1/-1}
+.kdp-kt.ada-baru{outline:2px solid var(--ks-done);outline-offset:1px} /* di luar tepi: tidak menimpa garis atas */
+.kdp-kh{display:flex;flex-direction:column;gap:8px;min-height:44px;padding:18px 16px 14px;cursor:pointer;border-radius:16px;outline:none}
 .kdp-kh:focus-visible{box-shadow:inset 0 0 0 2px var(--kd-focus)}
-.kdp-meta{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-top:6px;font-size:12.5px;color:var(--kd-mute)}
-.kdp-meta .kda-chip{font-weight:700}
-.kdp-kanan{display:flex;gap:4px 6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;flex:none;max-width:50%}
+.kdp-buka .kdp-kh{border-radius:16px 16px 0 0}
+.kdp-b1{display:flex;align-items:flex-start;gap:8px}
+.kdp-b1k{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;flex:1;min-width:0}
+.kdp-pil{display:inline-flex;flex-wrap:wrap;gap:6px}
+.kdp-wo{font-size:14px;font-weight:500;color:var(--kd-mute);overflow-wrap:anywhere;min-width:0}
+.kdp-judul{font-size:22px;font-weight:500;line-height:1.25;color:var(--kd-fg);overflow-wrap:anywhere}
+.kdp-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--kd-mute)}
+.kdp-meta i{font-size:15px;vertical-align:-2px;margin-right:2px}
+.kdp-upd{font-size:12px;color:var(--kd-mute)}
 .kda-pill.n{background:var(--kd-head);color:var(--kd-mute);border:1px solid var(--kd-line)}
-.kdp-chev{font-size:20px;color:var(--kd-mute);transition:transform .2s;flex:none;margin-left:2px}
+.kdp-chev{font-size:20px;color:var(--kd-mute);transition:transform .2s;flex:none;margin-left:auto}
 .kdp-buka .kdp-chev{transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){.kdp-chev{transition:none}}
-.kdp-bd{padding:0 16px 14px;display:flex;flex-direction:column;gap:12px;cursor:auto}
+.kdp-bd{border-top:1px solid var(--kd-line);background:var(--kd-head);border-radius:0 0 15px 15px;padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;cursor:auto}
 .kdp-pn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 ${aturanHp(699, `.kdp-pn{grid-template-columns:minmax(0,1fr)}`)}
-.kdp-pb{border:1px solid var(--kd-line);border-radius:12px;padding:10px 10px 2px;background:var(--kd-grp);min-width:0}
+.kdp-pb{border:1px solid var(--kd-line);border-radius:12px;padding:10px 10px 2px;background:var(--kd-card);min-width:0}
+/* gelap: --kd-head == --kd-card (#1a1d27) -> isi kartu terbuka memakai --bg-tertiary agar blok panel tetap terbedakan */
+[data-theme="dark"] .kdp-bd{background:var(--bg-tertiary,var(--kd-head))}
 .kdp-ph{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:0 2px 8px}
 .kdp-pt{font-size:13.5px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere;min-width:0}
 .kdp-pb .kda-lagi{margin-bottom:8px}
 .kda .kdp-semua{height:34px;padding:0 12px;border:1px solid var(--kd-line);border-radius:8px;background:var(--kd-card);color:var(--kd-fg);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 ${M} .kdp-grid{gap:12px}
-/* aturan mobile bersama .kda-kt (padding/margin kartu panel lama) lebih spesifik - dinolkan di kartu proyek */
-${M} .kdp-grid>.kda-kt{padding:0;margin:0}
-${M} .kdp-kh{padding:14px 12px 12px}
-${M} .kdp-bd{padding:0 12px 12px}
-/* HP: pil & chevron pindah ke baris di bawah judul (nama proyek panjang tidak terjepit di kolom sempit) */
-${M} .kdp-kh{flex-wrap:wrap;row-gap:8px}
-${M} .kdp-kanan{max-width:none;flex:1 1 100%;justify-content:flex-start}
-${M} .kdp-chev{margin-left:auto}
+${M} .kdp-kh{padding:16px 12px 12px;gap:6px}
+${M} .kdp-judul{font-size:20px}
+${M} .kdp-bd{padding:12px}
 ${M} .kda .kdp-semua{height:44px}
 `
 
 type Tab = TabKendala
 const BLN3 = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 // "22 Okt 2026 · 20.26 WIB" (tanggal hari pencatatan + jam WIB).
+// "15 Des 2026 · 14.20 WIB" dari stempel waktu (format sama dgn kartu item).
+const fmtWaktuIso = (iso: string) => { const d = new Date(Date.parse(iso) + 7 * 3600e3); return `${d.getUTCDate()} ${BLN3[d.getUTCMonth()]} ${d.getUTCFullYear()} · ${jamWib(iso)} WIB` }
+// Waktu terbaru (dibuat / diubah / diselesaikan) di antara kendala YANG TAMPIL di kartu (lolos filter tab/proyek/divisi) - kolom
+// yang SUDAH dimuat, tanpa query. Keterbatasan: "Buka lagi" & hapus tidak punya stempel di baris kendala (hanya di log) -> tidak
+// tercermin.
+const waktuTerbaru = (c: KartuProyek): string | null => {
+  let maks = -Infinity, iso: string | null = null
+  for (const b of [...(c.umum ? [c.umum] : []), ...c.panel]) for (const k of b.rows) for (const t of [k.dicatat_pada, k.diubah_pada, k.teratasi_pada]) {
+    const x = t ? Date.parse(t) : NaN
+    if (x > maks) { maks = x; iso = t }
+  }
+  return iso
+}
 const fmtWaktu = (k: Kendala) => { const [y, m, d] = k.tanggal.split('-').map(Number); return `${d} ${BLN3[m - 1]} ${y} · ${jamWib(k.dicatat_pada)} WIB` }
 // Judul panel: "PANEL ..." (nama yang sudah diawali PANEL tidak digandakan; Umum tetap UMUM).
 const judulPanel = (n: string, id: number | null) => id == null || /^panel\b/i.test(n) ? n : 'Panel ' + n
@@ -394,24 +418,25 @@ export function KendalaAdmin({ db, user, tertanam = false, petaWo = PETA_KOSONG,
             const buka = terbuka.has(c.kunci)
             const idBadan = 'kdp-badan-' + i
             const nBaru = c.idBaru.length
+            const diperbarui = waktuTerbaru(c)
             return (
-              <section key={c.kunci} data-kunci={c.kunci} className={'kda-kt ' + (c.belum > 0 ? 'n-progres' : 'n-selesai') + (buka ? ' kdp-buka' : '') + (!buka && nBaru ? ' ada-baru' : '')} aria-label={c.proyek}>
+              <section key={c.kunci} data-kunci={c.kunci} className={'kdp-kt ' + (c.belum > 0 ? 'kdp-w' : 'kdp-o') + (buka ? ' kdp-buka' : '') + (!buka && nBaru ? ' ada-baru' : '')} aria-label={c.proyek}>
                 <div className="kdp-kh" role="button" tabIndex={0} aria-expanded={buka} aria-controls={idBadan}
                   onClick={() => togelKartu(c.kunci)}
                   onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togelKartu(c.kunci) } }}>
-                  <div className="kda-kn">
-                    <div className="kda-nm">{c.proyek}</div>
-                    <div className="kdp-meta">
-                      {c.nomorWo.map((n) => <span key={n} className="kda-chip">{teksNomorWo(n)}{c.arsip ? ' (arsip)' : ''}</span>)}
-                      <span>{c.panel.length} panel terkena{c.umum ? ' · ada Umum' : ''}</span>
-                      {c.terdekat && <ChipDeadline target={c.terdekat.target} selesai={c.terdekat.selesai} awalan={c.nomorWo.length > 1 ? 'terdekat' : undefined} />}
+                  <div className="kdp-b1">
+                    <div className="kdp-b1k">
+                      <span className="kdp-pil">{pilJumlah(c)}{!buka && nBaru > 0 && <span className="kda-pill baru">{nBaru} BARU</span>}</span>
+                      {c.nomorWo.length > 0 && <span className="kdp-wo">{c.nomorWo.map(teksNomorWo).join(' · ')}{c.arsip ? ' (arsip)' : ''}</span>}
                     </div>
-                  </div>
-                  <span className="kdp-kanan">
-                    {!buka && nBaru > 0 && <span className="kda-pill baru">{nBaru} BARU</span>}
-                    {pilJumlah(c)}
                     <i className="ti ti-chevron-down kdp-chev" aria-hidden="true" />
-                  </span>
+                  </div>
+                  <div className="kdp-judul">{c.proyek}</div>
+                  <div className="kdp-meta">
+                    <span><i className="ti ti-layout-grid" aria-hidden="true" />{c.panel.length} panel terkena{c.umum ? ' · ada Umum' : ''} · {c.jumlah} kendala</span>
+                    {c.terdekat && <ChipDeadline target={c.terdekat.target} selesai={c.terdekat.selesai} awalan={c.nomorWo.length > 1 ? 'terdekat' : undefined} />}
+                  </div>
+                  {diperbarui && <div className="kdp-upd">Diperbarui {fmtWaktuIso(diperbarui)}</div>}
                 </div>
                 {buka && (
                   <div id={idBadan} className="kdp-bd">
