@@ -175,11 +175,11 @@ ${K} .erp-body{background:var(--vkb-isi);border:1px solid var(--vkb-isi-garis);b
 ${D} .vkb-st-selesai{--vkb-s:var(--ks-done,#117238)}
 ${D} .vkb-st-terlambat{--vkb-s:var(--ks-bahaya,#b42318)}
 ${D} .vkb-st-mendesak{--vkb-s:var(--ks-prog,#9a5500)}
-${D} .vkb-st-ontrack{--vkb-s:var(--vkb-biru)}
+${D} .vkb-st-ontrack{--vkb-s:var(--ks-done,#117238)}
 ${DG} .vkb-st-selesai{--vkb-s:var(--ks-done,#4cd07f)}
 ${DG} .vkb-st-terlambat{--vkb-s:var(--ks-bahaya,#ff8f85)}
 ${DG} .vkb-st-mendesak{--vkb-s:var(--ks-prog,#f2b45a)}
-${DG} .vkb-st-ontrack{--vkb-s:var(--vkb-biru-teks,#93c5fd)}
+${DG} .vkb-st-ontrack{--vkb-s:var(--ks-done,#4cd07f)}
 /* kartu kaca: TANPA blur & TANPA transform (kartu tabel berisi AutoFilter Rekap Tahunan = position:fixed) */
 ${K}{--vkb-kaca:rgba(255,255,255,.92);--vkb-kaca-garis:rgba(255,255,255,.75);--vkb-kaca-bayang:0 6px 20px rgba(15,23,42,.08);
   --vkb-kaca-bayang-2:0 12px 28px rgba(15,23,42,.14);--vkb-tab-garis:rgba(15,23,42,.12)}
@@ -206,9 +206,7 @@ ${D} .vkb-tabel .vkb-baris>td{background:color-mix(in srgb,var(--vkb-s) 2%,trans
 ${DG} .vkb-tabel .vkb-baris>td{background:color-mix(in srgb,var(--vkb-s) 6%,transparent)!important}
 ${D} .vkb-tabel .vkb-baris>td:first-child,${DG} .vkb-tabel .vkb-baris>td:first-child{box-shadow:inset 4px 0 0 var(--vkb-s)}
 ${DG} .vkb-tabel .vkb-baris>td{border-bottom-color:rgba(255,255,255,.06)!important}
-/* chip status: berborder & lebih pekat (warna & arti tetap: On Track hijau seperti Klasik) */
-${D} .vkb-chip.vkb-st-ontrack,${DG} .vkb-chip.vkb-st-ontrack{--vkb-s:var(--ks-done,#117238)}
-${DG} .vkb-chip.vkb-st-ontrack{--vkb-s:var(--ks-done,#4cd07f)}
+/* chip status: berborder & lebih pekat (warna & arti tetap: On Track hijau seperti Klasik, sama dgn garis baris) */
 ${D} .vkb-chip.vkb-chip[class*="vkb-st-"]{border:1px solid color-mix(in srgb,var(--vkb-s) 45%,transparent);background:color-mix(in srgb,var(--vkb-s) 14%,#fff)!important;color:var(--vkb-s)!important}
 ${DG} .vkb-chip.vkb-chip[class*="vkb-st-"]{background:color-mix(in srgb,var(--vkb-s) 20%,transparent)!important}
 /* banner peringatan: tetap amber/merah, garis kiri tebal */
