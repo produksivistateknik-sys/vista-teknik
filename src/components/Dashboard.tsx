@@ -7,6 +7,9 @@ import { KalenderTab } from './KalenderTab'
 import { AktivitasPanelTab } from './AktivitasPanelTab'
 import { RekapTahunanTab } from './RekapTahunanTab'
 
+// Status WO (satu sumber utk filter, StatusBadge & kelas gaya Kaca biru - CLAUDE.md B.1). Ekspresi dipindah APA ADANYA dari
+// filter status di bawah: selesai > terlambat > mendesak > on track.
+const statusWo=(pct:number,target:Parameters<typeof isDelayed>[0])=>pct===100?"selesai":isDelayed(target)?"terlambat":isUrgent(target)?"mendesak":"ontrack";
 export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:any[];aktif?:boolean}){
   const [activeTab,setActiveTab]=useState("wo");
   // Mode mobile (T0): tab aktif digulir ke dalam pandangan pada baris tab yang bisa digeser. Hanya bila html[data-mobile].
@@ -42,7 +45,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
 
   const filteredWO=woData.filter(w=>{
     const pct=woOverallCcpAware(w,ccpMap);
-    const s=pct===100?"selesai":isDelayed(w.target)?"terlambat":isUrgent(w.target)?"mendesak":"ontrack";
+    const s=statusWo(pct,w.target);
     const matchS=woStatus==="semua"||(woStatus==="ontrack"&&s==="ontrack")||(woStatus==="mendesak"&&s==="mendesak")||(woStatus==="terlambat"&&s==="terlambat")||(woStatus==="selesai"&&s==="selesai");
     const matchQ=!woSearch||(w.wo||"").toLowerCase().includes(woSearch.toLowerCase())||(w.proyek||"").toLowerCase().includes(woSearch.toLowerCase());
     return matchS&&matchQ;
@@ -64,10 +67,11 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
 
   const StatusBadge=({w}:{w:any})=>{
     const pct=woOverallCcpAware(w,ccpMap);
-    const s=pct===100?"Selesai":isDelayed(w.target)?"Terlambat":isUrgent(w.target)?"Mendesak":"On Track";
-    const c=pct===100?"#16a34a":isDelayed(w.target)?"#dc2626":isUrgent(w.target)?"#d97706":"#16a34a";
-    const bg=pct===100?"#f0fdf4":isDelayed(w.target)?"#fef2f2":isUrgent(w.target)?"#fffbeb":"#f0fdf4";
-    return <span style={{background:bg,color:c,borderRadius:4,padding:"2px 7px",fontSize:9.5,fontWeight:600}}>{s}</span>;
+    const st=statusWo(pct,w.target);
+    const s={selesai:"Selesai",terlambat:"Terlambat",mendesak:"Mendesak",ontrack:"On Track"}[st];
+    const c={selesai:"#16a34a",terlambat:"#dc2626",mendesak:"#d97706",ontrack:"#16a34a"}[st];
+    const bg={selesai:"#f0fdf4",terlambat:"#fef2f2",mendesak:"#fffbeb",ontrack:"#f0fdf4"}[st];
+    return <span className={"vkb-chip vkb-st-"+st} style={{background:bg,color:c,borderRadius:4,padding:"2px 7px",fontSize:9.5,fontWeight:600}}>{s}</span>;
   };
 
   const PBar=({pct,w=60}:{pct:number,w?:number})=>{
@@ -95,7 +99,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
         const d=daysUntil(w.target);
         const late=isDelayed(w.target);
         return(
-          <div key={w.id} style={{display:"flex",alignItems:"center",gap:10,
+          <div key={w.id} className={"vkb-banner vkb-st-"+(late?"terlambat":"mendesak")} style={{display:"flex",alignItems:"center",gap:10,
             background:late?"#fef2f2":"#fffbeb",border:"1px solid "+(late?"#fecaca":"#fde68a"),
             borderRadius:7,padding:"8px 13px",fontSize:11.5}}>
             <span style={{color:late?"#dc2626":"#d97706",fontSize:14,flexShrink:0}}>●</span>
@@ -120,7 +124,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
           {n:avgOverall+"%",l:"Avg Progress",c:avgOverall>=70?"#16a34a":avgOverall>=40?"#d97706":"#dc2626",w:avgOverall},
           {n:alerts.length,l:"Perlu Perhatian",c:"#dc2626",w:Math.min(alerts.length*25,100)},
         ].map((s,i)=>(
-          <div key={i} style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"12px 14px"}}>
+          <div key={i} className="vkb-kaca vkb-stat" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"12px 14px"}}>
             <div style={{fontSize:22,fontWeight:700,color:s.c,lineHeight:1}}>{s.n}</div>
             <div style={{fontSize:9,color:"#94a3b8",marginTop:4,fontWeight:500,textTransform:"uppercase",letterSpacing:.4}}>{s.l}</div>
             <div style={{height:3,background:"#e2e8f0",borderRadius:99,marginTop:10,overflow:"hidden"}}>
@@ -131,12 +135,12 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
       </div>
 
       {/* Table Card */}
-      <div style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,overflow:"hidden"}}>
+      <div className="vkb-kaca" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,overflow:"hidden"}}>
 
         {/* Tabs */}
         {/* (12 Nov 2026, T0 mobile) Aktivitas Panel di urutan PERTAMA - hanya urutan; tab awal tetap "wo" (useState di atas).
             vt-tabbar: di mode mobile baris ini bisa digeser + tab aktif digulir agar terlihat (styles/mobileCss). */}
-        <div className="vt-tabbar" ref={barisTabRef} style={{display:"flex",borderBottom:"1px solid var(--border-color,#eaecf0)",padding:"0 5px",background:"var(--card-bg,#fff)"}}>
+        <div className="vt-tabbar vkb-tabpil" ref={barisTabRef} style={{display:"flex",borderBottom:"1px solid var(--border-color,#eaecf0)",padding:"0 5px",background:"var(--card-bg,#fff)"}}>
           {[
             {id:"aktivitas",label:"Aktivitas Panel"},
             {id:"wo",label:"Work Order"},
@@ -144,7 +148,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
             {id:"alert",label:"Peringatan"+(alerts.length>0?" ("+alerts.length+")":"")},
             {id:"kalender",label:"Kalender"},
           ].map(t=>(
-            <div key={t.id} data-tab-aktif={activeTab===t.id?"1":undefined} onClick={()=>setActiveTab(t.id)}
+            <div key={t.id} className="vkb-tab" data-tab-aktif={activeTab===t.id?"1":undefined} onClick={()=>setActiveTab(t.id)}
               style={{padding:"9px 14px",fontSize:12,fontWeight:activeTab===t.id?600:500,
                 color:activeTab===t.id?"#2563eb":"#64748b",cursor:"pointer",
                 borderBottom:activeTab===t.id?"2px solid #2563eb":"2px solid transparent",
@@ -157,7 +161,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
         {/* ── TAB: WORK ORDER ── */}
         {activeTab==="wo"&&<>
           <div style={{padding:"9px 13px",borderBottom:"1px solid #f0f2f5",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap" as const}}>
-            <span style={{fontSize:13,fontWeight:600,color:"#0f172a"}}>Daftar Work Order</span>
+            <span className="vkb-judul" style={{fontSize:13,fontWeight:600,color:"#0f172a"}}>Daftar Work Order</span>
             <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap" as const}}>
               <input style={{...inpS,width:180,paddingLeft:26,backgroundImage:"url('%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2394a3b8%22 stroke-width=%222%22%3E%3Ccircle cx=%2211%22 cy=%2211%22 r=%228%22/%3E%3Cpath d=%22m21 21-4.35-4.35%22/%3E%3C/svg%3E')",backgroundRepeat:"no-repeat",backgroundPosition:"7px center"}}
                 placeholder="Cari WO atau proyek..." value={woSearch} onChange={e=>setWoSearch(e.target.value)}/>
@@ -171,7 +175,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
             </div>
           </div>
           <div style={{overflowX:"auto" as const}}>
-            <table style={{width:"100%",borderCollapse:"collapse"}}>
+            <table className="vkb-tabel" style={{width:"100%",borderCollapse:"collapse"}}>
               <thead><tr>
                 {["No WO","Proyek","Target","Panel","Progress","Status","Aksi"].map(h=><th key={h} style={thS}>{h}</th>)}
               </tr></thead>
@@ -183,7 +187,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
                   const late=isDelayed(wo.target);
                   const urg=isUrgent(wo.target);
                   return(
-                    <tr key={wo.id}>
+                    <tr key={wo.id} className={"vkb-baris vkb-st-"+statusWo(pct,wo.target)}>
                       <td style={tdS}><span style={{color:"#2563eb",fontWeight:700,fontFamily:"ui-monospace,monospace",fontSize:11}}>WO {wo.wo}</span></td>
                       <td style={{...tdS,fontWeight:500,color:"#1e293b"}}>{wo.proyek}</td>
                       <td style={tdS}>
@@ -225,7 +229,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
         {/* ── TAB: PERINGATAN ── */}
         {activeTab==="alert"&&<>
           <div style={{padding:"9px 13px",borderBottom:"1px solid #f0f2f5",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
-            <span style={{fontSize:13,fontWeight:600,color:"#0f172a"}}>Daftar Peringatan</span>
+            <span className="vkb-judul" style={{fontSize:13,fontWeight:600,color:"#0f172a"}}>Daftar Peringatan</span>
             <select style={selS} value={alertType} onChange={e=>setAlertType(e.target.value)}>
               <option value="semua">Semua Tipe</option>
               <option value="terlambat">Terlambat</option>
@@ -233,7 +237,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
             </select>
           </div>
           <div style={{overflowX:"auto" as const}}>
-            <table style={{width:"100%",borderCollapse:"collapse"}}>
+            <table className="vkb-tabel" style={{width:"100%",borderCollapse:"collapse"}}>
               <thead><tr>
                 {["No WO","Proyek","Target","Progress","Keterangan","Status"].map(h=><th key={h} style={thS}>{h}</th>)}
               </tr></thead>
@@ -244,7 +248,7 @@ export function Dashboard({woData,pekerja=[],aktif=true}:{woData:any[];pekerja?:
                   const d=daysUntil(w.target);
                   const late=isDelayed(w.target);
                   return(
-                    <tr key={w.id}>
+                    <tr key={w.id} className={"vkb-baris vkb-st-"+(late?"terlambat":"mendesak")}>
                       <td style={tdS}><span style={{color:"#2563eb",fontWeight:700,fontFamily:"ui-monospace,monospace",fontSize:11}}>WO {w.wo}</span></td>
                       <td style={{...tdS,fontWeight:500,color:"#1e293b"}}>{w.proyek}</td>
                       <td style={{...tdS,color:"#64748b"}}>{w.target}</td>

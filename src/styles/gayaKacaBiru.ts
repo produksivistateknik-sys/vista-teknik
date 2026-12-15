@@ -31,6 +31,8 @@ const K = 'html[data-gaya="kaca"]'
 const KG = 'html[data-gaya="kaca"][data-theme="dark"]'
 const KM = 'html[data-gaya="kaca"][data-mobile="1"]'
 const KD = 'html[data-gaya="kaca"]:not([data-mobile="1"])' // desktop (mode mobile mati)
+const D = K + ' .erp-main .erp-body' // T3: isi halaman (terang & gelap)
+const DG = KG + ' .erp-main .erp-body' // T3: isi halaman, gelap
 
 // ===================== T2: MODE GELAP KACA - permukaan terang/pastel & teks gelap di isi halaman =====================
 // Inventaris (skrip, 23 tab, Kaca gelap 1280px): sumbernya hampir semua gaya INLINE per halaman (1670 dari 1693 elemen
@@ -65,14 +67,14 @@ const PERMUKAAN: [string[], string, number][] = [
 ]
 // (#fef2f2 #fff7ed #374151 #7c3aed #b45309: muncul di inventaris ULANG sbg pasangan latar/teks yang tertinggal - ditambah)
 // (Peninjau T2 + pindai statis kode: pasangan latar/teks di modal & banner kondisional yang tidak tampil saat
-//  inventaris - #fee2e2 #ffedd5 #dcfce7 #fef9c3 #fef3d6 #fefce8 #f8f9fb / #6b7280 #1a1d23 #991b1b #92400e #c2410c #064e3b #1e3a8a #4f46e5 #854d0e #ca8a04)
+//  inventaris - #fee2e2 #ffedd5 #dcfce7 #fef9c3 #fef3d6 #fefce8 #f8f9fb / #6b7280 #1a1d23 #991b1b #92400e #c2410c #064e3b #1e3a8a #4f46e5 #854d0e #ca8a04; T3: #7f1d1d #78350f teks banner/keterangan Dashboard di span terpisah)
 // [hex teks gelap inventaris] -> warna terang (kontras >= 4,5 diukur ulang oleh skrip inventaris)
 const TEKS: [string[], string][] = [
   [['#64748b', '#6b7280'], 'var(--vkb-teks-2)'],
   [['#475569'], 'var(--vkb-teks-3)'],
   [['#1e293b', '#334155', '#374151', '#1a1d23'], 'var(--vkb-teks-1)'],
-  [['#dc2626', '#b91c1c', '#991b1b'], 'var(--ks-bahaya,#ff8f85)'],
-  [['#ea580c', '#d97706', '#92400e', '#c2410c'], 'var(--ks-prog,#f2b45a)'],
+  [['#dc2626', '#b91c1c', '#991b1b', '#7f1d1d'], 'var(--ks-bahaya,#ff8f85)'],
+  [['#ea580c', '#d97706', '#92400e', '#c2410c', '#78350f'], 'var(--ks-prog,#f2b45a)'],
   [['#16a34a', '#064e3b'], 'var(--ks-done,#4cd07f)'],
   [['#2563eb', '#1d4ed8', '#3b5bdb', '#1e3a8a'], 'var(--vkb-biru-teks)'],
   [['#6366f1', '#4f46e5'], 'var(--vkb-indigo-teks)'],
@@ -165,6 +167,61 @@ ${K} .erp-topbar button:focus-visible,${K} .erp-topbar .erp-search:focus-visible
 /* isi: panel terang tanpa blur (gelap: panel gelap) agar halaman yang belum disentuh tetap terbaca */
 ${K} .erp-body{background:var(--vkb-isi);border:1px solid var(--vkb-isi-garis);border-radius:18px;box-shadow:var(--vkb-bayang)}
 
+/* ===== T3 HALAMAN: DASHBOARD (kelas vkb- di Dashboard.tsx; Klasik tidak terpengaruh) =====
+   Awalan D/DG (.erp-main .erp-body) + >= 2 kelas -> spesifisitas di atas jaring T2 (0,5,1), sehingga warna status
+   kartu/tab/tabel/chip di bawah tidak ditimpa jaring. !important hanya karena elemen bergaya inline.
+   Status = kelas dari statusWo() Dashboard (selesai/terlambat/mendesak/ontrack) -> --vkb-s; warna dari --ks-*
+   (fallback = nilai token terang/gelap tokenKartuStatus) & biru turunan --vkb-*. Arti warna tetap. */
+${D} .vkb-st-selesai{--vkb-s:var(--ks-done,#117238)}
+${D} .vkb-st-terlambat{--vkb-s:var(--ks-bahaya,#b42318)}
+${D} .vkb-st-mendesak{--vkb-s:var(--ks-prog,#9a5500)}
+${D} .vkb-st-ontrack{--vkb-s:var(--vkb-biru)}
+${DG} .vkb-st-selesai{--vkb-s:var(--ks-done,#4cd07f)}
+${DG} .vkb-st-terlambat{--vkb-s:var(--ks-bahaya,#ff8f85)}
+${DG} .vkb-st-mendesak{--vkb-s:var(--ks-prog,#f2b45a)}
+${DG} .vkb-st-ontrack{--vkb-s:var(--vkb-biru-teks,#93c5fd)}
+/* kartu kaca: TANPA blur & TANPA transform (kartu tabel berisi AutoFilter Rekap Tahunan = position:fixed) */
+${K}{--vkb-kaca:rgba(255,255,255,.92);--vkb-kaca-garis:rgba(255,255,255,.75);--vkb-kaca-bayang:0 6px 20px rgba(15,23,42,.08);
+  --vkb-kaca-bayang-2:0 12px 28px rgba(15,23,42,.14);--vkb-tab-garis:rgba(15,23,42,.12)}
+${KG}{--vkb-kaca:color-mix(in srgb,var(--vkb-biru-tua) 26%,rgba(15,17,23,.8));--vkb-kaca-garis:rgba(255,255,255,.12);
+  --vkb-kaca-bayang:0 6px 20px rgba(0,0,0,.35);--vkb-kaca-bayang-2:0 12px 28px rgba(0,0,0,.5);--vkb-tab-garis:rgba(255,255,255,.14)}
+${D} .vkb-kaca.vkb-kaca,${DG} .vkb-kaca.vkb-kaca{background:var(--vkb-kaca)!important;border-color:var(--vkb-kaca-garis)!important;border-radius:18px!important;
+  box-shadow:var(--vkb-kaca-bayang);transition:box-shadow .15s}
+${D} .vkb-kaca.vkb-kaca:hover{box-shadow:var(--vkb-kaca-bayang-2)}
+/* efek terangkat: WHITELIST = kartu statistik Dashboard saja (isi: angka, label, bilah; tanpa keturunan position:fixed) */
+${D} .vkb-kaca.vkb-stat{transition:box-shadow .15s,transform .15s}
+@media (hover:hover){${D} .vkb-kaca.vkb-stat:hover{transform:translateY(-2px)}}
+/* tab: pil; aktif = gradien biru berpendar; tidak aktif = pil putih tegas teks gelap (gelap: pil terang tipis) */
+${D} .vt-tabbar.vkb-tabpil,${DG} .vt-tabbar.vkb-tabpil{gap:6px;overflow-x:auto;scrollbar-width:thin;padding:8px 10px!important;background:transparent!important;border-bottom-color:var(--vkb-tab-garis)!important}
+${D} .vkb-tabpil .vkb-tab{margin-bottom:0!important;border:1px solid var(--vkb-tab-garis)!important;border-radius:999px;padding:6px 14px!important;
+  background:#fff;color:#1e293b!important;white-space:nowrap;flex:none}
+${DG} .vkb-tabpil .vkb-tab{background:rgba(255,255,255,.08);color:var(--vkb-teks-1,#e2e8f0)!important}
+${D} .vkb-tabpil .vkb-tab:hover{border-color:var(--vkb-biru-muda)!important}
+${D} .vkb-tabpil .vkb-tab[data-tab-aktif="1"],${DG} .vkb-tabpil .vkb-tab[data-tab-aktif="1"]{background:linear-gradient(135deg,var(--vkb-biru),var(--vkb-biru-2));
+  color:#fff!important;border-color:transparent!important;box-shadow:var(--vkb-pendar)}
+/* tabel: kepala biru tua; baris diwarnai status YANG SUDAH ADA + garis kiri 4px (box-shadow inset: tanpa geser lebar) */
+${D} .vkb-tabel.vkb-tabel th,${DG} .vkb-tabel.vkb-tabel th{background:var(--vkb-biru-tua)!important;color:#fff!important;border-bottom-color:transparent!important}
+/* tint baris: terang 2% (teks #64748b/#dc2626 tetap >= 4,5:1 di atasnya, diukur; 6% menurunkannya ke 4,3, 3% ke 4,49), gelap 6% */
+${D} .vkb-tabel .vkb-baris>td{background:color-mix(in srgb,var(--vkb-s) 2%,transparent)!important}
+${DG} .vkb-tabel .vkb-baris>td{background:color-mix(in srgb,var(--vkb-s) 6%,transparent)!important}
+${D} .vkb-tabel .vkb-baris>td:first-child,${DG} .vkb-tabel .vkb-baris>td:first-child{box-shadow:inset 4px 0 0 var(--vkb-s)}
+${DG} .vkb-tabel .vkb-baris>td{border-bottom-color:rgba(255,255,255,.06)!important}
+/* chip status: berborder & lebih pekat (warna & arti tetap: On Track hijau seperti Klasik) */
+${D} .vkb-chip.vkb-st-ontrack,${DG} .vkb-chip.vkb-st-ontrack{--vkb-s:var(--ks-done,#117238)}
+${DG} .vkb-chip.vkb-st-ontrack{--vkb-s:var(--ks-done,#4cd07f)}
+${D} .vkb-chip.vkb-chip[class*="vkb-st-"]{border:1px solid color-mix(in srgb,var(--vkb-s) 45%,transparent);background:color-mix(in srgb,var(--vkb-s) 14%,#fff)!important;color:var(--vkb-s)!important}
+${DG} .vkb-chip.vkb-chip[class*="vkb-st-"]{background:color-mix(in srgb,var(--vkb-s) 20%,transparent)!important}
+/* banner peringatan: tetap amber/merah, garis kiri tebal */
+${D} .vkb-banner[class*="vkb-st-"],${DG} .vkb-banner[class*="vkb-st-"]{border-left:4px solid var(--vkb-s)!important;border-radius:12px!important}
+${DG} .vkb-banner[class*="vkb-st-"]{border-top-color:color-mix(in srgb,var(--vkb-s) 35%,transparent)!important;border-right-color:color-mix(in srgb,var(--vkb-s) 35%,transparent)!important;
+  border-bottom-color:color-mix(in srgb,var(--vkb-s) 35%,transparent)!important}
+/* AA (sudah kurang di main; hanya Kaca): teks #dc2626/#d97706 di banner -> warna status pekat; label #94a3b8 kartu statistik */
+${K}{--vkb-label:#64748b}
+${KG}{--vkb-label:var(--vkb-teks-2,#a3aec0)}
+${D} .vkb-banner.vkb-banner :is([style*="color: rgb(220, 38, 38)"],[style*="color: rgb(217, 119, 6)"]){color:var(--vkb-s)!important}
+${D} .vkb-stat.vkb-stat [style*="color: rgb(148, 163, 184)"]{color:var(--vkb-label)!important}
+${DG} .vkb-kaca .vkb-judul{color:var(--vkb-teks-1,#e2e8f0)!important}
+
 /* mobile: blur mati, sidebar laci & bilah atas pekat, isi penuh */
 ${KM} .erp-wrap{padding:0;gap:0}
 ${KM} .erp-sb{background:var(--vkb-sb-pekat);border:0;border-radius:0 18px 18px 0;box-shadow:4px 0 24px rgba(0,0,0,.25);-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -190,11 +247,14 @@ ${KM} .erp-body{border:0;border-radius:0;box-shadow:none;background:var(--vkb-is
 }
 @media (prefers-reduced-motion:reduce){
   ${K} .erp-sb .erp-nav-item{transition:none}
+  ${D} .vkb-kaca.vkb-kaca,${DG} .vkb-kaca.vkb-kaca,${D} .vkb-kaca.vkb-stat,${DG} .vkb-kaca.vkb-stat{transition:none}
+  ${D} .vkb-kaca.vkb-stat:hover{transform:none}
 }
 @media print{
   ${K} .erp-wrap{background:#fff;padding:0}
   ${K} .erp-sb,${K} .erp-topbar,${K} .erp-body{box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   ${K} .erp-topbar::before{display:none}
   ${K} .erp-body{background:#fff;border:0}
+  ${D} .vkb-kaca.vkb-kaca{box-shadow:none}
 }
 `
