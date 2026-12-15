@@ -45,6 +45,7 @@ import { muatAturanUrutan } from './lib/urutanProses'
 import { fetchAllPaged } from './lib/fetchAllPaged'
 import { GCss } from './styles/globalCss'
 import { CSS_MOBILE } from './styles/mobileCss'
+import { CSS_KACA_BIRU, bacaGaya, simpanGaya, type GayaTampilan } from './styles/gayaKacaBiru'
 import { useModeMobile, teksTombolTampilan } from './lib/modeMobile'
 import { useVersionCheck, useDateRollover } from './lib/versionCheck'
 import { LOGO_JRENG_HEADER, ALT_LOGO_JRENG } from './lib/logoJreng'
@@ -230,6 +231,8 @@ export default function App(){
   const [darkMode,setDarkMode]=useState(()=>{
     return localStorage.getItem("vista_dark_mode")==="true";
   });
+  // Gaya tampilan Klasik | Kaca biru (15 Des 2026, T1) - per browser, bawaan GAYA_BAWAAN (styles/gayaKacaBiru).
+  const [gaya,setGaya]=useState<GayaTampilan>(bacaGaya);
   // Toggle push notification di header (REVISI 5 Sep 2026) - dulu satu-satunya jalur subscribe
   // cuma banner sekali-tampil di MaintenancePageTab.tsx (dismiss = gak pernah bisa aktifin lagi
   // dari mana pun). Status LIVE dari Push API browser (pola sama persis vista-pekerja punya
@@ -688,6 +691,7 @@ const rawDataWoAktif=useMemo(()=>{
   // Apply dark mode langsung tanpa useEffect
   localStorage.setItem("vista_dark_mode", String(darkMode));
   document.documentElement.setAttribute("data-theme", darkMode?"dark":"light");
+  document.documentElement.setAttribute("data-gaya", gaya);
   // Redirect operator ke vista-pekerja
   if(isOp) return(
     <div style={{minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",background:"#f1f5f9",padding:20}}>
@@ -839,6 +843,7 @@ const rawDataWoAktif=useMemo(()=>{
     <>
       <style>{GCss}</style>
       <style>{CSS_MOBILE}</style>
+      <style>{CSS_KACA_BIRU}</style>
       {(hasNewVersion||hasDateRolled)&&(
         <div style={{position:"fixed",top:0,left:0,right:0,zIndex:10000,background:"#1e293b",color:"#fff",
           display:"flex",alignItems:"center",justifyContent:"center",gap:12,padding:"8px 16px",fontSize:12.5}}>
@@ -1060,6 +1065,16 @@ const rawDataWoAktif=useMemo(()=>{
                     display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",position:"relative",padding:0}}>
                   <i className={modeTampilan.pilihan==="desktop"?"ti ti-device-desktop":"ti ti-device-mobile"} style={{fontSize:13}}/>
                   {modeTampilan.pilihan==="otomatis"&&<span style={{position:"absolute",bottom:-2,right:-1,fontSize:9,fontWeight:800,lineHeight:1}}>A</span>}
+                </button>
+                {/* Gaya tampilan (15 Des 2026, T1): Klasik <-> Kaca biru, disimpan per browser. */}
+                <button onClick={()=>{const b:GayaTampilan=gaya==="kaca"?"klasik":"kaca";simpanGaya(b);setGaya(b);}}
+                  title={gaya==="kaca"?"Gaya: Kaca biru (klik untuk Klasik)":"Gaya: Klasik (klik untuk Kaca biru)"}
+                  aria-label="Gaya Kaca biru"
+                  aria-pressed={gaya==="kaca"}
+                  style={{width:26,height:26,border:`1px solid ${gaya==="kaca"?"#2563eb":"var(--border-color,#e5e8ed)"}`,borderRadius:5,
+                    background:gaya==="kaca"?"#eff6ff":"var(--bg-secondary,#f8f9fb)",color:gaya==="kaca"?"#2563eb":"var(--text-secondary,#64748b)",
+                    display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",padding:0}}>
+                  <i className="ti ti-palette" style={{fontSize:13}}/>
                 </button>
                 <button onClick={()=>setDarkMode(p=>!p)}
                   title={darkMode?"Light Mode":"Dark Mode"}
