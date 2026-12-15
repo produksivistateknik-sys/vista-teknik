@@ -1,7 +1,10 @@
 import { pColor } from '../../lib/dateHelpers'
 
+// vkb-lencana / vkb-tombol-garis + --vkb-w: kait gaya Kaca biru (gayaKacaBiru.ts) utk menerangkan teks berwarna di mode
+// gelap tanpa tahu hue-nya. Saat Klasik tidak ada aturan yang memakai kelas/variabel ini (tampilan = main).
+const varKaca = (warna: string) => ({ "--vkb-w": warna }) as Record<string, string>
 export function Badge({label,color,bg}:any){
-  return <span style={{display:"inline-flex",alignItems:"center",padding:"2px 8px",borderRadius:20,
+  return <span className="vkb-lencana" style={{...varKaca(color),display:"inline-flex",alignItems:"center",padding:"2px 8px",borderRadius:20,
     fontSize:10,fontWeight:700,color,background:bg||color+"18",border:`1px solid ${color}30`,whiteSpace:"nowrap"}}>{label}</span>;
 }
 export function PBar({pct,h=6}){
@@ -24,8 +27,8 @@ export function Sel({style={},children,...p}){
   return <select style={{width:"100%",padding:"9px 12px",borderRadius:8,border:"1.5px solid var(--border-color,#e2e8f0)",
     background:"var(--input-bg,#f8fafc)",color:"var(--text-primary,#1e293b)",fontSize:13,...style}} {...p}>{children}</select>;
 }
-export function Btn({children,color="#2563eb",outline=false,style={},...p}){
-  return <button style={{padding:"8px 18px",borderRadius:8,
+export function Btn({children,color="#2563eb",outline=false,style={},className="",...p}){
+  return <button className={[outline?"vkb-tombol-garis":"",className].filter(Boolean).join(" ")||undefined} style={{...varKaca(color),padding:"8px 18px",borderRadius:8,
     border:outline?`1.5px solid ${color}`:"none",cursor:"pointer",
     background:outline?"transparent":color,color:outline?color:"#fff",
     fontWeight:700,fontSize:13,...style}} {...p}>{children}</button>;

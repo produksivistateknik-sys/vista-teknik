@@ -13,7 +13,8 @@
 //   context -> popup notif (z 999, di dalam bilah atas) bisa tertimbun elemen isi ber-z-index. Sidebar boleh langsung
 //   (tanpa keturunan position:fixed; tooltip menu ditempel ke <body>).
 // - !important hanya di titik yang ditimpa aturan gelap globalCss (!important) atau gaya INLINE tombol bilah atas
-//   (borderRadius/ukuran inline). Tidak ada pemilih [style*=...] baru.
+//   (borderRadius/ukuran inline). T1 tanpa pemilih [style*=...]; T2 (mode gelap isi) memakai jaring atribut terukur - lihat CSS_KACA_GELAP_ISI (dipasang terpisah, hanya Kaca + gelap).
+// - SATU pengecualian awalan: aturan .vkb-gaya untuk Klasik < 800px (hanya tombol baru ini; CSS Klasik lain tidak disentuh).
 // - Kelas/variabel baru berawalan vkb- (tanpa kata card/modal/badge/status/tag - jebakan globalCss gelap).
 export type GayaTampilan = 'klasik' | 'kaca'
 export const GAYA_BAWAAN: GayaTampilan = 'klasik'
@@ -31,7 +32,76 @@ const KG = 'html[data-gaya="kaca"][data-theme="dark"]'
 const KM = 'html[data-gaya="kaca"][data-mobile="1"]'
 const KD = 'html[data-gaya="kaca"]:not([data-mobile="1"])' // desktop (mode mobile mati)
 
+// ===================== T2: MODE GELAP KACA - permukaan terang/pastel & teks gelap di isi halaman =====================
+// Inventaris (skrip, 23 tab, Kaca gelap 1280px): sumbernya hampir semua gaya INLINE per halaman (1670 dari 1693 elemen
+// juga ada di Klasik gelap main). Jaring atribut HANYA utk hex hasil inventaris, diawali KG .erp-main .erp-body.
+// BENTUK ATRIBUT: React menulis style via CSSOM -> browser menserialisasi hex jadi "background: rgb(255, 255, 255)"
+// (spasi setelah titik dua & koma). Pemilih dicocokkan PERSIS ke properti: di awal atribut ("^=") atau setelah "; "
+// -> "background-color"/"border-color" tidak tertangkap pemilih "color", dst. (Pemilih lama globalCss gaya
+// "background:#fff" tidak pernah cocok dgn elemen React - dicatat, Klasik tidak diubah.)
+// !important: wajib, krn menimpa gaya inline. Pita warna proses (latar pekat + teks putih) TIDAK disentuh.
+// Pekat: elemen sticky/absolute/fixed (sel sticky, dropdown, popover, modal) memasang --vkb-dasar pekat; variabel itu
+// DIWARISKAN ke seluruh isinya -> permukaan di dalamnya dicampur di atas dasar pekat (tidak tembus pandang).
+// PERFORMA (diukur: Rencana Harian 1000 baris = 42 rb elemen): tiap alternatif atribut diuji pada SETIAP elemen, jadi
+// - CSS ini dipasang App.tsx HANYA saat Kaca + gelap (Klasik & Kaca terang: biaya hitung gaya 0, sama dgn main);
+// - alternatif ditekan: "background: "/"background-color: " cukup *= (tidak mungkin salah properti); "color: " perlu ^=
+//   dan "; " agar background-color/border-color tidak ikut; garis hanya lebar 1px; pekat lewat variabel, bukan aturan ganda.
+const N = KG + ' .erp-main .erp-body'
+const rgb = (h: string) => { const n = parseInt(h.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})` }
+const latar = (hex: string[]) => ':is(' + hex.flatMap((h) => [`[style*="background: ${rgb(h)}"]`, `[style*="background-color: ${rgb(h)}"]`]).join(',') + ')'
+const teks = (hex: string[]) => ':is(' + hex.flatMap((h) => [`[style^="color: ${rgb(h)}"]`, `[style*="; color: ${rgb(h)}"]`]).join(',') + ')'
+const garis = (hex: string[]) => ':is(' + hex.flatMap((h) => ['border', 'border-top', 'border-bottom', 'border-left', 'border-right'].map((p) => `[style*="${p}: 1px solid ${rgb(h)}"]`)).join(',') + ')'
+// [hex latar inventaris] -> [warna permukaan transparan, alpha]; status = warna status SAMA (--ks-* / biru turunan)
+const PERMUKAAN: [string[], string, number][] = [
+  [['#ffffff', '#f8fafc', '#f1f5f9', '#f8f9fb'], '#fff', 7],                 // netral
+  [['#e2e8f0'], '#fff', 12],                                      // jalur bilah progres / pemisah
+  [['#94a3b8'], '#94a3b8', 16],                                   // tombol/chip nonaktif (raw_lama)
+  [['#eff6ff', '#eff3ff', '#dbeafe', '#eef2ff'], 'var(--vkb-biru-muda)', 16],
+  [['#f5f3ff'], 'var(--vkb-ungu)', 16],
+  [['#fff1f2', '#fef2f2', '#fee2e2'], 'var(--ks-bahaya,#ff8f85)', 16],       // kartu kapasitas hari Minggu, kotak merah muda
+  [['#fffbeb', '#fff7ed', '#ffedd5'], 'var(--ks-prog,#f2b45a)', 16],
+  [['#fef3c7', '#fef9c3', '#fef3d6', '#fefce8'], 'var(--ks-penting,#f5cf4a)', 16],
+  [['#f0fdf4', '#dcfce7'], 'var(--ks-done,#4cd07f)', 16],
+]
+// (#fef2f2 #fff7ed #374151 #7c3aed #b45309: muncul di inventaris ULANG sbg pasangan latar/teks yang tertinggal - ditambah)
+// (Peninjau T2 + pindai statis kode: pasangan latar/teks di modal & banner kondisional yang tidak tampil saat
+//  inventaris - #fee2e2 #ffedd5 #dcfce7 #fef9c3 #fef3d6 #fefce8 #f8f9fb / #6b7280 #1a1d23 #991b1b #92400e #c2410c #064e3b #1e3a8a #4f46e5 #854d0e #ca8a04)
+// [hex teks gelap inventaris] -> warna terang (kontras >= 4,5 diukur ulang oleh skrip inventaris)
+const TEKS: [string[], string][] = [
+  [['#64748b', '#6b7280'], 'var(--vkb-teks-2)'],
+  [['#475569'], 'var(--vkb-teks-3)'],
+  [['#1e293b', '#334155', '#374151', '#1a1d23'], 'var(--vkb-teks-1)'],
+  [['#dc2626', '#b91c1c', '#991b1b'], 'var(--ks-bahaya,#ff8f85)'],
+  [['#ea580c', '#d97706', '#92400e', '#c2410c'], 'var(--ks-prog,#f2b45a)'],
+  [['#16a34a', '#064e3b'], 'var(--ks-done,#4cd07f)'],
+  [['#2563eb', '#1d4ed8', '#3b5bdb', '#1e3a8a'], 'var(--vkb-biru-teks)'],
+  [['#6366f1', '#4f46e5'], 'var(--vkb-indigo-teks)'],
+  [['#7c3aed'], 'var(--vkb-ungu-teks)'],
+  [['#b45309', '#854d0e', '#ca8a04'], 'var(--ks-penting,#f5cf4a)'],
+]
+export const CSS_KACA_GELAP_ISI = `
+${KG}{--vkb-teks-1:#e2e8f0;--vkb-teks-2:#a3aec0;--vkb-teks-3:#cbd5e1;--vkb-biru-teks:#93c5fd;--vkb-indigo-teks:#a5b4fc;--vkb-ungu-teks:#c4b5fd;
+  --vkb-ungu:#8b5cf6;--vkb-garis-isi:rgba(255,255,255,.12)}
+/* tombol Gaya sendiri (gaya inline #eff6ff) */
+${KG} .vkb-gaya{background:color-mix(in srgb,var(--vkb-biru-muda) 18%,transparent)!important;color:var(--vkb-biru-teks)!important;border-color:color-mix(in srgb,var(--vkb-biru-teks) 50%,transparent)!important}
+${N} :is([style*="position: sticky"],[style*="position: absolute"],[style*="position: fixed"]){--vkb-dasar:var(--vkb-isi-pekat)}
+${PERMUKAAN.map(([hex, w, a]) => `${N} ${latar(hex)}{background:color-mix(in srgb,${w} ${a}%,var(--vkb-dasar,transparent))!important}`).join('\n')}
+${N} ${garis(['#e2e8f0', '#f1f5f9'])}{border-color:var(--vkb-garis-isi)!important}
+${TEKS.map(([hex, w]) => `${N} ${teks(hex)}{color:${w}!important}`).join('\n')}
+${N} ${latar(['#94a3b8'])}{color:var(--vkb-teks-3)!important}
+/* komponen bersama (Primitives): teks berwarna apa pun diterangkan dari --vkb-w */
+${N} .vkb-lencana,${N} .vkb-tombol-garis{color:color-mix(in srgb,var(--vkb-w) 50%,#fff)!important}
+/* Rencana Harian: pil status pipeline & "Belum Dirilis" (kelas, spesifisitas di atas jaring) */
+${N} .rhm-t .vkb-rh-pil.vkb-rh-belum{background:rgba(255,255,255,.07)!important;border-color:var(--vkb-garis-isi)!important;color:var(--vkb-teks-2)!important}
+${N} .rhm-t .vkb-rh-pil.vkb-rh-todo{background:color-mix(in srgb,var(--vkb-biru-muda) 16%,transparent)!important;border-color:color-mix(in srgb,var(--vkb-biru-teks) 45%,transparent)!important;color:var(--vkb-biru-teks)!important}
+${N} .rhm-t .vkb-rh-pil.vkb-rh-proses{background:color-mix(in srgb,var(--ks-prog,#f2b45a) 16%,transparent)!important;border-color:color-mix(in srgb,var(--ks-prog,#f2b45a) 45%,transparent)!important;color:var(--ks-prog,#f2b45a)!important}
+${N} .rhm-t .vkb-rh-pil.vkb-rh-selesai{background:color-mix(in srgb,var(--ks-done,#4cd07f) 16%,transparent)!important;border-color:color-mix(in srgb,var(--ks-done,#4cd07f) 45%,transparent)!important;color:var(--ks-done,#4cd07f)!important}
+`
+
 export const CSS_KACA_BIRU = `
+/* (T2, keputusan user) tombol Gaya (.vkb-gaya) disembunyikan HANYA saat Klasik & layar < 800px - bilah atas sempit tidak
+   meluber (main sudah luber 5px @700). Saat Kaca tombol tetap tampil. !important: tombol bergaya inline display:flex. */
+@media (max-width:799px){html[data-gaya="klasik"] .vkb-gaya{display:none!important}}
 ${K}{--vkb-biru-tua:#1e3a8a;--vkb-biru:#1d4ed8;--vkb-biru-muda:#3b82f6;--vkb-biru-2:#2563eb;
   --vkb-gradien:linear-gradient(135deg,var(--vkb-biru-tua) 0%,var(--vkb-biru) 55%,var(--vkb-biru-muda) 100%);
   --vkb-sb:rgba(30,58,138,.62);--vkb-sb-pekat:#1e3a8a;--vkb-garis:rgba(255,255,255,.22);

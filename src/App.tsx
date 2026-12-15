@@ -45,7 +45,7 @@ import { muatAturanUrutan } from './lib/urutanProses'
 import { fetchAllPaged } from './lib/fetchAllPaged'
 import { GCss } from './styles/globalCss'
 import { CSS_MOBILE } from './styles/mobileCss'
-import { CSS_KACA_BIRU, bacaGaya, simpanGaya, type GayaTampilan } from './styles/gayaKacaBiru'
+import { CSS_KACA_BIRU, CSS_KACA_GELAP_ISI, bacaGaya, simpanGaya, type GayaTampilan } from './styles/gayaKacaBiru'
 import { useModeMobile, teksTombolTampilan } from './lib/modeMobile'
 import { useVersionCheck, useDateRollover } from './lib/versionCheck'
 import { LOGO_JRENG_HEADER, ALT_LOGO_JRENG } from './lib/logoJreng'
@@ -844,6 +844,8 @@ const rawDataWoAktif=useMemo(()=>{
       <style>{GCss}</style>
       <style>{CSS_MOBILE}</style>
       <style>{CSS_KACA_BIRU}</style>
+      {/* jaring atribut mode gelap Kaca: dipasang HANYA saat Kaca + gelap (Klasik/Kaca terang: biaya hitung gaya 0) */}
+      {gaya==="kaca"&&darkMode&&<style>{CSS_KACA_GELAP_ISI}</style>}
       {(hasNewVersion||hasDateRolled)&&(
         <div style={{position:"fixed",top:0,left:0,right:0,zIndex:10000,background:"#1e293b",color:"#fff",
           display:"flex",alignItems:"center",justifyContent:"center",gap:12,padding:"8px 16px",fontSize:12.5}}>
@@ -1067,7 +1069,7 @@ const rawDataWoAktif=useMemo(()=>{
                   {modeTampilan.pilihan==="otomatis"&&<span style={{position:"absolute",bottom:-2,right:-1,fontSize:9,fontWeight:800,lineHeight:1}}>A</span>}
                 </button>
                 {/* Gaya tampilan (15 Des 2026, T1): Klasik <-> Kaca biru, disimpan per browser. */}
-                <button onClick={()=>{const b:GayaTampilan=gaya==="kaca"?"klasik":"kaca";simpanGaya(b);setGaya(b);}}
+                <button className="vkb-gaya" onClick={()=>{const b:GayaTampilan=gaya==="kaca"?"klasik":"kaca";simpanGaya(b);setGaya(b);}}
                   title={gaya==="kaca"?"Gaya: Kaca biru (klik untuk Klasik)":"Gaya: Klasik (klik untuk Kaca biru)"}
                   aria-label="Gaya Kaca biru"
                   aria-pressed={gaya==="kaca"}

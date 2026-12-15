@@ -92,6 +92,8 @@ const STATUS_PIPELINE_STYLE:Record<ProsesStatus,{bg:string,color:string,border:s
   "IN PROGRESS":{bg:"#fffbeb",color:"#d97706",border:"#fde68a"},
   "DONE":{bg:"#f0fdf4",color:"#16a34a",border:"#bbf7d0"},
 };
+// Kelas gaya Kaca biru (styles/gayaKacaBiru.ts, hanya berlaku saat Kaca gelap; Klasik tidak terpengaruh).
+const KELAS_KACA_PIPELINE:Record<ProsesStatus,string>={"NOT YET":"belum","TO DO":"todo","IN PROGRESS":"proses","DONE":"selesai"};
 const STATUS_PIPELINE_LABEL:Record<ProsesStatus,string>={
   "NOT YET":"Not Yet","TO DO":"To Do","IN PROGRESS":"In Progress","DONE":"Done",
 };
@@ -1343,7 +1345,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                 // !sudahRelease dicek duluan tanpa peduli jejak, jadi histori di tanggal
                                 // hop kelihatan "Belum Dirilis" padahal itu data historis biasa.
                                 if(statusHarian.kategori==="BELUM_DIRILIS"){
-                                  return <span style={{background:"#f1f5f9",border:"1px solid #e2e8f0",color:"#94a3b8",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>Belum Dirilis</span>;
+                                  return <span className="vkb-rh-pil vkb-rh-belum" style={{background:"#f1f5f9",border:"1px solid #e2e8f0",color:"#94a3b8",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>Belum Dirilis</span>;
                                 }
                                 // Snapshot PERMANEN progress persis di tanggal t.tanggal - bukan progress
                                 // terkini/keseluruhan, biar buka tanggal yang sudah lewat tetap nunjukin
@@ -1433,7 +1435,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                 // Done di tanggal lain). Daripada bingungin, tampilin netral aja di sini.
                                 <span style={{fontSize:11,color:"#cbd5e1"}}>–</span>
                               ):(
-                                <span title={alasanNotYet(petaPipeline,t.proses,relevantProsesKode)||undefined} style={{background:STATUS_PIPELINE_STYLE[pipelineStatus].bg,color:STATUS_PIPELINE_STYLE[pipelineStatus].color,border:`1px solid ${STATUS_PIPELINE_STYLE[pipelineStatus].border}`,borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700,whiteSpace:"nowrap" as const}}>
+                                <span className={"vkb-rh-pil vkb-rh-"+KELAS_KACA_PIPELINE[pipelineStatus]} title={alasanNotYet(petaPipeline,t.proses,relevantProsesKode)||undefined} style={{background:STATUS_PIPELINE_STYLE[pipelineStatus].bg,color:STATUS_PIPELINE_STYLE[pipelineStatus].color,border:`1px solid ${STATUS_PIPELINE_STYLE[pipelineStatus].border}`,borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700,whiteSpace:"nowrap" as const}}>
                                   {STATUS_PIPELINE_LABEL[pipelineStatus]}
                                 </span>
                               )}
