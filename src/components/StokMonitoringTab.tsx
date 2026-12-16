@@ -144,19 +144,19 @@ export function StokMonitoringTab({user,activityLog}:any){
     </Modal>
   );
 
-  if(loading)return <div style={{textAlign:"center",padding:40,color:"#94a3b8"}}>Memuat data stok...</div>;
-  if(errMuat)return <div style={{textAlign:"center",padding:40,color:"#b91c1c"}}>Gagal memuat data stok: {errMuat}<br/><span style={{fontSize:11,color:"#94a3b8"}}>Refresh halaman untuk mencoba lagi.</span></div>;
+  if(loading)return <div className="vkb-tirai" style={{textAlign:"center",padding:40,color:"#94a3b8"}}>Memuat data stok...</div>;
+  if(errMuat)return <div className="vkb-tirai vkb-tirai-2 vkb-tirai-galat" style={{textAlign:"center",padding:40,color:"#b91c1c"}}>Gagal memuat data stok: {errMuat}<br/><span style={{fontSize:11,color:"#94a3b8"}}>Refresh halaman untuk mencoba lagi.</span></div>;
 
   return(
     <div className="fi">
       {/* Stat Cards */}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:8,marginBottom:14}}>
-        <div style={{background:"var(--card-bg,#fff)",borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px"}}>
+        <div className="vkb-kartu" style={{background:"var(--card-bg,#fff)",borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px"}}>
           <div style={{fontSize:10,color:"#94a3b8",fontWeight:600,textTransform:"uppercase" as const,letterSpacing:.3}}>Total Komponen</div>
           <div style={{fontSize:22,fontWeight:700,color:"#2563eb",marginTop:4}}>{stokList.length}</div>
           <div style={{fontSize:10,color:"#94a3b8",marginTop:2}}>jenis komponen</div>
         </div>
-        <div onClick={()=>setModalTipe("masuk")}
+        <div className="vkb-kartu" onClick={()=>setModalTipe("masuk")}
           style={{background:"var(--card-bg,#fff)",borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px",cursor:"pointer",transition:"box-shadow .15s"}}
           onMouseEnter={(e:any)=>e.currentTarget.style.border="1px solid #bbf7d0"}
           onMouseLeave={(e:any)=>e.currentTarget.style.border="1px solid var(--border-color,#e2e8f0)"}>
@@ -166,7 +166,7 @@ export function StokMonitoringTab({user,activityLog}:any){
           <div style={{fontSize:22,fontWeight:700,color:"#16a34a",marginTop:4}}>+{totalMasukBulan}</div>
           <div style={{fontSize:10,color:"#16a34a",marginTop:2}}>pcs · {masukBulanIni.length} transaksi · klik untuk detail</div>
         </div>
-        <div onClick={()=>setModalTipe("keluar")}
+        <div className="vkb-kartu" onClick={()=>setModalTipe("keluar")}
           style={{background:"var(--card-bg,#fff)",borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px",cursor:"pointer",transition:"box-shadow .15s"}}
           onMouseEnter={(e:any)=>e.currentTarget.style.border="1px solid #fecaca"}
           onMouseLeave={(e:any)=>e.currentTarget.style.border="1px solid var(--border-color,#e2e8f0)"}>
@@ -179,7 +179,7 @@ export function StokMonitoringTab({user,activityLog}:any){
       </div>
 
       {/* Filter + Search */}
-      <div style={{display:"flex",gap:8,marginBottom:10,flexWrap:"wrap" as const,alignItems:"center",position:"relative" as const}}>
+      <div className="vkb-bilah" style={{display:"flex",gap:8,marginBottom:10,flexWrap:"wrap" as const,alignItems:"center",position:"relative" as const}}>
         {/* Multi-select dropdown kode */}
         <div style={{position:"relative" as const}}>
           <button onClick={()=>setShowKodeDD(p=>!p)}
@@ -231,7 +231,7 @@ export function StokMonitoringTab({user,activityLog}:any){
       </div>
 
       {/* Tabel */}
-      <div style={{overflowX:"auto" as const,borderRadius:10,border:"1px solid #e2e8f0"}}>
+      <div className="vkb-kartu" style={{overflowX:"auto" as const,borderRadius:10,border:"1px solid #e2e8f0"}}>
         <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
           <thead><tr>
             <th style={{...thS,width:36,textAlign:"center" as const}}>No</th>

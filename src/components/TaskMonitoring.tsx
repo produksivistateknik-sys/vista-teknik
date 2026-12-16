@@ -100,8 +100,8 @@ export function TaskMonitoring({woData,rawData,livePanelTypes}:{woData:any[],raw
 
   return(
     <div className="fi">
-      <div style={{fontWeight:800,fontSize:20,color:"#0f172a",marginBottom:4}}>Task Monitoring</div>
-      <div style={{fontSize:13,fontWeight:600,color:"#475569",marginBottom:16}}>Monitoring status estafet per komponen per panel</div>
+      <div className="vkb-tirai" style={{fontWeight:800,fontSize:20,color:"#0f172a",marginBottom:4}}>Task Monitoring</div>
+      <div className="vkb-tirai" style={{fontSize:13,fontWeight:600,color:"#475569",marginBottom:16}}>Monitoring status estafet per komponen per panel</div>
 
       <Card style={{marginBottom:16}}>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
@@ -147,7 +147,7 @@ export function TaskMonitoring({woData,rawData,livePanelTypes}:{woData:any[],raw
             </Card>
           </div>
 
-          <div style={{overflowX:"auto" as const,overflowY:"auto" as const,maxHeight:"60vh",border:"1px solid #e2e8f0",borderRadius:10}}>
+          <div className="vkb-kartu" style={{overflowX:"auto" as const,overflowY:"auto" as const,maxHeight:"60vh",border:"1px solid #e2e8f0",borderRadius:10}}>
             <table style={{borderCollapse:"collapse" as const,fontSize:11,minWidth:900,width:"100%"}}>
               <thead>
                 <tr style={{background:"#1e3a5f"}}>
@@ -215,7 +215,7 @@ export function TaskMonitoring({woData,rawData,livePanelTypes}:{woData:any[],raw
             </table>
           </div>
 
-          <div style={{display:"flex",gap:16,marginTop:10,fontSize:11,color:"#64748b",flexWrap:"wrap" as const}}>
+          <div className="vkb-tirai" style={{display:"flex",gap:16,marginTop:10,fontSize:11,color:"#64748b",flexWrap:"wrap" as const}}>
             <div style={{display:"flex",alignItems:"center",gap:4}}><span style={{width:10,height:10,borderRadius:2,background:"#166534",display:"inline-block"}}/>Done</div>
             <div style={{display:"flex",alignItems:"center",gap:4}}><span style={{width:10,height:10,borderRadius:2,background:"#16a34a",display:"inline-block"}}/>In progress</div>
             <div style={{display:"flex",alignItems:"center",gap:4}}><span style={{width:10,height:10,borderRadius:2,background:"#fbbf24",display:"inline-block"}}/>To do</div>

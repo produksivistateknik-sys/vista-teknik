@@ -704,7 +704,7 @@ export function ArsipTab({user,refetchWO}:any){
             if(!r.items.length)return <div className="arf-kosong">Belum ada permintaan barang yang sudah keluar dari Gudang untuk panel ini.</div>;
             const t=susunRekapTampil(r.items,r.koreksi,"");
             return(<>
-              <div className="arf-rev-k" style={{marginTop:0,marginBottom:8}}>Barang yang sudah keluar dari Gudang, dikelompokkan per divisi & merk yang dikeluarkan. Klik nama barang untuk riwayat keluarnya.</div>
+              <div className="arf-rev-k vkb-tirai vkb-tirai-2" style={{marginTop:0,marginBottom:8}}>Barang yang sudah keluar dari Gudang, dikelompokkan per divisi & merk yang dikeluarkan. Klik nama barang untuk riwayat keluarnya.</div>
               <TabelRekapPermintaan items={r.items} rowsFull={t.rowsFull} rowsDisplayed={t.rowsDisplayed} grup={t.grup} namaPanel={()=>panelBuka.nama}/>
             </>);
           })()

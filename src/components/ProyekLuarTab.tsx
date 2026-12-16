@@ -212,7 +212,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
     background:"var(--card-bg,#fff)",color:"var(--text-primary,#1e293b)",minWidth:0,...extra});
   const tabBtn=(aktif:boolean)=>({padding:"9px 14px",minHeight:40,borderRadius:8,border:"none",cursor:"pointer",fontSize:13,fontWeight:500,
     background:aktif?"#1d4ed8":"var(--bg-secondary,#f1f5f9)",color:aktif?"#fff":"var(--text-secondary,#334155)"});
-  const kosong=(teks:string)=>(<div style={{padding:"28px 4px",color:"var(--text-secondary,#475569)",fontSize:13,textAlign:"left"}}>{teks}</div>);
+  const kosong=(teks:string)=>(<div className="vkb-tirai" style={{padding:"28px 4px",color:"var(--text-secondary,#475569)",fontSize:13,textAlign:"left"}}>{teks}</div>);
 
   // proyek yang dibuka hilang dari data (dihapus permanen) -> lBuka null -> grid tampil dengan sendirinya
   const lBuka=buka?list.find(x=>Number(x.id)===buka.id):null;
@@ -246,7 +246,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
             toast:tampilToast,
           }}/>
       ):(<>
-      <div style={{display:"flex",gap:10,marginBottom:12,flexWrap:"wrap"}}>
+      <div className="vkb-bilah" style={{display:"flex",gap:10,marginBottom:12,flexWrap:"wrap"}}>
         <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari nama proyek / lokasi / operator..." aria-label="Cari proyek"
           style={selStyle({flex:"2 1 200px"})}/>
         <select value={filterDivisi} onChange={e=>setFilterDivisi(e.target.value)} style={selStyle({cursor:"pointer",flex:"1 1 140px"})} aria-label="Filter divisi">
@@ -274,7 +274,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
         </div>
       )}
       {!loading&&!(loadError&&list.length===0)&&(
-        <div style={{fontSize:13,color:"var(--text-secondary,#475569)",marginBottom:12}}>
+        <div className="vkb-tirai vkb-tirai-2" style={{fontSize:13,color:"var(--text-secondary,#475569)",marginBottom:12}}>
           <b style={{color:"var(--text-primary,#1e293b)"}}>{dalamMode.length}</b>{" "}
           {viewMode==="aktif"?"proyek outstanding — belum diarsipkan":viewMode==="arsip"?"proyek diarsipkan":"proyek dihapus (bisa dipulihkan)"}
           {viewMode!=="dihapus"&&<> · <b style={{color:"var(--text-primary,#0f172a)"}}>{jmlHariIni}</b> aktif hari ini{jmlKosongHariIni>0&&<> · {jmlKosongHariIni} Berlangsung belum ada laporan hari ini</>}</>}

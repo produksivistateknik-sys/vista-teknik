@@ -116,6 +116,10 @@ const ENGINEERING_ALLOWED_TABS=new Set(["wodigital","arsip","tracking_report","m
 // Tab kelompok C (kerja berat di meja - audit mobile 12 Nov 2026): di mode mobile tampil apa adanya + banner kecil yang
 // bisa ditutup. Aksi TIDAK disembunyikan (keputusan user butir 5).
 const TAB_KELOMPOK_C=new Set(["raw","raw_lama","outstanding","wo","tracking_report","momfat","wodigital","masteruser"]);
+// Gaya Kaca "tampil penuh" (T5/T6/T9-A): DAFTAR tab yang panel isinya dilepas (kelas .erp-body; hanya CSS gayaKacaBiru.ts yang
+// membacanya, Klasik tidak terpengaruh). Tab di luar daftar tetap berpanel. vkb-penuh-umum = aturan bersama T9 (kartu/bilah/tirai).
+const KELAS_TAMPIL_PENUH:Record<string,string>={dashboard:" vkb-penuh",rencana:" vkb-penuh vkb-penuh-rh",
+  ...Object.fromEntries(["ai_assistant","arsip","stok","taskmonitoring","activity","proyekluar","momfat","laporan_outstanding","outstanding"].map(t=>[t," vkb-penuh vkb-penuh-umum"]))};
 const ROLE_TERBATAS:Record<string,{izin:Set<string>;awal:string}>={
   engineering:{izin:ENGINEERING_ALLOWED_TABS,awal:"wodigital"},
   hrga:{izin:new Set(["inventaris"]),awal:"inventaris"},
@@ -1210,7 +1214,7 @@ const rawDataWoAktif=useMemo(()=>{
                 <div className="erp-foot-av">{(user?.name||user?.nama||"A").slice(0,2).toUpperCase()}</div>
               </div>
             </div>
-            <div className={"erp-body"+(tab==="rencana"?"":" vkb-jaring")+(tab==="dashboard"?" vkb-penuh":tab==="rencana"?" vkb-penuh vkb-penuh-rh":"")}>
+            <div className={"erp-body"+(tab==="rencana"?"":" vkb-jaring")+(Object.prototype.hasOwnProperty.call(KELAS_TAMPIL_PENUH,tab)?KELAS_TAMPIL_PENUH[tab]:"")}>
               {modeMobile&&TAB_KELOMPOK_C.has(tab)&&!bannerDesktopTutup.includes(tab)&&(
                 <div className="vt-banner-desktop" role="note">
                   <i className="ti ti-device-desktop"/>Tab ini paling nyaman dibuka di desktop.
