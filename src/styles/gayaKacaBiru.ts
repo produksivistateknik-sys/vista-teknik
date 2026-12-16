@@ -469,20 +469,23 @@ ${PG} .akp{--akp-card:var(--vkb-ubin);--akp-soft:var(--vkb-ubin);--akp-line:var(
 /* T8 TEKS di dalam kartu kaca (Dashboard & Rencana tampil penuh). Latar terburuk = alpha kaca di atas ujung bingkai #0B2259 & #2F7BEA
    (terang: ujung akhir .84 di atas #0B2259 = #c0cde4 lebih gelap dari di atas #2F7BEA; gelap: ujung awal .82 + ubin/tint).
    Terang: teks sekunder #5b6578/#5d6679/#64748b (3,6-4,2) -> #475569 (4,72); tautan/tombol biru #1d4ed8 (4,19) -> #1e40af (5,44).
-   Gelap: teks sekunder #94a3b8/#9aa5bf/#aebde0 (3,4-4,4) -> #d2daee (terburuk: sel Kalender #435c9c 4,61; #c7d2fe di sana 4,33).
+   Gelap: teks sekunder #94a3b8/#9aa5bf/#aebde0 (3,4-4,4) -> #c7d2fe (T9: sel Kalender digelapkan sedikit, lihat .vkb-kal; T8 sempat #d2daee).
    Warna STATUS sebagai TEKS diterangkan dengan campuran putih (rona & arti sama); token --ks-* (dipakai juga utk latar/strip) TIDAK
    diubah. Hanya di .vkb-penuh -> halaman lain tidak terdampak. */
 ${PT}{--vkb-label:#475569}
 ${PT} .akp{--akp-mute:#475569}
 ${PT} .rkt-latar{--rkt-tautan:#1e40af}
 ${PT} .vkb-rh :is(.rhm-hari,.rhm-nav,.rhm-chip)>button.vkb-l-putih[style*="color: rgb(100, 116, 139)"]{color:#475569!important}
-${PG}{--vkb-teks-2:#d2daee;--vkb-teks-3:#dde4f4;--text-secondary:#d2daee;--vkb-label:#d2daee;--vkb-biru-teks:#bfddfe}
+${PG}{--vkb-teks-2:#c7d2fe;--vkb-teks-3:#dde4f4;--text-secondary:#c7d2fe;--vkb-label:#c7d2fe;--vkb-biru-teks:#bfddfe}
 /* #94a3b8 INLINE (qty 0/0, label hari, keterangan Kalender): Rencana tanpa jaring -> pemilih sempit; Dashboard = jaring */
-${PG} .vkb-rh .rhm-t td>span:is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]),${PG} .vkb-rh .rhm-hari>button>div:is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]),${PG}.vkb-jaring :is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]){color:#d2daee!important}
+${PG} .vkb-rh .rhm-t td>span:is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]),${PG} .vkb-rh .rhm-hari>button>div:is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]),${PG}.vkb-jaring :is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]){color:#c7d2fe!important}
+/* T9 Kalender gelap: wadah grid (#e2e8f0 -> jaring putih 12%) tembus di bawah sel (putih 7%) -> sel terlalu terang (#c7d2fe 4,33).
+   Wadah diturunkan minimal ke putih 10% -> #c7d2fe 4,57; angka hari ini #bfddfe 4,87. Garis grid tetap terlihat. */
+${PG} .vkb-kal{background:color-mix(in srgb,#fff 10%,var(--vkb-dasar,transparent))!important}
 /* panel AutoFilter (.af-panel) tetap PUTIH di gelap (autoFilter.ts) -> teks yang dijaring/variabel kembali ke nilai latar terang */
 ${PG} .af-panel{--vkb-teks-1:#1e293b;--vkb-teks-2:#475569;--vkb-teks-3:#334155;--vkb-biru-teks:#1d4ed8;--text-secondary:#475569;--ks-prog:#9a5500}
 ${PG} .af-panel :is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]){color:#475569!important}
-${PG} .akp{--akp-mute:#d2daee}
+${PG} .akp{--akp-mute:#c7d2fe}
 ${PG} .rhm-t .vkb-chip.vkb-chip{color:color-mix(in srgb,var(--vkb-s) 60%,#fff)!important}
 ${PG} .rhm-t .vkb-rh-pil.vkb-rh-todo{color:color-mix(in srgb,var(--vkb-biru-teks) 90%,#fff)!important}
 ${PG} .rhm-t .vkb-rh-pil.vkb-rh-proses{color:color-mix(in srgb,var(--ks-prog,#f2b45a) 70%,#fff)!important}

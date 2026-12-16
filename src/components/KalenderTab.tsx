@@ -54,7 +54,7 @@ export function KalenderTab({woData}:{woData:any[]}){
         </div>
         <div style={{fontSize:10,color:"#94a3b8"}}>Menampilkan deadline Work Order</div>
       </div>
-      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:1,background:"#e2e8f0",border:"1px solid #e2e8f0",borderRadius:8,overflow:"hidden"}}>
+      <div className="vkb-kal" style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:1,background:"#e2e8f0",border:"1px solid #e2e8f0",borderRadius:8,overflow:"hidden"}}>
         {DAY_NAMES.map(d=>(
           <div key={d} style={{background:"#f8fafc",padding:"6px 8px",fontSize:10,fontWeight:700,color:"#64748b",textAlign:"center" as const}}>{d}</div>
         ))}
