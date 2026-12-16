@@ -7,12 +7,12 @@ export function RencanaHarianHome(props:any){
   return(
     <div>
       <div style={{display:'flex',gap:8,marginBottom:14}}>
-        <button onClick={()=>setSubTab('rencana')}
+        <button className={subTab==='rencana'?undefined:'vkb-l-putih vkb-g vkb-x-2'} onClick={()=>setSubTab('rencana')}
           style={{padding:'7px 16px',borderRadius:8,border:`1.5px solid ${subTab==='rencana'?'#2563eb':'#e2e8f0'}`,
             background:subTab==='rencana'?'#2563eb':'#fff',color:subTab==='rencana'?'#fff':'#64748b',fontSize:12,fontWeight:700,cursor:'pointer'}}>
           Rencana Harian
         </button>
-        <button onClick={()=>setSubTab('tambahan')}
+        <button className={subTab==='tambahan'?undefined:'vkb-l-putih vkb-g vkb-x-2'} onClick={()=>setSubTab('tambahan')}
           style={{padding:'7px 16px',borderRadius:8,border:`1.5px solid ${subTab==='tambahan'?'#2563eb':'#e2e8f0'}`,
             background:subTab==='tambahan'?'#2563eb':'#fff',color:subTab==='tambahan'?'#fff':'#64748b',fontSize:12,fontWeight:700,cursor:'pointer'}}>
           Komponen Tambahan

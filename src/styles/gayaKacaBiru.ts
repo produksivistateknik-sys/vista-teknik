@@ -49,48 +49,62 @@ const DG = KG + ' .erp-main .erp-body' // T3: isi halaman, gelap
 // - alternatif ditekan: "background: "/"background-color: " cukup *= (tidak mungkin salah properti); "color: " perlu ^=
 //   dan "; " agar background-color/border-color tidak ikut; garis hanya lebar 1px; pekat lewat variabel, bukan aturan ganda.
 const N = KG + ' .erp-main .erp-body'
+// Jaring [style*=] hanya di .erp-body.vkb-jaring (App.tsx: semua tab KECUALI Rencana). Kelas induk positif -> Chrome melewati
+// aturan lebih awal (penyaring induk) di halaman tanpa kelas itu; Rencana memakai kelas vkb-* sendiri (T4). Diukur: 2007 baris 1297 -> 542 ms.
+const NJ = KG + ' .erp-body.vkb-jaring' // spesifisitas SAMA dgn N lama (0,4,1): aturan T3 tetap di atas jaring
 const rgb = (h: string) => { const n = parseInt(h.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})` }
 const latar = (hex: string[]) => ':is(' + hex.flatMap((h) => [`[style*="background: ${rgb(h)}"]`, `[style*="background-color: ${rgb(h)}"]`]).join(',') + ')'
 const teks = (hex: string[]) => ':is(' + hex.flatMap((h) => [`[style^="color: ${rgb(h)}"]`, `[style*="; color: ${rgb(h)}"]`]).join(',') + ')'
 const garis = (hex: string[]) => ':is(' + hex.flatMap((h) => ['border', 'border-top', 'border-bottom', 'border-left', 'border-right'].map((p) => `[style*="${p}: 1px solid ${rgb(h)}"]`)).join(',') + ')'
 // [hex latar inventaris] -> [warna permukaan transparan, alpha]; status = warna status SAMA (--ks-* / biru turunan)
-const PERMUKAAN: [string[], string, number][] = [
-  [['#ffffff', '#f8fafc', '#f1f5f9', '#f8f9fb'], '#fff', 7],                 // netral
-  [['#e2e8f0'], '#fff', 12],                                      // jalur bilah progres / pemisah
-  [['#94a3b8'], '#94a3b8', 16],                                   // tombol/chip nonaktif (raw_lama)
-  [['#eff6ff', '#eff3ff', '#dbeafe', '#eef2ff'], 'var(--vkb-biru-muda)', 16],
-  [['#f5f3ff'], 'var(--vkb-ungu)', 16],
-  [['#fff1f2', '#fef2f2', '#fee2e2'], 'var(--ks-bahaya,#ff8f85)', 16],       // kartu kapasitas hari Minggu, kotak merah muda
-  [['#fffbeb', '#fff7ed', '#ffedd5'], 'var(--ks-prog,#f2b45a)', 16],
-  [['#fef3c7', '#fef9c3', '#fef3d6', '#fefce8'], 'var(--ks-penting,#f5cf4a)', 16],
-  [['#f0fdf4', '#dcfce7'], 'var(--ks-done,#4cd07f)', 16],
+const PERMUKAAN: [string, string[], string, number][] = [
+  ['putih', ['#ffffff', '#f8fafc', '#f1f5f9', '#f8f9fb'], '#fff', 7],                 // netral
+  ['abu', ['#e2e8f0'], '#fff', 12],                                      // jalur bilah progres / pemisah
+  ['slate', ['#94a3b8'], '#94a3b8', 16],                                   // tombol/chip nonaktif (raw_lama)
+  ['biru', ['#eff6ff', '#eff3ff', '#dbeafe', '#eef2ff'], 'var(--vkb-biru-muda)', 16],
+  ['ungu', ['#f5f3ff'], 'var(--vkb-ungu)', 16],
+  ['merah', ['#fff1f2', '#fef2f2', '#fee2e2'], 'var(--ks-bahaya,#ff8f85)', 16],       // kartu kapasitas hari Minggu, kotak merah muda
+  ['oranye', ['#fffbeb', '#fff7ed', '#ffedd5'], 'var(--ks-prog,#f2b45a)', 16],
+  ['kuning', ['#fef3c7', '#fef9c3', '#fef3d6', '#fefce8'], 'var(--ks-penting,#f5cf4a)', 16],
+  ['hijau', ['#f0fdf4', '#dcfce7'], 'var(--ks-done,#4cd07f)', 16],
 ]
 // (#fef2f2 #fff7ed #374151 #7c3aed #b45309: muncul di inventaris ULANG sbg pasangan latar/teks yang tertinggal - ditambah)
 // (Peninjau T2 + pindai statis kode: pasangan latar/teks di modal & banner kondisional yang tidak tampil saat
 //  inventaris - #fee2e2 #ffedd5 #dcfce7 #fef9c3 #fef3d6 #fefce8 #f8f9fb / #6b7280 #1a1d23 #991b1b #92400e #c2410c #064e3b #1e3a8a #4f46e5 #854d0e #ca8a04; T3: #7f1d1d #78350f teks banner/keterangan Dashboard di span terpisah)
 // [hex teks gelap inventaris] -> warna terang (kontras >= 4,5 diukur ulang oleh skrip inventaris)
-const TEKS: [string[], string][] = [
-  [['#64748b', '#6b7280'], 'var(--vkb-teks-2)'],
-  [['#475569'], 'var(--vkb-teks-3)'],
-  [['#1e293b', '#334155', '#374151', '#1a1d23'], 'var(--vkb-teks-1)'],
-  [['#dc2626', '#b91c1c', '#991b1b', '#7f1d1d'], 'var(--ks-bahaya,#ff8f85)'],
-  [['#ea580c', '#d97706', '#92400e', '#c2410c', '#78350f'], 'var(--ks-prog,#f2b45a)'],
-  [['#16a34a', '#064e3b'], 'var(--ks-done,#4cd07f)'],
-  [['#2563eb', '#1d4ed8', '#3b5bdb', '#1e3a8a'], 'var(--vkb-biru-teks)'],
-  [['#6366f1', '#4f46e5'], 'var(--vkb-indigo-teks)'],
-  [['#7c3aed'], 'var(--vkb-ungu-teks)'],
-  [['#b45309', '#854d0e', '#ca8a04'], 'var(--ks-penting,#f5cf4a)'],
+const TEKS: [string, string[], string][] = [
+  ['2', ['#64748b', '#6b7280'], 'var(--vkb-teks-2)'],
+  ['3', ['#475569'], 'var(--vkb-teks-3)'],
+  ['1', ['#1e293b', '#334155', '#374151', '#1a1d23'], 'var(--vkb-teks-1)'],
+  ['merah', ['#dc2626', '#b91c1c', '#991b1b', '#7f1d1d'], 'var(--ks-bahaya,#ff8f85)'],
+  ['oranye', ['#ea580c', '#d97706', '#92400e', '#c2410c', '#78350f'], 'var(--ks-prog,#f2b45a)'],
+  ['hijau', ['#16a34a', '#064e3b'], 'var(--ks-done,#4cd07f)'],
+  ['biru', ['#2563eb', '#1d4ed8', '#3b5bdb', '#1e3a8a'], 'var(--vkb-biru-teks)'],
+  ['indigo', ['#6366f1', '#4f46e5'], 'var(--vkb-indigo-teks)'],
+  ['ungu', ['#7c3aed'], 'var(--vkb-ungu-teks)'],
+  ['kuning', ['#b45309', '#854d0e', '#ca8a04'], 'var(--ks-penting,#f5cf4a)'],
 ]
 export const CSS_KACA_GELAP_ISI = `
 ${KG}{--vkb-teks-1:#e2e8f0;--vkb-teks-2:#a3aec0;--vkb-teks-3:#cbd5e1;--vkb-biru-teks:#93c5fd;--vkb-indigo-teks:#a5b4fc;--vkb-ungu-teks:#c4b5fd;
   --vkb-ungu:#8b5cf6;--vkb-garis-isi:rgba(255,255,255,.12)}
 /* tombol Gaya sendiri (gaya inline #eff6ff) */
 ${KG} .vkb-gaya{background:color-mix(in srgb,var(--vkb-biru-muda) 18%,transparent)!important;color:var(--vkb-biru-teks)!important;border-color:color-mix(in srgb,var(--vkb-biru-teks) 50%,transparent)!important}
-${N} :is([style*="position: sticky"],[style*="position: absolute"],[style*="position: fixed"]){--vkb-dasar:var(--vkb-isi-pekat)}
-${PERMUKAAN.map(([hex, w, a]) => `${N} ${latar(hex)}{background:color-mix(in srgb,${w} ${a}%,var(--vkb-dasar,transparent))!important}`).join('\n')}
-${N} ${garis(['#e2e8f0', '#f1f5f9'])}{border-color:var(--vkb-garis-isi)!important}
-${TEKS.map(([hex, w]) => `${N} ${teks(hex)}{color:${w}!important}`).join('\n')}
-${N} ${latar(['#94a3b8'])}{color:var(--vkb-teks-3)!important}
+${NJ} :is([style*="position: sticky"],[style*="position: absolute"],[style*="position: fixed"]){--vkb-dasar:var(--vkb-isi-pekat)}
+${PERMUKAAN.map(([, hex, w, a]) => `${NJ} ${latar(hex)}{background:color-mix(in srgb,${w} ${a}%,var(--vkb-dasar,transparent))!important}`).join('\n')}
+${NJ} ${garis(['#e2e8f0', '#f1f5f9'])}{border-color:var(--vkb-garis-isi)!important}
+${TEKS.map(([, hex, w]) => `${NJ} ${teks(hex)}{color:${w}!important}`).join('\n')}
+${NJ} ${latar(['#94a3b8'])}{color:var(--vkb-teks-3)!important}
+/* Kelas utilitas (T4, Rencana - jaring mati di sana): vkb-l-<kategori> = latar, vkb-x-<kategori> = teks, vkb-g = garis, vkb-pekat =
+   dasar pekat utk elemen fixed/sticky. Nilai dari tabel PERMUKAAN/TEKS yang SAMA dengan jaring (satu sumber). */
+${N} .vkb-pekat{--vkb-dasar:var(--vkb-isi-pekat)}
+${PERMUKAAN.map(([k, , w, a]) => `${N} .vkb-l-${k}{background:color-mix(in srgb,${w} ${a}%,var(--vkb-dasar,transparent))!important}`).join('\n')}
+${N} .vkb-l-slate{color:var(--vkb-teks-3)!important}
+${N} .vkb-g{border-color:var(--vkb-garis-isi)!important}
+${TEKS.map(([k, , w]) => `${N} .vkb-x-${k}{color:${w}!important}`).join('\n')}
+${N} .vkb-xp-belum{color:var(--vkb-teks-2)!important}
+${N} .vkb-xp-todo{color:var(--vkb-biru-teks)!important}
+${N} .vkb-xp-proses{color:var(--ks-prog,#f2b45a)!important}
+${N} .vkb-xp-selesai{color:var(--ks-done,#4cd07f)!important}
 /* komponen bersama (Primitives): teks berwarna apa pun diterangkan dari --vkb-w */
 ${N} .vkb-lencana,${N} .vkb-tombol-garis{color:color-mix(in srgb,var(--vkb-w) 50%,#fff)!important}
 /* Rencana Harian: pil status pipeline & "Belum Dirilis" (kelas, spesifisitas di atas jaring) */
@@ -243,6 +257,32 @@ ${KM} .erp-body{border:0;border-radius:0;box-shadow:none;background:var(--vkb-is
   ${K} .erp-topbar{background:var(--vkb-atas-pekat)}
   ${KG} .erp-topbar{background:var(--vkb-atas-pekat)!important}
 }
+/* ===== T4 HALAMAN: RENCANA HARIAN (kelas vkb- di RencanaHarian.tsx; Klasik tidak terpengaruh) =====
+   Status baris = kategori kolom Status (kategoriStatusHarian / statusNpYm, warna SAMA dgn chip-nya): selesai hijau, sedang/timer
+   kuning, belum merah, tidak dikerjakan & belum dirilis netral. Garis kiri 4px = inset box-shadow (lebar kolom tetap).
+   Kartu kaca TANPA blur & TANPA transform (popover filter = position:fixed). Th sticky tetap pekat (#1e3a8a inline). */
+${D} .vkb-rh .vkb-rhs-SELESAI{--vkb-s:var(--ks-done,#117238)}
+${D} .vkb-rh :is(.vkb-rhs-SEDANG,.vkb-rhs-TIMER){--vkb-s:var(--ks-penting,#8a5a00)}
+${D} .vkb-rh .vkb-rhs-BELUM{--vkb-s:var(--ks-bahaya,#b42318)}
+${D} .vkb-rh :is(.vkb-rhs-TIDAK_DIKERJAKAN,.vkb-rhs-BELUM_DIRILIS){--vkb-s:#475569}
+${DG} .vkb-rh .vkb-rhs-SELESAI{--vkb-s:var(--ks-done,#4cd07f)}
+${DG} .vkb-rh :is(.vkb-rhs-SEDANG,.vkb-rhs-TIMER){--vkb-s:var(--ks-penting,#f5cf4a)}
+${DG} .vkb-rh .vkb-rhs-BELUM{--vkb-s:var(--ks-bahaya,#ff8f85)}
+${DG} .vkb-rh :is(.vkb-rhs-TIDAK_DIKERJAKAN,.vkb-rhs-BELUM_DIRILIS){--vkb-s:var(--vkb-teks-2,#a3aec0)}
+${D} .rhm-t .vkb-baris>td:first-child{box-shadow:inset 4px 0 0 var(--vkb-s)}
+/* mobile: tr = kartu flex (CSS_RHM, border 1px) - inset shadow tr tertutup latar td opak di terang -> border-left tr */
+${KM} .erp-main .erp-body .rhm-t .vkb-baris{border-left:4px solid var(--vkb-s)!important}
+${KM} .erp-main .erp-body .rhm-t .vkb-baris>td:first-child{box-shadow:none}
+/* gelap: sel transparan (bukan #1a1d27 pekat dari globalCss), baris dirilis hijau tipis (arti latar #f0fdf4 Klasik tetap) */
+${DG} .rhm-t .vkb-baris>td{background:color-mix(in srgb,#fff 4%,transparent)!important;border-color:var(--vkb-garis-isi)!important}
+${DG} .rhm-t .vkb-rh-rilis>td{background:color-mix(in srgb,var(--ks-done,#4cd07f) 9%,transparent)!important}
+/* chip Status pekat: border + tint lebih kuat; warna dari --vkb-s baris (arti tetap) */
+${D} .rhm-t .vkb-chip.vkb-chip{border:1px solid color-mix(in srgb,var(--vkb-s) 45%,transparent)!important;background:color-mix(in srgb,var(--vkb-s) 14%,#fff)!important;color:var(--vkb-s)!important}
+${DG} .rhm-t .vkb-chip.vkb-chip{background:color-mix(in srgb,var(--vkb-s) 14%,transparent)!important}
+/* kartu kaca per proses: bayangan + sudut; pita proses (rhm-judul) TIDAK diubah warnanya */
+${D} .vkb-rh .vkb-rh-kartu{border-radius:14px;box-shadow:var(--vkb-kaca-bayang)}
+${D} .vkb-rh .vkb-rh-kartu>.rhm-judul{border-radius:14px 14px 0 0!important}
+${D} .vkb-rh .vkb-kaca-rh.vkb-kaca-rh{background:var(--vkb-kaca)!important;border-color:var(--vkb-kaca-garis)!important;border-radius:0 0 14px 14px!important}
 @media (prefers-reduced-motion:reduce){
   ${K} .erp-sb .erp-nav-item{transition:none}
   ${D} .vkb-kaca.vkb-kaca,${DG} .vkb-kaca.vkb-kaca,${D} .vkb-kaca.vkb-stat,${DG} .vkb-kaca.vkb-stat{transition:none}
@@ -254,5 +294,6 @@ ${KM} .erp-body{border:0;border-radius:0;box-shadow:none;background:var(--vkb-is
   ${K} .erp-topbar::before{display:none}
   ${K} .erp-body{background:#fff;border:0}
   ${D} .vkb-kaca.vkb-kaca{box-shadow:none}
+  ${D} .vkb-rh .vkb-rh-kartu{box-shadow:none}
 }
 `

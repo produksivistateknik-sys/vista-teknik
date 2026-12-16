@@ -1070,7 +1070,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
   const totalKompFiltered=countKomponen(filteredTasks);
   const allDist=totalKompFiltered>0&&distCount===totalKompFiltered;
   return(
-    <div className="fi rhm">
+    <div className="fi rhm vkb-rh">
       {toast&&(
         <div style={{position:"fixed",bottom:24,left:"50%",transform:"translateX(-50%)",zIndex:9999,
           background:"#1e293b",color:"#fff",padding:"10px 20px",borderRadius:10,fontSize:13,fontWeight:600,
@@ -1081,9 +1081,9 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
       <Card style={{marginBottom:10,padding:"10px 14px"}}>
         <div className="rhm-nav" style={{display:"flex",alignItems:"center",gap:10,marginBottom:10}}>
           <Btn outline color="#2563eb" style={{padding:"5px 12px",fontSize:12}} onClick={()=>setWeekStart(addDays(weekStart,-7))}>{"◀"}</Btn>
-          <button onClick={()=>{setWeekStart(TODAY);setSelDate(TODAY);}} style={{padding:"5px 12px",borderRadius:8,border:"1px solid #e2e8f0",background:"#f8fafc",fontSize:11,fontWeight:700,color:"#64748b",cursor:"pointer"}}>Hari Ini</button>
+          <button className="vkb-l-putih vkb-g vkb-x-2" onClick={()=>{setWeekStart(TODAY);setSelDate(TODAY);}} style={{padding:"5px 12px",borderRadius:8,border:"1px solid #e2e8f0",background:"#f8fafc",fontSize:11,fontWeight:700,color:"#64748b",cursor:"pointer"}}>Hari Ini</button>
           <Btn outline color="#2563eb" style={{padding:"5px 12px",fontSize:12}} onClick={()=>setWeekStart(addDays(weekStart,7))}>{"▶"}</Btn>
-          <span style={{fontSize:13,fontWeight:700,color:"#1e293b",marginLeft:4}}>{fmtShort(weekStart)} — {fmtShort(addDays(weekStart,6))}</span>
+          <span className="vkb-x-1" style={{fontSize:13,fontWeight:700,color:"#1e293b",marginLeft:4}}>{fmtShort(weekStart)} — {fmtShort(addDays(weekStart,6))}</span>
           {catchupInfo&&(
             <Btn color="#d97706" disabled={catchupLoading} onClick={tarikKeHariIni}
               title={"Ada "+catchupInfo.jumlahKomponenTotal+" komponen belum selesai dari "+fmtShort(catchupInfo.hariMulai)+", belum ditarik ke hari ini - auto-geser sekarang manual, gak jalan otomatis lagi."}
@@ -1096,11 +1096,11 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
           {days.map(d=>{
             const isSel=d===selDate;const isToday=d===TODAY;const cnt=taskCountByDay[d]||0;
             return(
-              <button key={d} onClick={()=>setSelDate(d)}
+              <button key={d} className={isSel?undefined:isToday?"vkb-l-biru":"vkb-l-putih vkb-g"} onClick={()=>setSelDate(d)}
                 style={{padding:"8px 4px",borderRadius:10,border:`2px solid ${isSel?"#2563eb":isToday?"#93c5fd":"#e2e8f0"}`,
                   background:isSel?"#2563eb":isToday?"#eff6ff":"#fff",cursor:"pointer",textAlign:"center",transition:"all .15s"}}>
-                <div style={{fontSize:10,fontWeight:600,color:isSel?"#fff":isToday?"#2563eb":"#94a3b8",marginBottom:2}}>{getDayLabel(d).split(" ")[0]}</div>
-                <div style={{fontSize:14,fontWeight:800,color:isSel?"#fff":isToday?"#1d4ed8":"#1e293b"}}>{getDayLabel(d).split(" ")[1]||d.slice(8)}</div>
+                <div className={!isSel&&isToday?"vkb-x-biru":undefined} style={{fontSize:10,fontWeight:600,color:isSel?"#fff":isToday?"#2563eb":"#94a3b8",marginBottom:2}}>{getDayLabel(d).split(" ")[0]}</div>
+                <div className={isSel?undefined:isToday?"vkb-x-biru":"vkb-x-1"} style={{fontSize:14,fontWeight:800,color:isSel?"#fff":isToday?"#1d4ed8":"#1e293b"}}>{getDayLabel(d).split(" ")[1]||d.slice(8)}</div>
                 {cnt>0&&<div style={{marginTop:4,background:isSel?"#ffffff33":"#2563eb",borderRadius:20,padding:"1px 6px",fontSize:9,fontWeight:700,color:"#fff",display:"inline-block"}}>{cnt}</div>}
               </button>
             );
@@ -1108,22 +1108,22 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
         </div>
       </Card>
       <div className="rhm-kepala" style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
-        <div style={{fontWeight:800,fontSize:15,color:"#1e293b"}}>📅 {fmtDateFull(selDate)}</div>
+        <div className="vkb-x-1" style={{fontWeight:800,fontSize:15,color:"#1e293b"}}>📅 {fmtDateFull(selDate)}</div>
         <div style={{marginLeft:"auto",display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
-          {totalKompFiltered>0&&<span style={{fontSize:12,color:"#64748b"}}>{distCount}/{totalKompFiltered} dirilis</span>}
+          {totalKompFiltered>0&&<span className="vkb-x-2" style={{fontSize:12,color:"#64748b"}}>{distCount}/{totalKompFiltered} dirilis</span>}
           {!allDist&&totalKompFiltered>0&&<Btn color="#16a34a" style={{fontSize:12,padding:"6px 16px"}} onClick={distributeAll}>📤 Rilis Semua</Btn>}
-          {allDist&&totalKompFiltered>0&&<span style={{background:"#f0fdf4",border:"1px solid #bbf7d0",color:"#16a34a",borderRadius:20,padding:"4px 14px",fontSize:12,fontWeight:700}}>✅ Semua Dirilis</span>}
+          {allDist&&totalKompFiltered>0&&<span className="vkb-l-hijau vkb-x-hijau" style={{background:"#f0fdf4",border:"1px solid #bbf7d0",color:"#16a34a",borderRadius:20,padding:"4px 14px",fontSize:12,fontWeight:700}}>✅ Semua Dirilis</span>}
         </div>
       </div>
       <div className="rhm-chip" style={{display:"flex",gap:5,marginBottom:14,flexWrap:"wrap"}}>
-        <button onClick={()=>setSelProses("ALL")} style={{padding:"4px 14px",borderRadius:20,border:`1.5px solid ${selProses==="ALL"?"#1d4ed8":"#e2e8f0"}`,background:selProses==="ALL"?"#1d4ed8":"#fff",color:selProses==="ALL"?"#fff":"#64748b",cursor:"pointer",fontSize:11,fontWeight:700}}>Semua ({allTasks.length+npYmMarked.length})</button>
+        <button className={selProses==="ALL"?undefined:"vkb-l-putih vkb-g vkb-x-2"} onClick={()=>setSelProses("ALL")} style={{padding:"4px 14px",borderRadius:20,border:`1.5px solid ${selProses==="ALL"?"#1d4ed8":"#e2e8f0"}`,background:selProses==="ALL"?"#1d4ed8":"#fff",color:selProses==="ALL"?"#fff":"#64748b",cursor:"pointer",fontSize:11,fontWeight:700}}>Semua ({allTasks.length+npYmMarked.length})</button>
         {ALL_PROSES.filter(pr=>allTasks.some(t=>t.proses===pr)).map(pr=>{
           const pc=PROSES_COLOR[pr]||"#64748b";const cnt=allTasks.filter(t=>t.proses===pr).length;const isSel=selProses===pr;
-          return(<button key={pr} onClick={()=>setSelProses(isSel?"ALL":pr)} style={{padding:"4px 14px",borderRadius:20,border:`1.5px solid ${isSel?pc:"#e2e8f0"}`,background:isSel?pc+"18":"#fff",color:isSel?pc:"#64748b",cursor:"pointer",fontSize:11,fontWeight:700}}>{pr} ({cnt})</button>);
+          return(<button key={pr} className={isSel?undefined:"vkb-l-putih vkb-g vkb-x-2"} onClick={()=>setSelProses(isSel?"ALL":pr)} style={{padding:"4px 14px",borderRadius:20,border:`1.5px solid ${isSel?pc:"#e2e8f0"}`,background:isSel?pc+"18":"#fff",color:isSel?pc:"#64748b",cursor:"pointer",fontSize:11,fontWeight:700}}>{pr} ({cnt})</button>);
         })}
         {["NAMEPLATE","YELLOWMARK"].filter(pr=>npYmMarked.some((t:any)=>t.proses===pr)).map(pr=>{
           const pc=PROSES_COLOR[pr]||"#64748b";const cnt=npYmMarked.filter((t:any)=>t.proses===pr).length;const isSel=selProses===pr;
-          return(<button key={pr} onClick={()=>setSelProses(isSel?"ALL":pr)} style={{padding:"4px 14px",borderRadius:20,border:`1.5px solid ${isSel?pc:"#e2e8f0"}`,background:isSel?pc+"18":"#fff",color:isSel?pc:"#64748b",cursor:"pointer",fontSize:11,fontWeight:700}}>{pr} ({cnt})</button>);
+          return(<button key={pr} className={isSel?undefined:"vkb-l-putih vkb-g vkb-x-2"} onClick={()=>setSelProses(isSel?"ALL":pr)} style={{padding:"4px 14px",borderRadius:20,border:`1.5px solid ${isSel?pc:"#e2e8f0"}`,background:isSel?pc+"18":"#fff",color:isSel?pc:"#64748b",cursor:"pointer",fontSize:11,fontWeight:700}}>{pr} ({cnt})</button>);
         })}
       </div>
       {/* Filter status pipeline (NOT YET/TO DO/IN PROGRESS/DONE) - cuma berlaku ke tabel proses
@@ -1133,17 +1133,17 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
           const sc=s==="ALL"?"#475569":STATUS_PIPELINE_STYLE[s].color;
           const isSel=statusFilter===s;
           return(
-            <button key={s} onClick={()=>setStatusFilter(isSel?"ALL":s)}
+            <button key={s} className={!isSel?"vkb-l-putih vkb-g vkb-x-2":s==="ALL"?"vkb-x-3":"vkb-xp-"+KELAS_KACA_PIPELINE[s]} onClick={()=>setStatusFilter(isSel?"ALL":s)}
               style={{padding:"4px 14px",borderRadius:20,border:`1.5px solid ${isSel?sc:"#e2e8f0"}`,background:isSel?sc+"18":"#fff",color:isSel?sc:"#64748b",cursor:"pointer",fontSize:11,fontWeight:700}}>
               {s==="ALL"?"Semua Status":STATUS_PIPELINE_LABEL[s]}
             </button>
           );
         })}
         {jumlahKolomFilterAktif>0&&(
-          <span style={{display:"inline-flex",alignItems:"center",gap:6,marginLeft:6,fontSize:11,color:"#0369a1",fontWeight:700}}>
+          <span className="vkb-x-biru" style={{display:"inline-flex",alignItems:"center",gap:6,marginLeft:6,fontSize:11,color:"#0369a1",fontWeight:700}}>
             <i className="ti ti-filter" style={{fontSize:12}}/>
             {jumlahKolomFilterAktif} filter kolom aktif
-            <button onClick={()=>{setKolomFilter(KOLOM_FILTER_KOSONG);setKolomFilterBuka(null);}}
+            <button className="vkb-x-merah" onClick={()=>{setKolomFilter(KOLOM_FILTER_KOSONG);setKolomFilterBuka(null);}}
               style={{border:"none",background:"none",color:"#dc2626",fontWeight:700,fontSize:11,cursor:"pointer",padding:0,textDecoration:"underline"}}>
               Reset semua
             </button>
@@ -1166,7 +1166,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
         const totalTasksKomp=countKomponen(tasks);
         const thS={background:"#1e3a8a",color:"#fff",padding:"6px 8px",fontWeight:700,fontSize:10,whiteSpace:"nowrap" as const,textAlign:"left" as const,position:"sticky" as const,top:0,borderRight:"1px solid #ffffff18"};
         return(
-          <div key={proses} style={{marginBottom:20}}>
+          <div key={proses} className="vkb-rh-kartu" style={{marginBottom:20}}>
             <div className="rhm-judul" style={{background:pc,borderRadius:"7px 7px 0 0",padding:"7px 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
               <div style={{display:"flex",alignItems:"center",gap:10}}>
                 <span style={{fontWeight:900,fontSize:15,color:"#fff"}}>{proses}</span>
@@ -1176,7 +1176,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
               {tasks.length>0&&<span style={{fontSize:11,color:"#ffffff99",fontWeight:600}}>{distTasks}/{totalTasksKomp} dirilis</span>}
             </div>
             {tasks.length>0&&(
-            <div className="rhm-bungkus" style={{overflowX:"auto",border:"1px solid #e2e8f0",borderTop:"none",borderRadius:"0 0 10px 10px"}}>
+            <div className="rhm-bungkus vkb-kaca-rh" style={{overflowX:"auto",border:"1px solid #e2e8f0",borderTop:"none",borderRadius:"0 0 10px 10px"}}>
               <table className="rhm-t rhm-t11" style={{width:"100%",borderCollapse:"collapse",fontSize:12,tableLayout:"fixed"}}>
                 <thead>
                   <tr>
@@ -1263,16 +1263,16 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                         const lamaOp=new Map<number,number>();[...new Set(timerKodeHari.map((x:any)=>Number(x.pekerja_id)))].forEach((pid:number)=>lamaOp.set(pid,menitGabungan(timerKodeHari.filter((x:any)=>Number(x.pekerja_id)===pid))));
                         const td={padding:"5px 8px",borderBottom:"1px solid #f1f5f9",borderRight:"1px solid #f1f5f9",background:digeserKeTanggal?"#fafafa":sudahRelease?"#f0fdf4":rBg,verticalAlign:"middle",opacity:digeserKeTanggal?0.6:1};
                         return[(
-                          <tr key={ti+"-"+kode}>
+                          <tr key={ti+"-"+kode} className={"vkb-baris vkb-rhs-"+statusHarian.kategori+(sudahRelease&&!digeserKeTanggal?" vkb-rh-rilis":"")}>
                             <td style={{...td,textAlign:"center",fontWeight:700,color:"#94a3b8"}}>{ti+1}.{ki+1}</td>
-                            <td style={{...td,fontWeight:600,color:"#475569"}}>{t.proyek}</td>
-                            <td style={{...td,fontWeight:600,color:"#1e293b"}}>{t.panel}</td>
+                            <td className="vkb-x-3" style={{...td,fontWeight:600,color:"#475569"}}>{t.proyek}</td>
+                            <td className="vkb-x-1" style={{...td,fontWeight:600,color:"#1e293b"}}>{t.panel}</td>
                             <td style={{...td,textAlign:"center"}}>{t.proses!=="BUSBAR"&&<span style={{background:wc,color:"#fff",borderRadius:6,padding:"2px 8px",fontSize:11,fontWeight:700}}>{t.wp}</span>}</td>
-                            <td style={{...td,textAlign:"center"}}><span style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
+                            <td style={{...td,textAlign:"center"}}><span className={t.prioritas==="Tinggi"?"vkb-x-merah":undefined} style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
                             <td style={{...td}}>
-                              <span style={{background:"#f1f5f9",borderRadius:4,padding:"2px 7px",fontSize:10,color:"#475569",fontWeight:600}}>{komponenLabel}</span>
+                              <span className="vkb-l-putih vkb-x-3" style={{background:"#f1f5f9",borderRadius:4,padding:"2px 7px",fontSize:10,color:"#475569",fontWeight:600}}>{komponenLabel}</span>
                               {t.carriedOverFrom&&(
-                                <span title={"Belum selesai di "+fmtShort(t.carriedOverFrom)+", lanjut ke hari ini"}
+                                <span className="vkb-l-oranye vkb-x-oranye" title={"Belum selesai di "+fmtShort(t.carriedOverFrom)+", lanjut ke hari ini"}
                                   style={{marginLeft:5,background:"#fff7ed",border:"1px solid #fed7aa",color:"#c2410c",borderRadius:20,padding:"1px 7px",fontSize:9,fontWeight:700}}>
                                   🔁 Lanjutan {fmtShort(t.carriedOverFrom)}
                                 </span>
@@ -1284,7 +1284,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                 const pctDiTanggalIni=getProgressAsOfDate(panelData?.checklist?.[kode],t.proses,t.tanggal);
                                 const tidakDikerjakan=pctDiTanggalIni<=0;
                                 return(
-                                  <span title={(tidakDikerjakan?"Gak sempat dikerjakan sama sekali di ":"Belum selesai di ")+t.tanggal+", dipindah ke "+fmtShort(digeserKeTanggal)+" (otomatis krn kapasitas, atau dipindah manual lewat Raw Schedule) - data di sini disimpan sbg histori, gak bisa diaksi lagi"}
+                                  <span className="vkb-l-putih vkb-g vkb-x-2" title={(tidakDikerjakan?"Gak sempat dikerjakan sama sekali di ":"Belum selesai di ")+t.tanggal+", dipindah ke "+fmtShort(digeserKeTanggal)+" (otomatis krn kapasitas, atau dipindah manual lewat Raw Schedule) - data di sini disimpan sbg histori, gak bisa diaksi lagi"}
                                     style={{marginLeft:5,background:"#f1f5f9",border:"1px solid #e2e8f0",color:"#64748b",borderRadius:20,padding:"1px 7px",fontSize:9,fontWeight:700}}>
                                     {tidakDikerjakan?"🚫 Digeser - Tidak Dikerjakan":"➡️ Digeser ke "+fmtShort(digeserKeTanggal)}
                                   </span>
@@ -1296,7 +1296,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                 const qtyTotalKode=clKode?.qty||0;
                                 const qtyDoneKode=getQtyProsesAsOfDate(clKode,t.proses,t.tanggal);
                                 const isQtyDone=qtyTotalKode>0&&qtyDoneKode>=qtyTotalKode;
-                                return <span style={{fontSize:11,fontWeight:700,color:isQtyDone?"#16a34a":qtyDoneKode>0?"#475569":"#94a3b8"}}>{qtyDoneKode}/{qtyTotalKode}</span>;
+                                return <span className={isQtyDone?"vkb-x-hijau":qtyDoneKode>0?"vkb-x-3":undefined} style={{fontSize:11,fontWeight:700,color:isQtyDone?"#16a34a":qtyDoneKode>0?"#475569":"#94a3b8"}}>{qtyDoneKode}/{qtyTotalKode}</span>;
                               })():(
                                 <span style={{color:"#e2e8f0",fontSize:11}}>—</span>
                               )}
@@ -1316,7 +1316,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                     const ikon=e.foto?"📷":e.status==="berjalan"?"●":e.status==="selesai"?"✓":e.status==="checkpoint"?"📝":"○";
                                     const ket=e.foto?"Perkiraan dari uploader foto pemasangan terakhir - bukan data operator yang pasti"
                                       :LABEL_STATUS_OPERATOR[e.status as keyof typeof LABEL_STATUS_OPERATOR]+(e.menit>0?` · ${labelMenit(e.menit)} (total semua sesi hari itu, per operator)`:"");
-                                    return(<span key={e.nama+e.status} title={ket}
+                                    return(<span key={e.nama+e.status} className={e.foto?"vkb-l-putih":e.status==="berjalan"?"vkb-l-biru vkb-x-biru":e.status==="selesai"?"vkb-l-hijau vkb-x-hijau":e.status==="checkpoint"?"vkb-l-putih vkb-x-biru":e.status==="belum_mulai"?"vkb-l-putih":"vkb-l-putih vkb-g"} title={ket}
                                       style={{...gaya,borderRadius:20,padding:"2px 8px",fontSize:10,fontWeight:(gaya as any).fontWeight||700,whiteSpace:"nowrap" as const}}>
                                       {ikon} {e.nama}{(e.status==="selesai"||e.status==="berjalan")&&e.id!=null&&lamaOp.has(Number(e.id))?` · ${selDate===hariIniStr?"hari ini ":""}${labelLama(lamaOp.get(Number(e.id))||0)}`:""}{e.status==="belum_mulai"?" · belum mulai":e.status==="tidak_mulai"?" · tidak mulai":""}
                                     </span>);
@@ -1406,24 +1406,24 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                         const jamMulai=new Date(mulaiTerawal).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
                                         const sejakLabel=tanggalWibDari(mulaiTerawal)===tanggalWibDari(Date.now())?jamMulai:`${fmtShort(tanggalWibDari(mulaiTerawal))} ${jamMulai}`;
                                         const labelTahapTimer=tahapKey!=="_"&&BUSBAR_TAHAP_LABEL[tahapKey]?`${BUSBAR_TAHAP_LABEL[tahapKey]} · `:"";
-                                        return <span key={tahapKey+"-"+tmi} title="Sesi yang sedang berjalan sekarang, bukan total hari ini" style={{background:"#fffbeb",border:"1px solid #fde68a",color:"#ca8a04",borderRadius:14,padding:"3px 10px",fontSize:11,fontWeight:700,textAlign:"center" as const}}>🟡 {labelTahapTimer}berjalan sejak {sejakLabel} · {labelDurasiAktif}</span>;
+                                        return <span key={tahapKey+"-"+tmi} title="Sesi yang sedang berjalan sekarang, bukan total hari ini" className="vkb-chip" style={{background:"#fffbeb",border:"1px solid #fde68a",color:"#ca8a04",borderRadius:14,padding:"3px 10px",fontSize:11,fontWeight:700,textAlign:"center" as const}}>🟡 {labelTahapTimer}berjalan sejak {sejakLabel} · {labelDurasiAktif}</span>;
                                       })}
                                     </div>
                                   );
                                 }
                                 if(statusHarian.kategori==="SELESAI"){
-                                  return <span title={busbarTooltip} style={{background:"#f0fdf4",border:"1px solid #bbf7d0",color:"#16a34a",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>✅ Selesai</span>;
+                                  return <span title={busbarTooltip} className="vkb-chip" style={{background:"#f0fdf4",border:"1px solid #bbf7d0",color:"#16a34a",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>✅ Selesai</span>;
                                 }
                                 if(statusHarian.kategori==="SEDANG"){
-                                  return <span title={busbarTooltip} style={{background:"#fffbeb",border:"1px solid #fde68a",color:"#ca8a04",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>🟡 Sedang Dikerjakan ({pctKerja}%{labelTahap})</span>;
+                                  return <span title={busbarTooltip} className="vkb-chip" style={{background:"#fffbeb",border:"1px solid #fde68a",color:"#ca8a04",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>🟡 Sedang Dikerjakan ({pctKerja}%{labelTahap})</span>;
                                 }
                                 // Jejak 0% (gak sempat disentuh sama sekali di tanggal ini) - status beda
                                 // dari "Belum Dikerjakan" hidup (yang masih actionable hari ini), karena
                                 // ini histori beku, gak akan pernah dikerjakan lagi di tanggal ini.
                                 if(statusHarian.kategori==="TIDAK_DIKERJAKAN"){
-                                  return <span title={busbarTooltip} style={{background:"#f8fafc",border:"1px solid #e2e8f0",color:"#94a3b8",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>⚪ Tidak Dikerjakan (0%)</span>;
+                                  return <span title={busbarTooltip} className="vkb-chip" style={{background:"#f8fafc",border:"1px solid #e2e8f0",color:"#94a3b8",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>⚪ Tidak Dikerjakan (0%)</span>;
                                 }
-                                return <span title={busbarTooltip} style={{background:"#fef2f2",border:"1px solid #fecaca",color:"#dc2626",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>🔴 Belum Dikerjakan</span>;
+                                return <span title={busbarTooltip} className="vkb-chip" style={{background:"#fef2f2",border:"1px solid #fecaca",color:"#dc2626",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>🔴 Belum Dikerjakan</span>;
                               })()}
                               </div>
                             </td>
@@ -1451,7 +1451,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                 // komponen_released (kartu hilang dari HP, progres/timer tidak berubah). Bila memang perlu ditarik:
                                 // koreksi progres dulu (koreksi_progres_admin) -> status bukan Done -> tombol Tarik muncul lagi.
                                 if(sudahRelease&&pipelineStatus==="DONE")return(
-                                  <span title="Proses sudah Done - tombol Tarik disembunyikan. Bila perlu ditarik, koreksi progres dulu." style={{fontSize:11,color:"#16a34a",fontWeight:600}}>✓ Selesai</span>
+                                  <span className="vkb-x-hijau" title="Proses sudah Done - tombol Tarik disembunyikan. Bila perlu ditarik, koreksi progres dulu." style={{fontSize:11,color:"#16a34a",fontWeight:600}}>✓ Selesai</span>
                                 );
                                 return(
                                   <Btn color={sudahRelease?"#dc2626":"#2563eb"} disabled={isPending}
@@ -1471,13 +1471,13 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                         // pernah render "null%"/"0%" palsu buat data lama).
                         busbarIsExpanded&&busbarHistori.length>0&&(
                           <tr key={ti+"-"+kode+"-histori"}>
-                            <td colSpan={11} style={{padding:"8px 8px 8px 32px",borderBottom:"1px solid #f1f5f9",background:"#fafbff"}}>
+                            <td colSpan={11} className="vkb-l-putih vkb-g" style={{padding:"8px 8px 8px 32px",borderBottom:"1px solid #f1f5f9",background:"#fafbff"}}>
                               <div style={{display:"flex",flexDirection:"column" as const,gap:3}}>
                                 {busbarHistori.map((h,hi)=>(
-                                  <div key={hi} style={{fontSize:11,color:"#475569"}}>
-                                    <span style={{fontWeight:700,color:"#1e293b"}}>{fmtShort(h.tanggal)}</span>
+                                  <div key={hi} className="vkb-x-3" style={{fontSize:11,color:"#475569"}}>
+                                    <span className="vkb-x-1" style={{fontWeight:700,color:"#1e293b"}}>{fmtShort(h.tanggal)}</span>
                                     {" — "}{h.tahapLabel}
-                                    {h.persen!=null&&<span style={{color:"#16a34a",fontWeight:700}}> ({h.persen}% tahap)</span>}
+                                    {h.persen!=null&&<span className="vkb-x-hijau" style={{color:"#16a34a",fontWeight:700}}> ({h.persen}% tahap)</span>}
                                     {" — "}
                                     {h.operator.length>0?h.operator.join(", "):<span style={{fontStyle:"italic",color:"#94a3b8"}}>operator tidak diketahui</span>}
                                     {h.jam>0&&<span style={{color:"#94a3b8"}}> ({h.jam} jam)</span>}
@@ -1497,13 +1497,13 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                     return[(
                       <tr key={ti}>
                         <td style={{...td,textAlign:"center",fontWeight:700,color:"#94a3b8"}}>{ti+1}</td>
-                        <td style={{...td,fontWeight:600,color:"#475569"}}>{t.proyek}</td>
-                        <td style={{...td,fontWeight:600,color:"#1e293b"}}>{t.panel}</td>
+                        <td className="vkb-x-3" style={{...td,fontWeight:600,color:"#475569"}}>{t.proyek}</td>
+                        <td className="vkb-x-1" style={{...td,fontWeight:600,color:"#1e293b"}}>{t.panel}</td>
                         <td style={{...td,textAlign:"center"}}><span style={{background:wc,color:"#fff",borderRadius:6,padding:"2px 8px",fontSize:11,fontWeight:700}}>{t.wp}</span></td>
-                        <td style={{...td,textAlign:"center"}}><span style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
+                        <td style={{...td,textAlign:"center"}}><span className={t.prioritas==="Tinggi"?"vkb-x-merah":undefined} style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
                         <td style={{...td}}>
                           <div style={{display:"flex",gap:3,flexWrap:"wrap"}}>
-                            {t.komponen.map(k=>{const item=cfg2?.wps.flatMap(w=>w.items).find(it=>it.kode===k);return(<span key={k} style={{background:"#f1f5f9",borderRadius:4,padding:"2px 7px",fontSize:10,color:"#475569",fontWeight:600}}>{item?.nama||k}</span>);})}
+                            {t.komponen.map(k=>{const item=cfg2?.wps.flatMap(w=>w.items).find(it=>it.kode===k);return(<span key={k} className="vkb-l-putih vkb-x-3" style={{background:"#f1f5f9",borderRadius:4,padding:"2px 7px",fontSize:10,color:"#475569",fontWeight:600}}>{item?.nama||k}</span>);})}
                           </div>
                         </td>
                         <td style={{...td}}>
@@ -1547,7 +1547,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
         const dc=divisiKey?DIVISI_CONFIG[divisiKey]:null;
         const thS={background:"#1e3a8a",color:"#fff",padding:"6px 8px",fontWeight:700,fontSize:10,whiteSpace:"nowrap" as const,textAlign:"left" as const,position:"sticky" as const,top:0,borderRight:"1px solid #ffffff18"};
         return(
-          <div key={proses} style={{marginBottom:20}}>
+          <div key={proses} className="vkb-rh-kartu" style={{marginBottom:20}}>
             <div className="rhm-judul" style={{background:pc,borderRadius:"7px 7px 0 0",padding:"7px 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
               <div style={{display:"flex",alignItems:"center",gap:10}}>
                 <span style={{fontWeight:900,fontSize:15,color:"#fff"}}>{proses}</span>
@@ -1555,7 +1555,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                 <span style={{background:"#ffffff25",color:"#fff",borderRadius:20,padding:"2px 10px",fontSize:11,fontWeight:700}}>{tasks.length} tugas</span>
               </div>
             </div>
-            <div className="rhm-bungkus" style={{overflowX:"auto",border:"1px solid #e2e8f0",borderTop:"none",borderRadius:"0 0 10px 10px"}}>
+            <div className="rhm-bungkus vkb-kaca-rh" style={{overflowX:"auto",border:"1px solid #e2e8f0",borderTop:"none",borderRadius:"0 0 10px 10px"}}>
               <table className="rhm-t rhm-t9" style={{width:"100%",borderCollapse:"collapse",fontSize:12,tableLayout:"fixed"}}>
                 <thead>
                   <tr>
@@ -1587,27 +1587,27 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                     const rBg=ti%2===0?"#fff":"#f8fafc";
                     const td={padding:"5px 8px",borderBottom:"1px solid #f1f5f9",borderRight:"1px solid #f1f5f9",background:rBg,verticalAlign:"middle" as const};
                     return(
-                      <tr key={t.rawId}>
+                      <tr key={t.rawId} className={"vkb-baris vkb-rhs-"+statusNpYm}>
                         <td style={{...td,textAlign:"center",fontWeight:700,color:"#94a3b8"}}>{ti+1}</td>
-                        <td style={{...td,fontWeight:600,color:"#475569"}}>{panel._wo?.proyek}</td>
-                        <td style={{...td,fontWeight:600,color:"#1e293b"}}>{panel.nama}</td>
+                        <td className="vkb-x-3" style={{...td,fontWeight:600,color:"#475569"}}>{panel._wo?.proyek}</td>
+                        <td className="vkb-x-1" style={{...td,fontWeight:600,color:"#1e293b"}}>{panel.nama}</td>
                         <td style={{...td,textAlign:"center",color:"#cbd5e1"}}>–</td>
-                        <td style={{...td,textAlign:"center"}}><span style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
+                        <td style={{...td,textAlign:"center"}}><span className={t.prioritas==="Tinggi"?"vkb-x-merah":undefined} style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
                         <td style={{...td}}>
-                          <span style={{background:"#f1f5f9",borderRadius:4,padding:"2px 7px",fontSize:10,color:"#475569",fontWeight:600}}>Fabrikasi {pct}% · {foto.length} foto</span>
+                          <span className="vkb-l-putih vkb-x-3" style={{background:"#f1f5f9",borderRadius:4,padding:"2px 7px",fontSize:10,color:"#475569",fontWeight:600}}>Fabrikasi {pct}% · {foto.length} foto</span>
                         </td>
                         <td style={{...td}}>
                           {updatedBy?(
-                            <span style={{background:"#eff6ff",border:"1px solid #bfdbfe",color:"#1d4ed8",borderRadius:20,padding:"2px 8px",fontSize:10,fontWeight:700}}>👤 {updatedBy}</span>
+                            <span className="vkb-l-biru vkb-x-biru" style={{background:"#eff6ff",border:"1px solid #bfdbfe",color:"#1d4ed8",borderRadius:20,padding:"2px 8px",fontSize:10,fontWeight:700}}>👤 {updatedBy}</span>
                           ):(<span style={{fontSize:11,color:"#cbd5e1",fontStyle:"italic" as const}}>Belum ada progress</span>)}
                         </td>
                         <td style={{...td,textAlign:"center"}}>
                           {statusNpYm==="SELESAI"?(
-                            <span style={{background:"#f0fdf4",border:"1px solid #bbf7d0",color:"#16a34a",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>✅ Selesai</span>
+                            <span className="vkb-chip" style={{background:"#f0fdf4",border:"1px solid #bbf7d0",color:"#16a34a",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>✅ Selesai</span>
                           ):statusNpYm==="SEDANG"?(
-                            <span style={{background:"#fffbeb",border:"1px solid #fde68a",color:"#ca8a04",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>🟡 Sedang Dikerjakan ({pct}%)</span>
+                            <span className="vkb-chip" style={{background:"#fffbeb",border:"1px solid #fde68a",color:"#ca8a04",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>🟡 Sedang Dikerjakan ({pct}%)</span>
                           ):(
-                            <span style={{background:"#fef2f2",border:"1px solid #fecaca",color:"#dc2626",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>🔴 Belum Dikerjakan</span>
+                            <span className="vkb-chip" style={{background:"#fef2f2",border:"1px solid #fecaca",color:"#dc2626",borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700}}>🔴 Belum Dikerjakan</span>
                           )}
                         </td>
                         <td style={{...td,textAlign:"center",fontSize:10,color:"#94a3b8"}}>{updatedAt?fmtRelatif(updatedAt):"–"}</td>
@@ -1640,21 +1640,21 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
         return(
           <>
             <div onClick={()=>setKolomFilterBuka(null)} style={{position:"fixed",inset:0,zIndex:998}}/>
-            <div ref={popoverFilterRef} onClick={(e:any)=>e.stopPropagation()}
+            <div ref={popoverFilterRef} className="vkb-pekat vkb-l-putih vkb-g" onClick={(e:any)=>e.stopPropagation()}
               style={{position:"fixed",left:Math.max(8,Math.min(kolomFilterBuka.x,window.innerWidth-lebar-8)),top:Math.min(kolomFilterBuka.y,window.innerHeight-280),
                 zIndex:999,width:lebar,maxHeight:260,overflowY:"auto",overscrollBehavior:"contain",background:"#fff",border:"1px solid #e2e8f0",borderRadius:8,
                 boxShadow:"0 4px 16px #00000025",padding:6}}>
               <div style={{padding:"4px 8px",fontSize:10,color:"#94a3b8",fontWeight:700,textTransform:"uppercase",letterSpacing:.3}}>{JUDUL[k]}</div>
               {terpilih.length>0&&(
                 <button onClick={()=>setKolomFilter(prev=>({...prev,[k]:[]}))}
-                  style={{width:"100%",padding:"5px 8px",background:"#fef2f2",border:"none",borderRadius:6,color:"#dc2626",fontSize:11,cursor:"pointer",fontFamily:"inherit",textAlign:"left",marginBottom:4}}>
+                  className="vkb-l-merah vkb-x-merah" style={{width:"100%",padding:"5px 8px",background:"#fef2f2",border:"none",borderRadius:6,color:"#dc2626",fontSize:11,cursor:"pointer",fontFamily:"inherit",textAlign:"left",marginBottom:4}}>
                   ✕ Reset filter
                 </button>
               )}
               {opsi.map(o=>{
                 const isSel=terpilih.includes(o.value);
                 return(
-                  <div key={o.value} onClick={()=>toggleKolomFilter(k,o.value)} title={o.label}
+                  <div key={o.value} className={isSel?"vkb-l-biru vkb-x-biru":"vkb-x-1"} onClick={()=>toggleKolomFilter(k,o.value)} title={o.label}
                     style={{padding:"5px 8px",borderRadius:6,cursor:"pointer",fontSize:11,display:"flex",alignItems:"center",gap:7,
                       background:isSel?"#eff6ff":"transparent",color:isSel?"#1d4ed8":"#1e293b"}}>
                     <span style={{width:13,height:13,borderRadius:3,border:`1.5px solid ${isSel?"#1d4ed8":"#cbd5e1"}`,
@@ -1675,7 +1675,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
         const pekerjaDivisi=pekerja.filter(p=>p.divisi===divisi);
         return(
           <Modal title={(assignModal.isExisting?"Edit":"Distribusi")+" — "+task.proses} onClose={()=>{setAssignModal(null);setSelPekerja([]);}} width={460}>
-            <div style={{fontSize:12,color:"#64748b",marginBottom:4}}>{task.proyek} · {task.panel}</div>
+            <div className="vkb-x-2" style={{fontSize:12,color:"#64748b",marginBottom:4}}>{task.proyek} · {task.panel}</div>
             <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:16}}>
               <Badge label={task.proses} color={PROSES_COLOR[task.proses]||"#64748b"}/>
               <Badge label={task.wp} color={WP_COLOR[task.wp]||"#64748b"}/>
@@ -1684,23 +1684,23 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
             </div>
             <Lbl>{"Pilih Operator ("+(dc?.label||divisi)+")"}</Lbl>
             {pekerjaDivisi.length===0?(
-              <div style={{padding:"16px",background:"#f8fafc",borderRadius:8,fontSize:12,color:"#94a3b8",textAlign:"center"}}>Belum ada pekerja di divisi ini.</div>
+              <div className="vkb-l-putih" style={{padding:"16px",background:"#f8fafc",borderRadius:8,fontSize:12,color:"#94a3b8",textAlign:"center"}}>Belum ada pekerja di divisi ini.</div>
             ):(
               <div style={{display:"flex",flexDirection:"column",gap:6,marginBottom:16}}>
                 {pekerjaDivisi.map(p=>{
                   const isSel=selPekerja.includes(p.id);
                   return(
-                    <div key={p.id} onClick={()=>setSelPekerja(prev=>isSel?prev.filter(id=>id!==p.id):[...prev,p.id])}
+                    <div key={p.id} className={isSel?undefined:"vkb-l-putih vkb-g"} onClick={()=>setSelPekerja(prev=>isSel?prev.filter(id=>id!==p.id):[...prev,p.id])}
                       style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",borderRadius:10,cursor:"pointer",border:`1.5px solid ${isSel?(dc?.color||"#2563eb"):"#e2e8f0"}`,background:isSel?(dc?.bg||"#eff6ff"):"#f8fafc",transition:"all .15s"}}>
                       <div style={{width:28,height:28,borderRadius:8,background:isSel?(dc?.color||"#2563eb"):(dc?.bg||"#eff6ff"),display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,flexShrink:0,color:isSel?"#fff":(dc?.color||"#2563eb")}}>{isSel?"✓":(dc?.icon||"👤")}</div>
-                      <span style={{fontWeight:isSel?700:500,fontSize:13,color:isSel?(dc?.color||"#2563eb"):"#475569"}}>{p.nama}</span>
+                      <span className={isSel?undefined:"vkb-x-3"} style={{fontWeight:isSel?700:500,fontSize:13,color:isSel?(dc?.color||"#2563eb"):"#475569"}}>{p.nama}</span>
                     </div>
                   );
                 })}
               </div>
             )}
             {selPekerja.length>0&&(
-              <div style={{padding:"8px 12px",background:"#f0fdf4",borderRadius:8,marginBottom:14,fontSize:12,color:"#16a34a",fontWeight:600}}>
+              <div className="vkb-l-hijau vkb-x-hijau" style={{padding:"8px 12px",background:"#f0fdf4",borderRadius:8,marginBottom:14,fontSize:12,color:"#16a34a",fontWeight:600}}>
                 ✓ {selPekerja.length} operator dipilih: {selPekerja.map(id=>pekerja.find(p=>p.id===id)?.nama).filter(Boolean).join(", ")}
               </div>
             )}
