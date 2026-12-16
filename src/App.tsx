@@ -1210,7 +1210,7 @@ const rawDataWoAktif=useMemo(()=>{
                 <div className="erp-foot-av">{(user?.name||user?.nama||"A").slice(0,2).toUpperCase()}</div>
               </div>
             </div>
-            <div className={"erp-body"+(tab==="rencana"?"":" vkb-jaring")+(tab==="dashboard"?" vkb-penuh":"")}>
+            <div className={"erp-body"+(tab==="rencana"?"":" vkb-jaring")+(tab==="dashboard"?" vkb-penuh":tab==="rencana"?" vkb-penuh vkb-penuh-rh":"")}>
               {modeMobile&&TAB_KELOMPOK_C.has(tab)&&!bannerDesktopTutup.includes(tab)&&(
                 <div className="vt-banner-desktop" role="note">
                   <i className="ti ti-device-desktop"/>Tab ini paling nyaman dibuka di desktop.

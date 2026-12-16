@@ -34,7 +34,8 @@ const KM = 'html[data-gaya="kaca"][data-mobile="1"]'
 const KD = 'html[data-gaya="kaca"]:not([data-mobile="1"])' // desktop (mode mobile mati)
 const D = K + ' .erp-main .erp-body' // T3: isi halaman (terang & gelap)
 const DG = KG + ' .erp-main .erp-body' // T3: isi halaman, gelap
-// T5: Dashboard "tampil penuh" - App.tsx memberi .erp-body kelas vkb-penuh HANYA saat tab Dashboard: panel terang dilepas,
+// T5/T6: "tampil penuh" - App.tsx memberi .erp-body kelas vkb-penuh HANYA saat tab Dashboard & Rencana Harian (Rencana juga
+// vkb-penuh-rh = penanda, aturan T6-B memakai kelas .vkb-rh* yang hanya ada di Rencana): panel terang dilepas,
 // kartu mengambang di atas gradien. Spesifisitas P (0,4,1) / PG (0,5,1) + kelas -> di atas aturan T3 (D/DG) & jaring T2.
 const P = K + ' .erp-main .erp-body.vkb-penuh'
 const PG = KG + ' .erp-main .erp-body.vkb-penuh'
@@ -193,6 +194,8 @@ ${KG}:not([data-mobile="1"]) .erp-topbar :is(.erp-toggle,.erp-topbar-right>butto
 ${KG}:not([data-mobile="1"]) .erp-topbar :is(.erp-toggle,.erp-topbar-right>button,.erp-bell):hover{background:rgba(255,255,255,.22)!important}
 ${KG}:not([data-mobile="1"]) .erp-topbar .erp-topbar-right>button[style*="rgb(22, 163, 74)"]{background:rgba(74,222,128,.22)!important;border-color:#86efac!important;color:#dcfce7!important}
 ${KG}:not([data-mobile="1"]) .erp-topbar .erp-topbar-right>button[style*="border: 1px solid rgb(37, 99, 235)"]{background:rgba(147,197,253,.30)!important;border-color:#bfdbfe!important;color:#fff!important;box-shadow:0 0 0 2px #4c98ff}
+${KG}:not([data-mobile="1"]) .erp-topbar .erp-topbar-right>button[style*="rgb(22, 163, 74)"]:hover{background:rgba(74,222,128,.34)!important}
+${KG}:not([data-mobile="1"]) .erp-topbar .erp-topbar-right>button[style*="border: 1px solid rgb(37, 99, 235)"]:hover{background:rgba(147,197,253,.42)!important}
 ${KG}:not([data-mobile="1"]) .erp-topbar .erp-topbar-right>span{background:rgba(255,255,255,.14)!important;color:#eaf0ff!important}
 ${K} .erp-topbar{position:relative;height:44px;background:var(--vkb-atas);border:1px solid var(--vkb-atas-garis);border-radius:18px;box-shadow:var(--vkb-bayang)}
 ${KG} .erp-topbar{background:var(--vkb-atas)!important;border-color:var(--vkb-atas-garis)!important}
@@ -314,7 +317,7 @@ ${DG} .rhm-t .vkb-chip.vkb-chip{background:color-mix(in srgb,var(--vkb-s) 14%,tr
 ${D} .vkb-rh .vkb-rh-kartu{border-radius:14px;box-shadow:var(--vkb-kaca-bayang)}
 ${D} .vkb-rh .vkb-rh-kartu>.rhm-judul{border-radius:14px 14px 0 0!important}
 ${D} .vkb-rh .vkb-kaca-rh.vkb-kaca-rh{background:var(--vkb-kaca)!important;border-color:var(--vkb-kaca-garis)!important;border-radius:0 0 14px 14px!important}
-/* ===== T5 DASHBOARD "TAMPIL PENUH" (.erp-body.vkb-penuh hanya saat tab Dashboard; halaman lain tetap berpanel) =====
+/* ===== T5 DASHBOARD "TAMPIL PENUH" (.erp-body.vkb-penuh hanya saat tab Dashboard & - T6 - Rencana Harian; halaman lain tetap berpanel) =====
    Kartu = kaca terang semi-transparan (.9), radius 18, bayangan lembut, TANPA blur & TANPA transform pada pembungkus
    (AutoFilter Rekap Tahunan = position:fixed). Warna status/proses tidak berubah arti. Bentuk/warna saja: struktur tetap. */
 ${P}{--vkb-kaca:rgba(255,255,255,.92);--vkb-kaca-garis:rgba(255,255,255,.85);--vkb-kaca-bayang:0 8px 24px rgba(5,18,56,.32);
@@ -399,6 +402,54 @@ ${P} .rkt-batang{width:min(28px,75%);border-radius:6px 6px 0 0}
 ${PG} ${latar(['#fafafa'])}{background:color-mix(in srgb,#fff 4%,transparent)!important}
 /* Aktivitas Panel: kartu panel bulat. box-shadow TIDAK disentuh: strip status 5px kartu = inset box-shadow (AktivitasPanelTab .akp-kartu.n-*) */
 ${P} .akp-kartu{border-radius:18px}
+/* ===== T6-B RENCANA HARIAN "TAMPIL PENUH" (App.tsx: .erp-body.vkb-penuh.vkb-penuh-rh hanya saat tab Rencana Harian) =====
+   Jaring atribut T2 tetap MATI di Rencana (tanpa vkb-jaring) - kelas vkb-* T4 dipakai ulang. Kartu = kaca .92 (gelap navy .74)
+   TANPA blur & TANPA transform pada pembungkus (popover filter kolom & modal = position:fixed di dalam .vkb-rh). Pita proses
+   (rhm-judul), warna status, kepala tabel pekat (#1e3a8a inline, sticky) TIDAK diubah. Hanya bentuk/latar; struktur tetap. */
+/* sub-tab Rencana Harian | Komponen Tambahan: wadah kaca, pil aktif bergradien (aktif = tombol TANPA kelas vkb-l-putih) */
+${P} .vkb-rh-subtab{background:var(--vkb-kaca);border:1px solid var(--vkb-kaca-garis);border-radius:18px;box-shadow:var(--vkb-kaca-bayang);padding:6px;gap:4px!important;flex-wrap:wrap}
+${P} .vkb-rh-subtab>button{border-radius:999px!important;border-color:transparent!important;min-height:34px}
+${P} .vkb-rh-subtab>button.vkb-l-putih{background:transparent!important;color:#5b6578!important}
+${P} .vkb-rh-subtab>button.vkb-l-putih:hover{background:rgba(120,140,200,.16)!important}
+${PG} .vkb-rh-subtab>button.vkb-l-putih{color:var(--vkb-teks-1)!important}
+${PG} .vkb-rh-subtab>button.vkb-l-putih:hover{background:rgba(255,255,255,.08)!important}
+${P} .vkb-rh-subtab>button:not(.vkb-l-putih){background:var(--vkb-pil)!important;color:#fff!important;box-shadow:var(--vkb-pil-pendar)}
+${P} .vkb-rh-subtab>button:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+${PG} .vkb-rh-subtab>button:focus-visible{outline-color:#93c5fd}
+/* kartu navigasi hari, baris chip proses/status, kosong: kaca */
+${P} .vkb-rh>.erp-card,${P} .vkb-rh-home>:nth-child(3)>.erp-card,${P} .vkb-rh-home>.erp-card:nth-child(3){background:var(--vkb-kaca)!important;border-color:var(--vkb-kaca-garis)!important;border-radius:18px!important;box-shadow:var(--vkb-kaca-bayang)!important}
+/* tombol garis ◀ ▶ kartu navigasi (#2563eb: 4,42:1 di kaca .92 + ujung gelap gradien; diukur) -> #1d4ed8 (terang saja) */
+${PT} .vkb-rh>.erp-card .vkb-tombol-garis{color:#1d4ed8!important;border-color:#1d4ed8!important}
+${P} .vkb-rh>.rhm-chip{background:var(--vkb-kaca)!important;border:1px solid var(--vkb-kaca-garis)!important;border-radius:18px;box-shadow:var(--vkb-kaca-bayang);padding:8px 10px}
+${P} .vkb-rh>div[style*="padding: 60px 20px"]{background:var(--vkb-kaca)!important;border:1px solid var(--vkb-kaca-garis)!important;border-radius:18px;box-shadow:var(--vkb-kaca-bayang);color:#5b6578!important}
+${PG} .vkb-rh>div[style*="padding: 60px 20px"]{color:var(--vkb-teks-2)!important}
+/* teks kosong/memuat Komponen Tambahan (#94a3b8 inline: 2,3:1 di kaca) -> #5b6578 (gelap: teks-2) */
+${P} .vkb-rh-home .erp-card[style*="color: rgb(148, 163, 184)"]{color:#5b6578!important}
+${PG} .vkb-rh-home .erp-card[style*="color: rgb(148, 163, 184)"]{color:var(--vkb-teks-2)!important}
+/* HP: CSS_RHM memudarkan .rhm-chip (mask-image) -> kartu kaca ikut pudar & sudut kanan hilang; mask dimatikan (pengisi ::after tetap) */
+${KM} .erp-main .erp-body.vkb-penuh .vkb-rh>.rhm-chip{-webkit-mask-image:none;mask-image:none}
+${KM} .erp-main .erp-body.vkb-penuh .vkb-rh-subtab>button{min-height:44px}
+/* label di LUAR kartu (judul tanggal, "x/y dirilis", keterangan Komponen Tambahan): putih langsung di gradien = 4,08:1 di ujung
+   terang (gagal 4,5) -> chip tirai #0b2259 .48 (sama dgn banner): putih 7,64:1 di ujung terang */
+@media screen{ /* cetak: latar dibuang browser -> teks putih hilang di kertas; di luar layar label kembali ke warna aslinya */
+${P} .vkb-rh>.rhm-kepala>.vkb-x-1,${P} .vkb-rh>.rhm-kepala .vkb-x-2,${P} .vkb-rh-home>:nth-child(3)>.vkb-x-2:first-child{color:#fff!important;background:rgba(11,34,89,.48)!important;border-radius:999px;padding:4px 12px}
+${P} .vkb-rh-home>:nth-child(3)>.vkb-x-2:first-child{display:inline-block;border-radius:12px}
+}
+/* "Semua Dirilis" terang: #16a34a di #f0fdf4 = 3,17:1 (sudah sejak main, kini berdiri di gradien) -> #15803d (arti hijau tetap) */
+${PT} .vkb-rh>.rhm-kepala .vkb-l-hijau{color:#15803d!important}
+/* gelap: globalCss memberi .fi (=.vkb-rh) latar #0f1117, ".fi > div" & ".fi > div > div" #1a1d27 !important, table #1a1d27 !important
+   -> panel pekat menutup gradien. Dilepas HANYA di Rencana tampil penuh. Pita proses (rhm-judul) TIDAK disentuh: di gelap sudah
+   abu #1a1d27 sejak main (aturan ".fi > div > div" yang sama) - dicatat, bukan cakupan T6. */
+${PG} .vkb-rh.fi{background:transparent}
+${PG} .vkb-rh>:is(.rhm-kepala,.vkb-rh-kartu),${PG} .vkb-rh>.rhm-kepala>div:not(.vkb-x-1),${PG} .vkb-rh>.erp-card>:is(.rhm-nav,.rhm-hari),
+${PG} .vkb-rh>div[style*="padding: 60px 20px"]>div,${PG} .vkb-rh .rhm-t{background-color:transparent!important}
+/* tombol Rilis Semua (Btn #16a34a: putih 3,3:1 sejak main) -> tombol hijau acuan yang digelapkan (#12884b->#0e7c43, putih 4,52:1) */
+@media screen{${P} .vkb-rh>.rhm-kepala button[style*="background: rgb(22, 163, 74)"]{background:#12884b linear-gradient(135deg,#12884b,#0e7c43)!important;box-shadow:0 0 12px rgba(31,175,99,.45)}}
+/* kartu tabel per proses: radius 18 & bayangan acuan (pita proses & isi tabel tetap) */
+${P} .vkb-rh .vkb-rh-kartu{border-radius:18px;box-shadow:var(--vkb-kaca-bayang)}
+${P} .vkb-rh .vkb-rh-kartu>.rhm-judul{border-radius:18px 18px 0 0!important}
+${P} .vkb-rh .vkb-rh-kartu>.rhm-judul:last-child{border-radius:18px!important}
+${P} .vkb-rh .vkb-kaca-rh.vkb-kaca-rh{border-radius:0 0 18px 18px!important}
 /* fallback T5 (SETELAH aturan penuh: spesifisitas sama -> urutan menentukan): transparansi dikurangi -> kartu & banner pekat */
 @media (prefers-reduced-transparency:reduce){
   ${P}{--vkb-kaca:var(--vkb-isi-pekat)}
@@ -421,6 +472,7 @@ ${P} .akp-kartu{border-radius:18px}
   ${P} .vkb-tabpil.vkb-tabpil,${P} .rkt-panel,${P} .rkt-kotak,${P} .rktUnduhBtn,${P} .rktBatangBtn .rkt-batang{box-shadow:none!important}
   ${P} .vkb-kaca:has(>.vkb-tabpil)>*{box-shadow:none!important} /* terpisah: browser tanpa :has membuang hanya aturan ini */
   ${P} .vkb-tabpil .vkb-tab[data-tab-aktif="1"]{box-shadow:none}
+  ${P} .vkb-rh-subtab,${P} .vkb-rh-subtab>button,${P} .vkb-rh>.erp-card,${P} .vkb-rh-home>:nth-child(3)>.erp-card,${P} .vkb-rh>.rhm-chip,${P} .vkb-rh .vkb-rh-kartu,${P} .vkb-rh>.rhm-kepala button{box-shadow:none!important}
   ${K} .erp-sb .erp-nav-item.active{box-shadow:none}
 }
 `
