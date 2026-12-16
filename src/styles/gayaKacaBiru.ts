@@ -43,6 +43,7 @@ const PD = KD + ' .erp-main .erp-body.vkb-penuh' // desktop saja
 const PT = K + ':not([data-theme="dark"]) .erp-main .erp-body.vkb-penuh' // terang saja
 // T9-A: tab "tampil penuh" umum (App.tsx KELAS_TAMPIL_PENUH -> + vkb-penuh-umum). Dashboard & Rencana TIDAK memakai kelas ini.
 const U = P + '.vkb-penuh-umum'
+const PGW = KG + ':not([data-mobile="1"]) .erp-main .erp-body.vkb-penuh' // gelap, bukan mode HP
 const UG = PG + '.vkb-penuh-umum'
 const UT = PT + '.vkb-penuh-umum'
 // permukaan T9-A: kelas vkb- di TSX + kelas milik halaman yang sudah ada (Arsip .arf-*, Lap. Outstanding .lo-*)
@@ -531,6 +532,13 @@ ${U} ${U_UBIN}{background:var(--vkb-ubin)!important;border-color:var(--vkb-ubin-
 /* gelap: sel tabel di dalam kaca = putih tipis 4% (pola Rencana .rhm-t), bukan #1a1d27 pekat globalCss. Sel sticky & sel berlatar
    inline rgb (warna arti / jaring) tidak disentuh. Terang: sel tetap seperti T8 (latar inline putih pekat = kontras teks tabel). */
 ${UG} :is(${U_PERMUKAAN}) table td:not([style*="position: sticky"]):not([style*="background: rgb"]){background:color-mix(in srgb,#fff 4%,transparent)!important;border-color:var(--vkb-garis-isi)!important}
+/* T9-B (1): zebra tabel gelap. Klasik gelap punya selang-seling #1a1d27/#1e2130; di kaca semua sel jadi tint seragam -> baris genap
+   diberi lapis putih 3,5% lagi (sel 4% -> 7,5%; Dashboard di atas tint status 6%). Sel sticky & sel berlatar rgb inline (warna arti)
+   tidak disentuh. Rencana HP (tr = kartu flex) tanpa zebra. */
+${PG} .vkb-tabel tr.vkb-baris:nth-child(even)>td:not([style*="position: sticky"]){background:linear-gradient(rgba(255,255,255,.035),rgba(255,255,255,.035)),color-mix(in srgb,var(--vkb-s) 6%,transparent)!important}
+${PGW} .rhm-t tr.vkb-baris:nth-child(even)>td:not([style*="position: sticky"]){background:color-mix(in srgb,#fff 7.5%,transparent)!important}
+${PGW} .rhm-t tr.vkb-rh-rilis:nth-child(even)>td:not([style*="position: sticky"]){background:linear-gradient(rgba(255,255,255,.035),rgba(255,255,255,.035)),color-mix(in srgb,var(--ks-done,#4cd07f) 9%,transparent)!important}
+${UG} :is(${U_PERMUKAAN}) table tr:nth-child(even)>td:not([style*="position: sticky"]):not([style*="background: rgb"]){background:color-mix(in srgb,#fff 7.5%,transparent)!important}
 ${UG} :is(${U_PERMUKAAN}) table:not([style*="background"]){background:transparent!important}
 /* gelap: teks #0f172a (kartu info Task Monitoring) tidak ada di jaring T2 -> tak terbaca di permukaan gelap sejak main; kartu biru
    "Progres Total" (#eff6ff inline, dikecualikan dari kaca: aksen) -> biru muda tipis seperti jaring, bukan #1a1d27 pekat */
@@ -559,7 +567,7 @@ ${UG} :is(${U_PERMUKAAN}) ${teks(['#16a34a', '#15803d'])}{color:#97e4b5!importan
 ${UG} :is(${U_PERMUKAAN}) ${teks(['#d97706', '#ea580c', '#f59e0b'])}{color:#f6cc8f!important}
 /* tautan/teks biru kecil di kaca terang (#2563eb 3,2:1) -> #1e40af (= tombol garis T8) */
 ${UT} :is(${U_PERMUKAAN}) ${teks(['#2563eb', '#1d4ed8'])}{color:#1e40af!important}
-${UG} :is(${U_PERMUKAAN}) ${teks(['#5f5e5a'])}{color:#cccbca!important}
+${UG} :is(${U_PERMUKAAN}) ${teks(['#5f5e5a'])}{color:#dad9d8!important} /* 5,16 di baris zebra (T9-B) */
 /* angka kartu statistik Activity Log (warna inline per kartu) - gelap: dicampur putih minimal (69/68/59/69%) */
 ${UG} .vkb-kartu ${teks(['#185fa5'])}{color:#b7cde3!important}
 ${UG} .vkb-kartu ${teks(['#3b6d11'])}{color:#c0d0b3!important}
