@@ -33,6 +33,12 @@ const KM = 'html[data-gaya="kaca"][data-mobile="1"]'
 const KD = 'html[data-gaya="kaca"]:not([data-mobile="1"])' // desktop (mode mobile mati)
 const D = K + ' .erp-main .erp-body' // T3: isi halaman (terang & gelap)
 const DG = KG + ' .erp-main .erp-body' // T3: isi halaman, gelap
+// T5: Dashboard "tampil penuh" - App.tsx memberi .erp-body kelas vkb-penuh HANYA saat tab Dashboard: panel terang dilepas,
+// kartu mengambang di atas gradien. Spesifisitas P (0,4,1) / PG (0,5,1) + kelas -> di atas aturan T3 (D/DG) & jaring T2.
+const P = K + ' .erp-main .erp-body.vkb-penuh'
+const PG = KG + ' .erp-main .erp-body.vkb-penuh'
+const PD = KD + ' .erp-main .erp-body.vkb-penuh' // desktop saja
+const PT = K + ':not([data-theme="dark"]) .erp-main .erp-body.vkb-penuh' // terang saja
 
 // ===================== T2: MODE GELAP KACA - permukaan terang/pastel & teks gelap di isi halaman =====================
 // Inventaris (skrip, 23 tab, Kaca gelap 1280px): sumbernya hampir semua gaya INLINE per halaman (1670 dari 1693 elemen
@@ -120,13 +126,13 @@ export const CSS_KACA_BIRU = `
 @media (max-width:799px){html[data-gaya="klasik"] .vkb-gaya{display:none!important}}
 ${K}{--vkb-biru-tua:#1e3a8a;--vkb-biru:#1d4ed8;--vkb-biru-muda:#3b82f6;--vkb-biru-2:#2563eb;
   --vkb-gradien:linear-gradient(135deg,var(--vkb-biru-tua) 0%,var(--vkb-biru) 55%,var(--vkb-biru-muda) 100%);
-  --vkb-sb:rgba(30,58,138,.62);--vkb-sb-pekat:#1e3a8a;--vkb-garis:rgba(255,255,255,.22);
+  --vkb-sb:rgba(8,24,84,.7);--vkb-sb-pekat:#0c1f63;--vkb-garis:rgba(255,255,255,.10);
   --vkb-atas:rgba(255,255,255,.86);--vkb-atas-pekat:#fff;--vkb-atas-garis:rgba(255,255,255,.7);
   --vkb-isi:rgba(240,242,245,.97);--vkb-isi-pekat:#f0f2f5;--vkb-isi-garis:rgba(255,255,255,.7);
   --vkb-cari:rgba(255,255,255,.7);--vkb-cari-garis:rgba(30,58,138,.22);--vkb-cari-teks:#0f172a;--vkb-cari-ph:#475569;
   --vkb-bayang:0 10px 30px rgba(15,23,42,.22);--vkb-pendar:0 4px 14px rgba(59,130,246,.55);
-  --vkb-teks-sb:#fff;--vkb-teks-sb-2:#dbeafe;--vkb-fokus:#fff;--vkb-fokus-atas:#1d4ed8}
-${KG}{--vkb-sb:rgba(15,17,23,.55);--vkb-sb-pekat:#16181f;--vkb-garis:rgba(255,255,255,.14);
+  --vkb-teks-sb:#fff;--vkb-teks-sb-2:rgba(219,234,254,.8);--vkb-fokus:#fff;--vkb-fokus-atas:#1d4ed8}
+${KG}{--vkb-sb:rgba(4,10,36,.66);--vkb-sb-pekat:#08133d;--vkb-garis:rgba(255,255,255,.10);
   --vkb-atas:rgba(22,24,31,.84);--vkb-atas-pekat:#16181f;--vkb-atas-garis:rgba(255,255,255,.12);
   --vkb-isi:rgba(15,17,23,.95);--vkb-isi-pekat:#0f1117;--vkb-isi-garis:rgba(255,255,255,.12);
   --vkb-cari:rgba(34,37,54,.8);--vkb-cari-garis:rgba(255,255,255,.14);--vkb-cari-teks:#e2e8f0;--vkb-cari-ph:#94a3b8;
@@ -134,7 +140,7 @@ ${KG}{--vkb-sb:rgba(15,17,23,.55);--vkb-sb-pekat:#16181f;--vkb-garis:rgba(255,25
 
 /* bingkai: gradien hanya di .erp-wrap (latar, bukan filter -> tidak membuat containing block) */
 ${K} .erp-wrap{background:var(--vkb-gradien);padding:8px;gap:8px}
-${KG} .erp-wrap{background:linear-gradient(rgba(15,17,23,.55),rgba(15,17,23,.55)),var(--vkb-gradien)}
+${KG} .erp-wrap{background:linear-gradient(rgba(4,10,40,.6),rgba(4,10,40,.6)),var(--vkb-gradien)}
 
 /* sidebar kaca (blur 14, sudut 18) */
 ${K} .erp-sb{height:auto;background:var(--vkb-sb);border:1px solid var(--vkb-garis);border-radius:18px;box-shadow:var(--vkb-bayang);
@@ -143,9 +149,9 @@ ${K} .erp-sb-head,${K} .erp-sb-foot{background:transparent;border-color:var(--vk
 ${K} .erp-nav-grp{color:var(--vkb-teks-sb-2)}
 ${KG} .erp-nav-grp{color:var(--vkb-teks-sb-2)!important}
 ${K} .erp-sb .erp-nav-item{color:var(--vkb-teks-sb);background:transparent;border-radius:999px;transition:background-color .12s}
-${K} .erp-sb .erp-nav-item:hover{background:rgba(255,255,255,.12);color:var(--vkb-teks-sb)}
+${K} .erp-sb .erp-nav-item:hover{background:rgba(255,255,255,.10);color:var(--vkb-teks-sb)}
 /* pil aktif: #1d4ed8 -> #2563eb (teks putih >= 5,2:1; ujung #3b82f6 hanya 3,7:1 - gagal AA) */
-${K} .erp-sb .erp-nav-item.active{background:linear-gradient(135deg,var(--vkb-biru),var(--vkb-biru-2));box-shadow:var(--vkb-pendar);color:#fff;font-weight:600}
+${K} .erp-sb .erp-nav-item.active{background:linear-gradient(135deg,var(--vkb-biru),var(--vkb-biru-2));box-shadow:inset 0 0 0 1px rgba(147,197,253,.45),0 6px 18px rgba(59,130,246,.6);color:#fff;font-weight:600}
 ${K} .erp-sb .erp-nav-item:focus-visible{outline:2px solid var(--vkb-fokus);outline-offset:-2px}
 ${K} .erp-sb.col .erp-nav-item{width:40px;margin:2px auto;border-radius:12px}
 ${K} .erp-nav-badge{background:#dc2626;color:#fff}
@@ -166,6 +172,19 @@ ${K} .erp-main{background:transparent;gap:8px}
 ${KG} .erp-main{background:transparent!important}
 
 /* bilah atas: kaca terang; blur di ::before (lihat kepala berkas) */
+/* T5: desktop = kaca biru gelap, teks/ikon terang (mobile tetap pekat terang: variabel hanya di KD). Fallback pekat = biru tua. */
+${KD}{--vkb-atas:rgba(15,40,120,.5);--vkb-atas-pekat:#1e3a8a;--vkb-atas-garis:rgba(255,255,255,.16);
+  --vkb-cari:rgba(255,255,255,.12);--vkb-cari-garis:rgba(255,255,255,.24);--vkb-cari-teks:#fff;--vkb-cari-ph:rgba(255,255,255,.92);--vkb-fokus-atas:#fff}
+${KG}:not([data-mobile="1"]){--vkb-atas:rgba(8,16,52,.55);--vkb-atas-pekat:#0c1640;--vkb-atas-garis:rgba(255,255,255,.12);
+  --vkb-cari:rgba(255,255,255,.10);--vkb-cari-garis:rgba(255,255,255,.18)}
+/* tombol bulat transparan (gaya INLINE -> !important); arti tombol aktif tetap: push aktif hijau, pilihan tampilan/Gaya biru */
+${KD} .erp-topbar .erp-toggle,${KD} .erp-topbar .erp-topbar-right>button,${KD} .erp-topbar .erp-bell{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.24)!important;color:#fff!important}
+${KD} .erp-topbar .erp-toggle:hover,${KD} .erp-topbar .erp-topbar-right>button:hover,${KD} .erp-topbar .erp-bell:hover{background:rgba(255,255,255,.22)!important}
+${KD} .erp-topbar .erp-topbar-right>button[style*="rgb(22, 163, 74)"]{background:rgba(74,222,128,.22)!important;border-color:#86efac!important;color:#dcfce7!important}
+${KD} .erp-topbar .erp-topbar-right>button[style*="border: 1px solid rgb(37, 99, 235)"]{background:rgba(147,197,253,.30)!important;border-color:#bfdbfe!important;color:#fff!important}
+${KD} .erp-topbar .erp-topbar-right>button[style*="rgb(22, 163, 74)"]:hover{background:rgba(74,222,128,.34)!important}
+${KD} .erp-topbar .erp-topbar-right>button[style*="border: 1px solid rgb(37, 99, 235)"]:hover{background:rgba(147,197,253,.42)!important}
+${KD} .erp-topbar .erp-topbar-right>span{background:rgba(255,255,255,.14)!important;color:#fff!important}
 ${K} .erp-topbar{position:relative;height:44px;background:var(--vkb-atas);border:1px solid var(--vkb-atas-garis);border-radius:18px;box-shadow:var(--vkb-bayang)}
 ${KG} .erp-topbar{background:var(--vkb-atas)!important;border-color:var(--vkb-atas-garis)!important}
 ${K} .erp-topbar::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
@@ -283,6 +302,81 @@ ${DG} .rhm-t .vkb-chip.vkb-chip{background:color-mix(in srgb,var(--vkb-s) 14%,tr
 ${D} .vkb-rh .vkb-rh-kartu{border-radius:14px;box-shadow:var(--vkb-kaca-bayang)}
 ${D} .vkb-rh .vkb-rh-kartu>.rhm-judul{border-radius:14px 14px 0 0!important}
 ${D} .vkb-rh .vkb-kaca-rh.vkb-kaca-rh{background:var(--vkb-kaca)!important;border-color:var(--vkb-kaca-garis)!important;border-radius:0 0 14px 14px!important}
+/* ===== T5 DASHBOARD "TAMPIL PENUH" (.erp-body.vkb-penuh hanya saat tab Dashboard; halaman lain tetap berpanel) =====
+   Kartu = kaca terang semi-transparan (.9), radius 18, bayangan lembut, TANPA blur & TANPA transform pada pembungkus
+   (AutoFilter Rekap Tahunan = position:fixed). Warna status/proses tidak berubah arti. Bentuk/warna saja: struktur tetap. */
+${P}{--vkb-kaca:rgba(255,255,255,.95);--vkb-kaca-garis:rgba(255,255,255,.6);--vkb-kaca-bayang:0 8px 24px rgba(15,23,42,.18);
+  --vkb-kaca-bayang-2:0 12px 30px rgba(15,23,42,.26);--vkb-kartu-dalam:#fff;--vkb-bayang-dalam:0 4px 14px rgba(15,23,42,.10)}
+${PG}{--vkb-kaca:rgba(10,22,64,.78);--vkb-kaca-garis:rgba(255,255,255,.10);--vkb-kaca-bayang:0 8px 24px rgba(0,0,0,.35);
+  --vkb-kaca-bayang-2:0 12px 30px rgba(0,0,0,.5);--vkb-kartu-dalam:rgba(255,255,255,.06);--vkb-bayang-dalam:none}
+${K} .erp-main .erp-body.vkb-penuh{background:transparent;border-color:transparent;box-shadow:none}
+/* teks "Memuat..." (TabFallback) berdiri langsung di atas gradien */
+${P}>div>div[style*="color: rgb(148, 163, 184)"]:only-child{color:#e2e8f0!important}
+/* kartu statistik: lebih lapang, batang progres lebih tebal (warna tetap); angka lebih besar di desktop */
+${PD} .vkb-kaca.vkb-stat{padding:16px 18px!important}
+${P} .vkb-stat>div:last-child{height:6px!important}
+/* terang: kartu statistik putih PEKAT (label #64748b 9px di atas kaca+gradien turun ke 4,0; diukur) - angka Total Panel #10b981 (2,5:1, sudah
+   kurang di main) -> hijau tua #15803d (arti hijau tetap; Klasik tidak disentuh) */
+${PT} .vkb-kaca.vkb-stat{background:#fff!important}
+${PT} .vkb-stat>div:first-child[style*="color: rgb(16, 185, 129)"]{color:#15803d!important}
+${PD} .vkb-stat>div:first-child{font-size:28px!important}
+/* pembungkus tab+isi (satu elemen di Dashboard.tsx) dilepas: baris tab & isi jadi kartu terpisah di atas gradien */
+${P} .vkb-kaca:has(>.vkb-tabpil){background:transparent!important;border-color:transparent!important;box-shadow:none!important;overflow:visible!important;border-radius:0!important}
+${P} .vkb-tabpil.vkb-tabpil{background:var(--vkb-kaca)!important;border:1px solid var(--vkb-kaca-garis)!important;border-radius:18px;box-shadow:var(--vkb-kaca-bayang);padding:8px!important;gap:4px}
+${P} .vkb-tabpil .vkb-tab:not([data-tab-aktif="1"]){background:transparent;border-color:transparent!important;color:#334155!important}
+${P} .vkb-tabpil .vkb-tab:not([data-tab-aktif="1"]):hover{background:rgba(37,99,235,.08)}
+${PG} .vkb-tabpil .vkb-tab:not([data-tab-aktif="1"]){color:var(--vkb-teks-1,#e2e8f0)!important}
+${PG} .vkb-tabpil .vkb-tab:not([data-tab-aktif="1"]):hover{background:rgba(255,255,255,.08)}
+${P} .vkb-tabpil .vkb-tab[data-tab-aktif="1"]{box-shadow:inset 0 0 0 1px rgba(147,197,253,.45),0 6px 16px rgba(37,99,235,.5)}
+${P} .vkb-kaca:has(>.vkb-tabpil)>:not(.vkb-tabpil){background:var(--vkb-kaca)!important}
+${P} .vkb-kaca:has(>.vkb-tabpil)>.vkb-tabpil+*{margin-top:10px;border-radius:18px 18px 0 0}
+${P} .vkb-kaca:has(>.vkb-tabpil)>:last-child:not(.vkb-tabpil){border-radius:0 0 18px 18px;box-shadow:0 12px 22px -8px rgba(15,23,42,.22)} /* sebar negatif: tidak memanjat ke kepala kartu WO/Peringatan */
+${P} .vkb-kaca:has(>.vkb-tabpil)>.vkb-tabpil+:last-child{border-radius:18px}
+/* terang: sel tabel WO/Peringatan di atas putih PEKAT (kaca .9 menurunkan #64748b/#2563eb ke 3,9-4,5; diukur) - tint status 2% tetap */
+${PT} .vkb-tabel .vkb-baris>td{background:color-mix(in srgb,var(--vkb-s) 2%,#fff)!important}
+/* banner peringatan di atas gradien: kaca biru gelap, garis kiri status (merah/amber) tetap, teks terang; chip terang.
+   @media screen: saat cetak latar dibuang browser -> banner kembali ke gaya T3 (teks status pekat, terbaca di kertas). */
+@media screen{
+${P} .vkb-st-terlambat{--vkb-s2:#fca5a5;--vkb-chip-bg:#fef2f2;--vkb-chip-fg:#b91c1c}
+${P} .vkb-st-mendesak{--vkb-s2:#fcd34d;--vkb-chip-bg:#fffbeb;--vkb-chip-fg:#92400e}
+${P} .vkb-banner.vkb-banner{background:rgba(12,24,72,.58)!important;border-color:color-mix(in srgb,var(--vkb-s2) 40%,transparent)!important;border-left:4px solid var(--vkb-s2)!important;border-radius:14px!important;padding:10px 14px!important}
+${PG} .vkb-banner.vkb-banner{background:rgba(5,10,32,.62)!important}
+${P} .vkb-banner.vkb-banner>span:nth-child(-n+2){color:var(--vkb-s2)!important}
+${P} .vkb-banner.vkb-banner>span:nth-child(3){color:rgba(255,255,255,.92)!important}
+${P} .vkb-banner.vkb-banner>span:last-child{background:var(--vkb-chip-bg)!important;color:var(--vkb-chip-fg)!important;border-color:color-mix(in srgb,var(--vkb-chip-fg) 30%,transparent)!important;border-radius:999px!important;padding:3px 12px!important;font-size:11px!important}
+/* gelap: chip tidak terang (aturan isi gelap: tidak ada latar terang) - tint status di atas kaca gelap */
+${PG} .vkb-banner.vkb-banner>span:last-child{background:color-mix(in srgb,var(--vkb-s2) 18%,transparent)!important;color:var(--vkb-s2)!important;border-color:color-mix(in srgb,var(--vkb-s2) 45%,transparent)!important}
+}
+/* Rekap Tahunan (kelas rkt-*): pembungkus biru dilepas (kartu isi = kaca), bilah filter & kartu angka = kartu putih bulat */
+${P} .rkt-latar{background:transparent;border-color:transparent;margin:0;padding:4px 0 12px}
+${P} .rkt-panel,${P} .rkt-kotak{background:var(--vkb-kartu-dalam);border-radius:18px;box-shadow:var(--vkb-bayang-dalam)}
+${P} .rkt-panel,${P} .rkt-kotak:not(.rkt-kuning){border-color:transparent}
+${P} .rkt-kotak.rktKotakBtn:hover{border-color:var(--ks-done)} /* hover kartu Terpacking (rktKotakBtn) tetap */
+${PG} .rkt-panel,${PG} .rkt-kotak:not(.rkt-kuning){border-color:var(--vkb-kaca-garis)}
+${P} .rkt-tabel-wadah.rkt-panel{border-radius:14px}
+${P} .rkt-kendali.rkt-panel{padding:10px 16px}
+${PD} .rkt-kotak{padding:14px 16px}
+${PD} .rkt-ikon{width:40px;height:40px}
+${P} .rkt-ikon{border-radius:12px}
+${PD} .rkt-kotak .rkt-angka{font-size:24px}
+${P} .rktUnduhBtn:not(:disabled){background:#15803d linear-gradient(135deg,#15803d,#166534);border-color:#166534;border-radius:12px;box-shadow:0 4px 12px rgba(21,128,61,.35)}
+${P} .rkt-lencana-netral{border-radius:999px;border:1px solid color-mix(in srgb,var(--rkt-biru) 35%,transparent);padding:1px 9px}
+${P} .rkt-lencana-kecil{border-radius:999px;border:1px solid color-mix(in srgb,var(--ks-penting) 40%,transparent);padding:1px 9px}
+${P} .rkt-waspada{border-left:4px solid #f59e0b;border-radius:14px}
+${P} .rktBatangBtn:not([data-aktif="1"]) .rkt-batang{background:linear-gradient(180deg,#60a5fa,#1d4ed8)}
+${PG} .rktBatangBtn:not([data-aktif="1"]) .rkt-batang{background:linear-gradient(180deg,#93c5fd,#3b82f6)}
+${P} .rkt-batang{width:min(28px,75%);border-radius:6px 6px 0 0}
+/* Kalender gelap: sel kosong di luar bulan (#fafafa, tidak ada di jaring T2) - sudah putih sebelum T5; hanya Dashboard */
+${PG} ${latar(['#fafafa'])}{background:color-mix(in srgb,#fff 4%,transparent)!important}
+/* Aktivitas Panel: kartu panel bulat. box-shadow TIDAK disentuh: strip status 5px kartu = inset box-shadow (AktivitasPanelTab .akp-kartu.n-*) */
+${P} .akp-kartu{border-radius:18px}
+/* fallback T5 (SETELAH aturan penuh: spesifisitas sama -> urutan menentukan): transparansi dikurangi -> kartu & banner pekat */
+@media (prefers-reduced-transparency:reduce){
+  ${P}{--vkb-kaca:var(--vkb-isi-pekat)}
+  ${PG}{--vkb-kaca:#0c1640}
+  ${P} .vkb-banner.vkb-banner{background:#0c1f63!important}
+  ${PG} .vkb-banner.vkb-banner{background:#08133d!important}
+}
 @media (prefers-reduced-motion:reduce){
   ${K} .erp-sb .erp-nav-item{transition:none}
   ${D} .vkb-kaca.vkb-kaca,${DG} .vkb-kaca.vkb-kaca,${D} .vkb-kaca.vkb-stat,${DG} .vkb-kaca.vkb-stat{transition:none}
@@ -293,7 +387,10 @@ ${D} .vkb-rh .vkb-kaca-rh.vkb-kaca-rh{background:var(--vkb-kaca)!important;borde
   ${K} .erp-sb,${K} .erp-topbar,${K} .erp-body{box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   ${K} .erp-topbar::before{display:none}
   ${K} .erp-body{background:#fff;border:0}
-  ${D} .vkb-kaca.vkb-kaca{box-shadow:none}
+  ${D} .vkb-kaca.vkb-kaca,${DG} .vkb-kaca.vkb-kaca{box-shadow:none!important}
   ${D} .vkb-rh .vkb-rh-kartu{box-shadow:none}
+  ${P} .vkb-tabpil.vkb-tabpil,${P} .rkt-panel,${P} .rkt-kotak,${P} .rktUnduhBtn{box-shadow:none!important}
+  ${P} .vkb-kaca:has(>.vkb-tabpil)>*{box-shadow:none!important} /* terpisah: browser tanpa :has membuang hanya aturan ini */
+  ${P} .vkb-tabpil .vkb-tab[data-tab-aktif="1"]{box-shadow:none}
 }
 `
