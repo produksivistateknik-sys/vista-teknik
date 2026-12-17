@@ -47,13 +47,15 @@ const PGW = KG + ':not([data-mobile="1"]) .erp-main .erp-body.vkb-penuh' // gela
 const UG = PG + '.vkb-penuh-umum'
 const UT = PT + '.vkb-penuh-umum'
 // permukaan T9-A: kelas vkb- di TSX + kelas milik halaman yang sudah ada (Arsip .arf-*, Lap. Outstanding .lo-*)
-const U_KARTU_DAFTAR = '.vkb-kartu,.erp-card:not([style*="background: rgb"]),.arf .arf-hdr,.arf .arf-f,.arf-kosong,.arf-dok-i,.arf-grup,.lo-card,.lo-empty,.lo-picker,.lo-warn'
-const U_BILAH_DAFTAR = '.vkb-bilah,.arf-jalur,.arf-kepala,.lo-top,.lo-tabs,.lo section>.lo-row.wrap:first-child'
+const U_KARTU_DAFTAR = '.vkb-kartu,.erp-card:not([style*="background: rgb"]):not([style*="border: 2px solid rgb(37, 99, 235)"]),.invm .iv-sum>button,.arf .arf-hdr,.arf .arf-f,.arf-kosong,.arf-dok-i,.arf-grup,.lo-card,.lo-empty,.lo-picker,.lo-warn'
+const U_BILAH_DAFTAR = '.vkb-bilah,.invm .iv-tabs,.invm .iv-bar,.arf-jalur,.arf-kepala,.lo-top,.lo-tabs,.lo section>.lo-row.wrap:first-child'
 const U_KARTU = ':is(' + U_KARTU_DAFTAR + ')'
 const U_BILAH = ':is(' + U_BILAH_DAFTAR + ')'
 const U_PERMUKAAN = U_KARTU_DAFTAR + ',' + U_BILAH_DAFTAR
+// T9-B: elemen di dalam blok tabel pekat tidak dikenai aturan sel/teks kaca
+const NB = ':not(:is(.vkb-blok,.vkb-blok-kartu,.rekap-kotak,.pbt-tw,.pbt-blok,.iv-tw) *)'
 const U_UBIN = ':is(.vkb-ubin,.lo-pbox,.lo-arc)'
-const U_TIRAI = ':is(.vkb-tirai,.arf-sub-j,.lo-sec,.lo section>.lo-meta,.lo-wa .hit)'
+const U_TIRAI = ':is(.vkb-tirai,.vkb-judul-baris>div:first-child,.invm .iv-top>h1,.invm>.iv-hint,.arf-sub-j,.lo-sec,.lo section>.lo-meta,.lo-wa .hit)'
 
 // ===================== T2: MODE GELAP KACA - permukaan terang/pastel & teks gelap di isi halaman =====================
 // Inventaris (skrip, 23 tab, Kaca gelap 1280px): sumbernya hampir semua gaya INLINE per halaman (1670 dari 1693 elemen
@@ -518,7 +520,7 @@ ${P} .vkb-rh .vkb-kaca-rh.vkb-kaca-rh{border-radius:0 0 18px 18px!important}
 /* gelap: globalCss memberi .fi #0f1117, ".fi > div" & ".fi > div > div" #1a1d27 !important -> pembungkus TATA LETAK (tanpa latar
    inline) transparan; elemen berlatar inline (kartu, overlay & panel modal) tidak disentuh aturan ini (:where = spesifisitas rendah) */
 ${UG} .fi{background:transparent}
-${UG} :where(.fi>div,.fi>div>div):not([style*="background"]):not(.vkb-tirai){background-color:transparent!important}
+${UG} :where(.fi>div,.fi>div>div):not([style*="background"]):not(.vkb-tirai):not(:where(.vkb-judul-baris>div:first-child,.vkb-kartu,.vkb-bilah,.erp-card,.vkb-blok)){background-color:transparent!important} /* permukaan kaca dikecualikan: warna polos --vkb-kaca (kurangi transparansi/cetak) tetap */
 ${U} ${U_KARTU}{background:var(--vkb-kaca)!important;border-radius:18px!important;box-shadow:var(--vkb-kaca-bayang)!important;
   border-right-color:var(--vkb-kaca-garis)!important;border-bottom-color:var(--vkb-kaca-garis)!important}
 ${U} ${U_KARTU}:not([style*="border-top: "]){border-top-color:var(--vkb-kaca-garis)!important}
@@ -531,18 +533,18 @@ ${U} ${U_BILAH}{background:var(--vkb-kaca)!important;border:1px solid var(--vkb-
 ${U} ${U_UBIN}{background:var(--vkb-ubin)!important;border-color:var(--vkb-ubin-garis)!important}
 /* gelap: sel tabel di dalam kaca = putih tipis 4% (pola Rencana .rhm-t), bukan #1a1d27 pekat globalCss. Sel sticky & sel berlatar
    inline rgb (warna arti / jaring) tidak disentuh. Terang: sel tetap seperti T8 (latar inline putih pekat = kontras teks tabel). */
-${UG} :is(${U_PERMUKAAN}) table td:not([style*="position: sticky"]):not([style*="background: rgb"]){background:color-mix(in srgb,#fff 4%,transparent)!important;border-color:var(--vkb-garis-isi)!important}
+${UG} :is(${U_PERMUKAAN}) table td:not([style*="position: sticky"]):not([style*="background: rgb"])${NB}{background:color-mix(in srgb,#fff 4%,transparent)!important;border-color:var(--vkb-garis-isi)!important}
 /* T9-B (1): zebra tabel gelap. Klasik gelap punya selang-seling #1a1d27/#1e2130; di kaca semua sel jadi tint seragam -> baris genap
    diberi lapis putih 3,5% lagi (sel 4% -> 7,5%; Dashboard di atas tint status 6%). Sel sticky & sel berlatar rgb inline (warna arti)
    tidak disentuh. Rencana HP (tr = kartu flex) tanpa zebra. */
 ${PG} .vkb-tabel tr.vkb-baris:nth-child(even)>td:not([style*="position: sticky"]){background:linear-gradient(rgba(255,255,255,.035),rgba(255,255,255,.035)),color-mix(in srgb,var(--vkb-s) 6%,transparent)!important}
 ${PGW} .rhm-t tr.vkb-baris:nth-child(even)>td:not([style*="position: sticky"]){background:color-mix(in srgb,#fff 7.5%,transparent)!important}
 ${PGW} .rhm-t tr.vkb-rh-rilis:nth-child(even)>td:not([style*="position: sticky"]){background:linear-gradient(rgba(255,255,255,.035),rgba(255,255,255,.035)),color-mix(in srgb,var(--ks-done,#4cd07f) 9%,transparent)!important}
-${UG} :is(${U_PERMUKAAN}) table tr:nth-child(even)>td:not([style*="position: sticky"]):not([style*="background: rgb"]){background:color-mix(in srgb,#fff 7.5%,transparent)!important}
-${UG} :is(${U_PERMUKAAN}) table:not([style*="background"]){background:transparent!important}
+${UG} :is(${U_PERMUKAAN}) table tr:nth-child(even)>td:not([style*="position: sticky"]):not([style*="background: rgb"])${NB}{background:color-mix(in srgb,#fff 7.5%,transparent)!important}
+${UG} :is(${U_PERMUKAAN}) table:not([style*="background"])${NB}{background:transparent!important}
 /* gelap: teks #0f172a (kartu info Task Monitoring) tidak ada di jaring T2 -> tak terbaca di permukaan gelap sejak main; kartu biru
    "Progres Total" (#eff6ff inline, dikecualikan dari kaca: aksen) -> biru muda tipis seperti jaring, bukan #1a1d27 pekat */
-${UG} :is(${U_PERMUKAAN}) ${teks(['#0f172a'])}{color:var(--vkb-teks-1)!important}
+${UG} :is(${U_PERMUKAAN}) ${teks(['#0f172a'])}${NB}{color:var(--vkb-teks-1)!important}
 ${UG} .erp-card[style*="background: rgb(239, 246, 255)"]{background:color-mix(in srgb,var(--vkb-biru-muda) 16%,transparent)!important;border-color:color-mix(in srgb,var(--vkb-biru-teks) 45%,transparent)!important;border-radius:18px!important}
 /* permukaan sekunder (var(--bg-secondary): kotak dokumen/poin MOM FAT, tombol Arsip) & kepala kartu MOM FAT terbuka (#f8faff - di
    gelap putih sejak main) di dalam kaca -> ubin */
@@ -551,23 +553,23 @@ ${U} .arf .arf-f:not([disabled]):hover{background:var(--vkb-ubin)!important}
 ${U} .plx-kartu.vkb-kartu:hover{box-shadow:var(--vkb-kaca-bayang-2)!important}
 /* HP: mask pudar .lo-tabs (seperti .rhm-chip Rencana) memudarkan bilah kaca -> dimatikan */
 ${KM} .erp-main .erp-body.vkb-penuh-umum .lo-tabs{-webkit-mask-image:none;mask-image:none}
-${U} :is(${U_PERMUKAAN}) [style*="background: var(--bg-secondary"],${U} .erp-clickable-row[style*="background: rgb(248, 250, 255)"],${U} .erp-clickable-row:hover{background:var(--vkb-ubin)!important}
+${U} :is(${U_PERMUKAAN}) [style*="background: var(--bg-secondary"]${NB},${U} .erp-clickable-row[style*="background: rgb(248, 250, 255)"],${U} .erp-clickable-row:hover{background:var(--vkb-ubin)!important}
 /* teks abu di DALAM kaca terang (#94a3b8/#9ca3af/#64748b/#6b7280 = 2,3-4,2:1; #cbd5e1 "Tidak ada komponen" 1,5:1 sejak main di ujung kaca .84) -> #475569 (sama dgn T8) */
-${UT} :is(${U_PERMUKAAN}) ${teks(['#94a3b8', '#9ca3af', '#64748b', '#6b7280', '#cbd5e1'])}{color:#475569!important}
+${UT} :is(${U_PERMUKAAN}) ${teks(['#94a3b8', '#9ca3af', '#64748b', '#6b7280', '#cbd5e1'])}${NB}{color:#475569!important}
 /* warna STATUS sebagai teks di dalam kaca (rona & arti sama, digelapkan/diterangkan minimal ke 4,5:1 di latar terburuk:
    terang #c0cde4 = ujung kaca .84 di atas #0B2259; gelap #193886/#385397 = kaca/ubin gelap di atas ujung terang bingkai).
-   Angka besar #2563eb (22px tebal, 3,23:1 >= 3:1 teks besar) dibiarkan seperti kartu statistik Dashboard T8. */
-${UT} :is(${U_PERMUKAAN}) ${teks(['#16a34a'])}{color:#0d5d2a!important}
-${UT} :is(${U_PERMUKAAN}) ${teks(['#dc2626'])}{color:#9e1b1b!important}
-${UT} :is(${U_PERMUKAAN}) ${teks(['#ea580c'])}{color:#8c3507!important}
-${UT} :is(${U_PERMUKAAN}) ${teks(['#f59e0b'])}{color:#714905!important}
-${UT} :is(${U_PERMUKAAN}) ${teks(['#ba7517'])}{color:#71470e!important}
-${UG} :is(${U_PERMUKAAN}) ${teks(['#dc2626', '#b91c1c', '#991b1b', '#7f1d1d'])}{color:#ffc5c0!important}
-${UG} :is(${U_PERMUKAAN}) ${teks(['#16a34a', '#15803d'])}{color:#97e4b5!important}
-${UG} :is(${U_PERMUKAAN}) ${teks(['#d97706', '#ea580c', '#f59e0b'])}{color:#f6cc8f!important}
+   Teks #2563eb, termasuk angka besar kartu statistik, ikut digelapkan ke #1e40af (lihat aturan #2563eb di bawah). */
+${UT} :is(${U_PERMUKAAN}) ${teks(['#16a34a'])}${NB}{color:#0d5d2a!important}
+${UT} :is(${U_PERMUKAAN}) ${teks(['#dc2626'])}${NB}{color:#9e1b1b!important}
+${UT} :is(${U_PERMUKAAN}) ${teks(['#ea580c'])}${NB}{color:#8c3507!important}
+${UT} :is(${U_PERMUKAAN}) ${teks(['#f59e0b'])}${NB}{color:#714905!important}
+${UT} :is(${U_PERMUKAAN}) ${teks(['#ba7517'])}${NB}{color:#71470e!important}
+${UG} :is(${U_PERMUKAAN}) ${teks(['#dc2626', '#b91c1c', '#991b1b', '#7f1d1d'])}${NB}{color:#ffc5c0!important}
+${UG} :is(${U_PERMUKAAN}) ${teks(['#16a34a', '#15803d'])}${NB}{color:#97e4b5!important}
+${UG} :is(${U_PERMUKAAN}) ${teks(['#d97706', '#ea580c', '#f59e0b'])}${NB}{color:#f6cc8f!important}
 /* tautan/teks biru kecil di kaca terang (#2563eb 3,2:1) -> #1e40af (= tombol garis T8) */
-${UT} :is(${U_PERMUKAAN}) ${teks(['#2563eb', '#1d4ed8'])}{color:#1e40af!important}
-${UG} :is(${U_PERMUKAAN}) ${teks(['#5f5e5a'])}{color:#dad9d8!important} /* 5,16 di baris zebra (T9-B) */
+${UT} :is(${U_PERMUKAAN}) ${teks(['#2563eb', '#1d4ed8'])}${NB}{color:#1e40af!important}
+${UG} :is(${U_PERMUKAAN}) ${teks(['#5f5e5a'])}${NB}{color:#dad9d8!important} /* 5,16 di baris zebra (T9-B) */
 /* angka kartu statistik Activity Log (warna inline per kartu) - gelap: dicampur putih minimal (69/68/59/69%) */
 ${UG} .vkb-kartu ${teks(['#185fa5'])}{color:#b7cde3!important}
 ${UG} .vkb-kartu ${teks(['#3b6d11'])}{color:#c0d0b3!important}
@@ -581,6 +583,51 @@ ${UG} .lo{--lo-mute:#c7d2fe}
 ${UT} .plx{--pl-redup:#475569;--pl-aksi:#1e40af}
 ${UG} .plx{--pl-redup:#c7d2fe}
 ${UG} ${teks(['#9ca3af'])}{color:#c7d2fe!important}
+/* T9-B: 7 tab sedang (Summary, Detail, Manajemen WO, WO Digital, Tracking, Inventaris, Permintaan).
+   Tabel = BLOK PEKAT (tanpa efek per sel): .vkb-blok (tabel di dalam kartu kaca) terang putih, gelap #1a1d27 (sel & zebra
+   globalCss Klasik). Wadah tabel yang sekaligus kartu (.vkb-blok-kartu, Inventaris .iv-tw, Permintaan .pbt-tw/.pbt-blok) tetap
+   pekat, hanya bingkainya (radius/garis/bayang) mengikuti kartu kaca. Aturan sel/teks T9-A dikecualikan di dalamnya (${NB}). */
+${UT} .vkb-blok{background:#fff}
+${UG} .vkb-blok.vkb-blok{background:#1a1d27!important} /* menang atas pembersih .fi>div baris 523 */
+${U} :is(.vkb-blok-kartu,.invm .iv-tw,.pbt .pbt-tw,.pbt .pbt-blok){border-radius:18px!important;border-color:var(--vkb-kaca-garis)!important;box-shadow:var(--vkb-kaca-bayang)!important}
+/* kartu yang isinya tidak berpadding sendiri (grup Koreksi Qty Permintaan) */
+${U} .vkb-kartu-isi{padding:10px 16px!important}
+${U} .erp-card.erp-card.erp-card[style*="0px 0px 0px 3px"]{box-shadow:0 0 0 3px #2563eb66,var(--vkb-kaca-bayang)!important} /* sorot WO (glowWoId) tetap */
+/* kepala kartu WO (Manajemen WO / WO Digital): latar putih/kartu -> kaca kartunya; terbuka (#f8faff) -> ubin; hijau "baru" &
+   kuning "revisi" (arti) tetap */
+${U} .vkb-kepala-kartu:is([style*="background: rgb(255, 255, 255)"],[style*="background: var(--card-bg"]){background:transparent!important}
+${U} .vkb-kepala-kartu[style*="background: rgb(248, 250, 255)"]{background:var(--vkb-ubin)!important}
+/* kop Rekap per Panel: kartu kaca, garis bawah biru tua (pemisah kop -> tabel) tetap */
+${U} .vkb-kop.vkb-kop.vkb-kop.vkb-kop{border-bottom:2px solid #1e3a8a!important} /* > :is(U_KARTU) (0,3,0) */
+${UG} .vkb-kop.vkb-kop.vkb-kop.vkb-kop{border-bottom-color:var(--vkb-biru-muda)!important}
+/* Inventaris (.invm, CSS halaman sendiri): kartu ringkasan aktif tetap bercincin aksen; teks redup & aksen mengikuti kaca */
+${U} .invm .iv-sum>button[aria-pressed="true"]{background:color-mix(in srgb,var(--iv-acc) 16%,var(--vkb-kaca))!important;border-color:var(--iv-acc)!important;box-shadow:inset 0 0 0 1px var(--iv-acc),var(--vkb-kaca-bayang)!important}
+${UT} .invm{--iv-mute:#475569;--iv-acc:#1e40af}
+${UG} .invm{--iv-mute:#c7d2fe;--iv-acc:#bfddfe}
+${U} .invm .iv-tabs{border-bottom:1px solid var(--vkb-kaca-garis)!important}
+${UG} .invm .iv-tabs i{background:rgba(255,255,255,.12)}
+${U} .invm>.iv-hint{color:#fecaca!important}
+/* T9-B kontras (inventaris kontras t9i, latar terburuk #c0cde4 terang / #193886-#39499f gelap). Rona & arti tetap. */
+${UT} ${U_KARTU}${teks(['#94a3b8', '#9ca3af', '#64748b'])}{color:#475569!important} /* warna inline di kartunya sendiri (kotak kosong Permintaan) */
+${UT} :is(${U_PERMUKAAN}) ${teks(['#d97706', '#a15c07'])}${NB}{color:#714905!important}
+${UT} :is(${U_PERMUKAAN}) ${teks(['#7c3aed'])}${NB}{color:#5b21b6!important}
+${UG} :is(${U_PERMUKAAN}) ${teks(['#7c3aed', '#6d28d9'])}${NB}{color:#d6c8fd!important}
+${UG} :is(${U_PERMUKAAN}) ${teks(['#a15c07'])}${NB}{color:#f6cc8f!important}
+${UG} .invm .iv-sum ${teks(['#1d4ed8'])}{color:#bfddfe!important}
+${UT} .invm .iv-sum ${teks(['#b91c1c'])}{color:#9e1b1b!important}
+${UT} .invm .iv-sum ${teks(['#6d28d9'])}{color:#5b21b6!important}
+/* lencana (Badge: --vkb-w = warnanya) di dalam kaca: teks digelapkan (terang) / diterangkan lebih (gelap, T2 = 50% putih) */
+${UT} :is(${U_PERMUKAAN}) .vkb-lencana${NB}{color:color-mix(in srgb,var(--vkb-w) 55%,#000)!important}
+${UG} :is(${U_PERMUKAAN}) .vkb-lencana${NB}{color:color-mix(in srgb,var(--vkb-w) 26%,#fff)!important}
+${UT} .vkb-bilah button${teks(['#94a3b8', '#64748b', '#475569'])}{color:#3f4b5e!important}
+${UG} .pbt{--pbt-mute:#c7d2fe}
+${UG} .vkb-bilah .pbt-hitung{color:#c7d2fe}
+${UG} .invm .iv-badge[style*="background: rgb(238, 241, 245)"]{color:#475569!important} /* chip abu terang di gelap (1,66:1 sejak T8) */
+/* gelap: banner Permintaan - kotak ikon biru & lingkaran dekoratif tertimpa #1a1d27 pekat (globalCss .fi>div>div) -> warna asli */
+${UG} .vkb-hero>div[style*="background: rgb(29, 78, 216)"]{background:#1d4ed8!important}
+${UG} .vkb-hero>div[style*="position: absolute"]{background:rgba(147,197,253,.08)!important}
+/* gelap: tombol tab Inventaris di dalam bilah tanpa kotak #222536 (aturan tombol globalCss) */
+${UG} .invm .iv-tabs button{background:transparent!important}
 /* teks di LUAR kartu: chip tirai (warna & latar = aturan label Rencana di blok @media screen T6-B; di sini bentuknya) */
 @media screen{
 ${U} ${U_TIRAI}{width:fit-content;max-width:100%;box-sizing:border-box;padding:4px 12px!important;border-radius:999px}
@@ -610,6 +657,8 @@ ${U} .lo-err{width:fit-content;max-width:100%;box-sizing:border-box;background:r
   ${K}{--vkb-kaca:#fff;--vkb-ubin:#fff}
   ${KG}{--vkb-kaca:#0c1640;--vkb-ubin:#16203f}
   ${K} .erp-wrap{background:#fff;padding:0}
+  ${KG} .erp-wrap,${K} .erp-main .erp-body.vkb-penuh{background:#fff} /* tab tampil penuh (T9) juga putih saat cetak: kalahkan baris gradien gelap & .vkb-penuh transparan */
+  ${U} ${U_TIRAI}{background:#0b2259!important} /* chip teks putih tetap terbaca di kertas putih */
   ${K} .erp-sb,${K} .erp-topbar,${K} .erp-body{box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   ${K} .erp-topbar::before{display:none}
   ${K} .erp-body{background:#fff;border:0}
@@ -622,5 +671,6 @@ ${U} .lo-err{width:fit-content;max-width:100%;box-sizing:border-box;background:r
   ${P} .vkb-rh-subtab,${P} .vkb-rh-subtab>button,${P} .vkb-rh>.erp-card,${P} .vkb-rh-home>:nth-child(3)>.erp-card,${P} .vkb-rh>.rhm-chip,${P} .vkb-rh .vkb-rh-kartu,${P} .vkb-rh>.rhm-kepala button{box-shadow:none!important}
   ${K} .erp-sb .erp-nav-item.active{box-shadow:none}
   ${U} :is(${U_PERMUKAAN}){box-shadow:none!important}
+  ${U} :is(.vkb-blok-kartu,.invm .iv-tw,.pbt .pbt-tw,.pbt .pbt-blok){box-shadow:none!important}
 }
 `

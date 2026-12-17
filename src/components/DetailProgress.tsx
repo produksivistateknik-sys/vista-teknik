@@ -118,7 +118,7 @@ const KartuMalas=({langsung,tinggiPerkiraan,children}:{langsung:boolean,tinggiPe
     return()=>ob.disconnect();
   },[tampil]);
   if(tampil)return <>{children()}</>;
-  return <div ref={ref} style={{height:tinggiPerkiraan,borderRadius:8,border:"1px solid var(--border-color,#eaecf0)",background:"var(--card-bg,#fff)"}}/>;
+  return <div ref={ref} className="vkb-kartu" style={{height:tinggiPerkiraan,borderRadius:8,border:"1px solid var(--border-color,#eaecf0)",background:"var(--card-bg,#fff)"}}/>;
 };
 
 export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[],rawData:any[],livePanelTypes?:any,user?:any}){
@@ -202,7 +202,7 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
           {n:selesai,l:"Panel Selesai",c:"#16a34a",bc:"#16a34a"},
           {n:terlambat,l:"Panel Terlambat",c:"#dc2626",bc:"#dc2626"},
         ].map((s,i)=>(
-          <div key={i} style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderTop:"3px solid "+s.bc,borderRadius:8,padding:"10px 13px",textAlign:"center" as const}}>
+          <div key={i} className="vkb-kartu" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderTop:"3px solid "+s.bc,borderRadius:8,padding:"10px 13px",textAlign:"center" as const}}>
             <div style={{fontSize:20,fontWeight:700,color:s.c}}>{s.n}</div>
             <div style={{fontSize:9,color:"#94a3b8",marginTop:3,fontWeight:500,textTransform:"uppercase" as const,letterSpacing:.3}}>{s.l}</div>
           </div>
@@ -210,7 +210,7 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
       </div>
 
       {/* Filter bar */}
-      <div style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"10px 13px",display:"flex",alignItems:"center",gap:8,flexWrap:"wrap" as const}}>
+      <div className="vkb-bilah" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"10px 13px",display:"flex",alignItems:"center",gap:8,flexWrap:"wrap" as const}}>
         <input placeholder="🔍 Cari panel, proyek, WO..."
           value={search} onChange={e=>setSearch(e.target.value)}
           style={{height:28,border:"1px solid #e2e8f0",borderRadius:5,padding:"0 10px",
@@ -263,7 +263,7 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
 
       {/* Panel cards dengan komponen */}
       {filtered.length===0?(
-        <div style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"40px",textAlign:"center" as const,color:"#94a3b8"}}>
+        <div className="vkb-kartu" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"40px",textAlign:"center" as const,color:"#94a3b8"}}>
           Tidak ada data yang sesuai filter
         </div>
       ):filtered.map((p:any,pi:number)=>{
@@ -295,7 +295,7 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
         const tinggiPerkiraan=42+36+(nBarisKomp+(nBarisBusbar?nBarisBusbar+1:0))*33;
         return(
           <KartuMalas key={p.id??pi} langsung={pi<4} tinggiPerkiraan={tinggiPerkiraan}>{()=>(
-          <div style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",
+          <div className="vkb-kartu" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",
             borderRadius:8,overflow:"hidden",borderLeft:"3px solid "+borderColor}}>
 
             {/* Panel header */}
@@ -329,7 +329,7 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
             </div>
 
             {/* Komponen table */}
-            <div style={{overflowX:"auto" as const}}>
+            <div className="vkb-blok" style={{overflowX:"auto" as const}}>
               <table style={{width:"100%",borderCollapse:"collapse"}}>
                 <thead>
                   <tr>

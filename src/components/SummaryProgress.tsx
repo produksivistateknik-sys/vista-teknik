@@ -101,7 +101,7 @@ export function SummaryProgress({woData}:{woData:any[]}){
           {n:mendesak,l:"Mendesak H-7",c:"#d97706",bc:"#d97706"},
           {n:terlambat,l:"Terlambat",c:"#dc2626",bc:"#dc2626"},
         ].map((s,i)=>(
-          <div key={i} style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderTop:"3px solid "+s.bc,borderRadius:8,padding:"10px 13px",textAlign:"center" as const}}>
+          <div key={i} className="vkb-kartu" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderTop:"3px solid "+s.bc,borderRadius:8,padding:"10px 13px",textAlign:"center" as const}}>
             <div style={{fontSize:20,fontWeight:700,color:s.c}}>{s.n}</div>
             <div style={{fontSize:9,color:"#94a3b8",marginTop:3,fontWeight:500,textTransform:"uppercase" as const,letterSpacing:.3}}>{s.l}</div>
           </div>
@@ -109,7 +109,7 @@ export function SummaryProgress({woData}:{woData:any[]}){
       </div>
 
       {/* Filter bar */}
-      <div style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"10px 13px",display:"flex",alignItems:"center",gap:8,flexWrap:"wrap" as const}}>
+      <div className="vkb-bilah" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"10px 13px",display:"flex",alignItems:"center",gap:8,flexWrap:"wrap" as const}}>
         <input placeholder="🔍 Cari WO / proyek / panel..."
           value={search} onChange={e=>setSearch(e.target.value)}
           style={{height:28,border:"1px solid #e2e8f0",borderRadius:5,padding:"0 10px",
@@ -148,7 +148,7 @@ export function SummaryProgress({woData}:{woData:any[]}){
 
       {/* Table per WO */}
       {filtered.length===0&&(
-        <div style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"40px",textAlign:"center" as const,color:"#94a3b8"}}>
+        <div className="vkb-kartu" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",borderRadius:8,padding:"40px",textAlign:"center" as const,color:"#94a3b8"}}>
           Tidak ada data yang sesuai filter
         </div>
       )}
@@ -189,7 +189,7 @@ export function SummaryProgress({woData}:{woData:any[]}){
         };
 
         return(
-          <div key={wo.id} style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",
+          <div key={wo.id} className="vkb-kartu" style={{background:"var(--card-bg,#fff)",border:"1px solid var(--border-color,#eaecf0)",
             borderRadius:8,overflow:"hidden",borderLeft:"3px solid "+borderColor}}>
 
             {/* WO Header */}
@@ -215,7 +215,7 @@ export function SummaryProgress({woData}:{woData:any[]}){
 
             {/* Panel table */}
             {panels.length>0&&(
-              <div style={{overflowX:"auto" as const}}>
+              <div className="vkb-blok" style={{overflowX:"auto" as const}}>
                 <table style={{width:"100%",borderCollapse:"collapse"}}>
                   <thead>
                     <tr>

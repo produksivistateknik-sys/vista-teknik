@@ -554,12 +554,12 @@ export function ManajemenWO({woDilihat,bukaWo,woData,setWoData,createWO,updateWO
 .woRincianBaris span{color:var(--text-secondary,#64748b)}
 ${aturanHp(640, `.woRincian{padding-left:16px}`)}
 `}</style>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+      <div className="vkb-judul-baris" style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
         <STitle style={{marginBottom:0}}>Manajemen Work Order</STitle>
         <Btn color="#1d4ed8" onClick={()=>{setForm(blank);setPanels([{...blankPanel}]);setEditId(null);setOpen(true);}}>+ Tambah WO</Btn>
       </div>
       {woData.length===0&&!open&&(
-        <div style={{textAlign:"center",padding:"60px 20px",color:"#94a3b8"}}>
+        <div className="vkb-tirai vkb-tirai-2" style={{textAlign:"center",padding:"60px 20px",color:"#94a3b8"}}>
           <div style={{fontSize:40,marginBottom:12}}>📋</div>
           <div style={{fontSize:14,fontWeight:600}}>Belum ada Work Order</div>
           <div style={{fontSize:12,marginTop:4}}>Klik tombol "+ Tambah WO" untuk membuat WO pertama</div>
@@ -572,7 +572,7 @@ ${aturanHp(640, `.woRincian{padding-left:16px}`)}
           <div key={wo.id} ref={(el)=>{woCardRefs.current[wo.id]=el;}}>
           <Card style={{marginBottom:12,borderLeft:`3px solid ${st.color}`,padding:0,overflow:"hidden",
             ...(glowWoId===wo.id?{boxShadow:"0 0 0 3px #2563eb66",transition:"box-shadow .4s ease"}:{transition:"box-shadow .4s ease"})}}>
-            <div style={{padding:"14px 16px",display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:8,alignItems:"center",
+            <div className="vkb-kepala-kartu" style={{padding:"14px 16px",display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:8,alignItems:"center",
               cursor:"pointer",background:latarKartu,borderBottom:isExp?"1px solid #e2e8f0":"none"}}
               onClick={()=>{bukaKartu(wo);setExpandedWo(p=>({...p,[wo.id]:!p[wo.id]}));}}>
               <div style={{display:"flex",alignItems:"center",gap:10,flex:1,minWidth:0}}>

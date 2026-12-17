@@ -447,7 +447,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
       </div>}
       </div>
       {/* Filter bar */}
-      <div style={{background:"var(--card-bg,#fff)",borderRadius:10,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px",marginBottom:12,display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center"}}>
+      <div className="vkb-bilah" style={{background:"var(--card-bg,#fff)",borderRadius:10,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px",marginBottom:12,display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center"}}>
         <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Cari nama pekerja..."
           style={{height:28,padding:"0 10px",border:"1px solid #e2e8f0",borderRadius:7,fontSize:11,background:"var(--input-bg,#f8fafc)",outline:"none",color:"var(--text-primary,#1e293b)",fontFamily:"inherit",width:200}}/>
         <div style={{display:"flex",alignItems:"center",gap:6,fontSize:11,color:"#64748b"}}>
@@ -490,7 +490,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
       </div>
 
       {/* Tabel pekerja */}
-      <div style={{overflowX:"auto" as const,borderRadius:10,border:"1px solid #e2e8f0",marginBottom:12}}>
+      <div className="vkb-blok vkb-blok-kartu" style={{overflowX:"auto" as const,borderRadius:10,border:"1px solid #e2e8f0",marginBottom:12}}>
         <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
           <thead><tr>
             <th style={{...thS,width:40,textAlign:"center" as const}}>No</th>
@@ -575,7 +575,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
         const stats=getStatsPekerja(selPekerja.id);
         const rekap=getRekapPerTanggal(selPekerja.id);
         return(
-          <div style={{background:"#fff",borderRadius:12,border:"1.5px solid #bfdbfe",overflow:"hidden"}}>
+          <div className="vkb-kartu" style={{background:"#fff",borderRadius:12,border:"1.5px solid #bfdbfe",overflow:"hidden"}}>
             {/* Header pekerja */}
             <div style={{background:"linear-gradient(135deg,#1e3a8a,#2563eb)",padding:"14px 18px",display:"flex",alignItems:"center",gap:12,justifyContent:"space-between",flexWrap:"wrap" as const}}>
               <div style={{display:"flex",alignItems:"center",gap:12}}>
@@ -656,7 +656,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                   </div>
 
                   {/* Detail tugas per tanggal */}
-                  <div style={{overflowX:"auto" as const,borderRadius:8,border:"1px solid #e2e8f0"}}>
+                  <div className="vkb-blok" style={{overflowX:"auto" as const,borderRadius:8,border:"1px solid #e2e8f0"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:9}}>
                       <thead><tr>
                         {["No","Proyek","Panel","Proses","WP","Komponen","Durasi","Progress","Status","Hapus"].map(h=>(
