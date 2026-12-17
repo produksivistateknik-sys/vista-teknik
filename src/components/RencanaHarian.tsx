@@ -1268,7 +1268,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                             <td className="vkb-x-3" style={{...td,fontWeight:600,color:"#475569"}}>{t.proyek}</td>
                             <td className="vkb-x-1" style={{...td,fontWeight:600,color:"#1e293b"}}>{t.panel}</td>
                             <td style={{...td,textAlign:"center"}}>{t.proses!=="BUSBAR"&&<span style={{background:wc,color:"#fff",borderRadius:6,padding:"2px 8px",fontSize:11,fontWeight:700}}>{t.wp}</span>}</td>
-                            <td style={{...td,textAlign:"center"}}><span className={t.prioritas==="Tinggi"?"vkb-x-merah":undefined} style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
+                            <td style={{...td,textAlign:"center"}}><span className={t.prioritas==="Tinggi"?"vkb-x-merah":priColor==="#f59e0b"?"vkb-x-sedang":undefined} style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
                             <td style={{...td}}>
                               <span className="vkb-l-putih vkb-x-3" style={{background:"#f1f5f9",borderRadius:4,padding:"2px 7px",fontSize:10,color:"#475569",fontWeight:600}}>{komponenLabel}</span>
                               {t.carriedOverFrom&&(
@@ -1296,7 +1296,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                 const qtyTotalKode=clKode?.qty||0;
                                 const qtyDoneKode=getQtyProsesAsOfDate(clKode,t.proses,t.tanggal);
                                 const isQtyDone=qtyTotalKode>0&&qtyDoneKode>=qtyTotalKode;
-                                return <span className={isQtyDone?"vkb-x-hijau":qtyDoneKode>0?"vkb-x-3":undefined} style={{fontSize:11,fontWeight:700,color:isQtyDone?"#16a34a":qtyDoneKode>0?"#475569":"#94a3b8"}}>{qtyDoneKode}/{qtyTotalKode}</span>;
+                                return <span className={isQtyDone?"vkb-x-hijau":qtyDoneKode>0?"vkb-x-3":"vkb-x-abu"} style={{fontSize:11,fontWeight:700,color:isQtyDone?"#16a34a":qtyDoneKode>0?"#475569":"#94a3b8"}}>{qtyDoneKode}/{qtyTotalKode}</span>;
                               })():(
                                 <span style={{color:"#e2e8f0",fontSize:11}}>—</span>
                               )}
@@ -1442,7 +1442,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                             </td>
                             <td style={{...td,textAlign:"center"}}>
                               {digeserKeTanggal?(
-                                <span style={{fontSize:10,color:"#94a3b8",fontStyle:"italic"}}>Sudah digeser, aksi di {fmtShort(digeserKeTanggal)}</span>
+                                <span className="vkb-x-abu" style={{fontSize:10,color:"#94a3b8",fontStyle:"italic"}}>Sudah digeser, aksi di {fmtShort(digeserKeTanggal)}</span>
                               ):(()=>{
                                 const pendingKey=`${t.rawId}_${t.wp}_${t.tanggal}_${kode}`;
                                 const isPending=pendingRelease.has(pendingKey);
@@ -1500,7 +1500,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                         <td className="vkb-x-3" style={{...td,fontWeight:600,color:"#475569"}}>{t.proyek}</td>
                         <td className="vkb-x-1" style={{...td,fontWeight:600,color:"#1e293b"}}>{t.panel}</td>
                         <td style={{...td,textAlign:"center"}}><span style={{background:wc,color:"#fff",borderRadius:6,padding:"2px 8px",fontSize:11,fontWeight:700}}>{t.wp}</span></td>
-                        <td style={{...td,textAlign:"center"}}><span className={t.prioritas==="Tinggi"?"vkb-x-merah":undefined} style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
+                        <td style={{...td,textAlign:"center"}}><span className={t.prioritas==="Tinggi"?"vkb-x-merah":priColor==="#f59e0b"?"vkb-x-sedang":undefined} style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
                         <td style={{...td}}>
                           <div style={{display:"flex",gap:3,flexWrap:"wrap"}}>
                             {t.komponen.map(k=>{const item=cfg2?.wps.flatMap(w=>w.items).find(it=>it.kode===k);return(<span key={k} className="vkb-l-putih vkb-x-3" style={{background:"#f1f5f9",borderRadius:4,padding:"2px 7px",fontSize:10,color:"#475569",fontWeight:600}}>{item?.nama||k}</span>);})}
@@ -1592,7 +1592,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                         <td className="vkb-x-3" style={{...td,fontWeight:600,color:"#475569"}}>{panel._wo?.proyek}</td>
                         <td className="vkb-x-1" style={{...td,fontWeight:600,color:"#1e293b"}}>{panel.nama}</td>
                         <td style={{...td,textAlign:"center",color:"#cbd5e1"}}>–</td>
-                        <td style={{...td,textAlign:"center"}}><span className={t.prioritas==="Tinggi"?"vkb-x-merah":undefined} style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
+                        <td style={{...td,textAlign:"center"}}><span className={t.prioritas==="Tinggi"?"vkb-x-merah":priColor==="#f59e0b"?"vkb-x-sedang":undefined} style={{background:priColor+"18",color:priColor,border:`1px solid ${priColor}33`,borderRadius:20,padding:"2px 9px",fontSize:10,fontWeight:700}}>{t.prioritas}</span></td>
                         <td style={{...td}}>
                           <span className="vkb-l-putih vkb-x-3" style={{background:"#f1f5f9",borderRadius:4,padding:"2px 7px",fontSize:10,color:"#475569",fontWeight:600}}>Fabrikasi {pct}% · {foto.length} foto</span>
                         </td>

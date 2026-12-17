@@ -59,7 +59,7 @@ export function KalenderTab({woData}:{woData:any[]}){
           <div key={d} style={{background:"#f8fafc",padding:"6px 8px",fontSize:10,fontWeight:700,color:"#64748b",textAlign:"center" as const}}>{d}</div>
         ))}
         {cells.map((d,i)=>{
-          if(d===null)return <div key={i} style={{background:"#fafafa",minHeight:90}}/>;
+          if(d===null)return <div key={i} className="vkb-l-fa" style={{background:"#fafafa",minHeight:90}}/>;
           const tgl=`${year}-${String(month).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
           const events=eventsByDate[tgl]||[];
           const isToday=tgl===getLocalDateStr();

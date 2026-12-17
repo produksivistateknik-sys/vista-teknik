@@ -435,7 +435,10 @@ ${P} .rktBatangBtn .rkt-batang{background:linear-gradient(180deg,#5aa6ff,#1b55c0
 ${P} .rktBatangBtn[data-aktif="1"] .rkt-batang{outline:2px solid #ffd23f;outline-offset:1px}
 ${P} .rkt-batang{width:min(28px,75%);border-radius:6px 6px 0 0}
 /* Kalender gelap: sel kosong di luar bulan (#fafafa, tidak ada di jaring T2) - sudah putih sebelum T5; Dashboard + 9 tab T9-A (tidak ada #fafafa di 9 tab itu, dicek 17 Des 2026) */
-${PG} ${latar(['#fafafa'])}{background:color-mix(in srgb,#fff 4%,transparent)!important}
+/* T9-P (P2): kelas .vkb-l-fa (KalenderTab sel kosong) menggantikan pemilih atribut latar #fafafa yang diuji di SETIAP elemen tab
+   tampil penuh (Rencana 2007 baris). Bobot sama (0,1,0). Sel Rencana "digeser" (#fafafa inline) tidak perlu: aturan .rhm-t .vkb-baris>td
+   (bobot lebih tinggi) selalu menang di sana. */
+${PG} .vkb-l-fa{background:color-mix(in srgb,#fff 4%,transparent)!important}
 /* Aktivitas Panel: kartu panel bulat. box-shadow TIDAK disentuh: strip status 5px kartu = inset box-shadow (AktivitasPanelTab .akp-kartu.n-*) */
 ${P} .akp-kartu{border-radius:18px}
 /* ===== T6-B RENCANA HARIAN "TAMPIL PENUH" (App.tsx: .erp-body.vkb-penuh.vkb-penuh-rh hanya saat tab Rencana Harian) =====
@@ -501,8 +504,9 @@ ${PT} .akp{--akp-mute:#475569}
 ${PT} .rkt-latar{--rkt-tautan:#1e40af}
 ${PT} .vkb-rh :is(.rhm-hari,.rhm-nav,.rhm-chip)>button.vkb-l-putih[style*="color: rgb(100, 116, 139)"]{color:#475569!important}
 ${PG}{--vkb-teks-2:#c7d2fe;--vkb-teks-3:#dde4f4;--text-secondary:#c7d2fe;--vkb-label:#c7d2fe;--vkb-biru-teks:#bfddfe}
-/* #94a3b8 INLINE (qty 0/0, label hari, keterangan Kalender): Rencana tanpa jaring -> pemilih sempit; Dashboard = jaring */
-${PG} .vkb-rh .rhm-t td>span:is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]),${PG} .vkb-rh .rhm-hari>button>div:is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]),${PG}.vkb-jaring :is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]){color:#c7d2fe!important}
+/* #94a3b8 INLINE (qty 0/0, label hari, keterangan Kalender): Rencana tanpa jaring -> pemilih sempit; Dashboard = jaring.
+   T9-P (P2): span sel Rencana memakai kelas .vkb-x-abu (dipasang RencanaHarian saat warnanya #94a3b8), bobot sama dgn pemilih atribut lama. */
+${PG} .vkb-rh .rhm-t td>span.vkb-x-abu,${PG} .vkb-rh .rhm-hari>button>div:is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]),${PG}.vkb-jaring :is([style^="color: rgb(148, 163, 184)"],[style*="; color: rgb(148, 163, 184)"]){color:#c7d2fe!important}
 /* T9 Kalender gelap: wadah grid (#e2e8f0 -> jaring putih 12%) tembus di bawah sel (putih 7%) -> sel terlalu terang (#c7d2fe 4,33).
    Wadah diturunkan minimal ke putih 10% -> #c7d2fe 4,57; angka hari ini #bfddfe 4,87. Garis grid tetap terlihat. */
 ${PG} .vkb-kal{background:color-mix(in srgb,#fff 10%,var(--vkb-dasar,transparent))!important}
@@ -514,7 +518,7 @@ ${PG} .rhm-t .vkb-chip.vkb-chip{color:color-mix(in srgb,var(--vkb-s) 60%,#fff)!i
 ${PG} .rhm-t .vkb-rh-pil.vkb-rh-todo{color:color-mix(in srgb,var(--vkb-biru-teks) 90%,#fff)!important}
 ${PG} .rhm-t .vkb-rh-pil.vkb-rh-proses{color:color-mix(in srgb,var(--ks-prog,#f2b45a) 70%,#fff)!important}
 ${PG} .rhm-t .vkb-rh-pil.vkb-rh-selesai{color:color-mix(in srgb,var(--ks-done,#4cd07f) 60%,#fff)!important}
-${PG} .rhm-t td>span:not([class])[style*="color: rgb(245, 158, 11)"]{color:color-mix(in srgb,#f59e0b 70%,#fff)!important} /* prioritas Sedang; Rendah #22c55e 4,73 lolos */
+${PG} .rhm-t td>span.vkb-x-sedang.vkb-x-sedang{color:color-mix(in srgb,#f59e0b 70%,#fff)!important} /* prioritas Sedang; Rendah #22c55e 4,73 lolos */
 ${PG} .rhm-t td>span.vkb-x-merah{color:color-mix(in srgb,var(--ks-bahaya,#ff8f85) 65%,#fff)!important}
 ${KG}[data-mobile="1"] .erp-main .erp-body.vkb-penuh .vkb-rh .rhm-t tbody tr{background:var(--vkb-ubin);border-color:var(--vkb-ubin-garis)}
 ${P} .vkb-rh .vkb-rh-kartu>.rhm-judul{border-radius:18px 18px 0 0!important}
