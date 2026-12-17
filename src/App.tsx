@@ -118,10 +118,10 @@ const ENGINEERING_ALLOWED_TABS=new Set(["wodigital","arsip","tracking_report","m
 const TAB_KELOMPOK_C=new Set(["raw","raw_lama","outstanding","wo","tracking_report","momfat","wodigital","masteruser"]);
 // Gaya Kaca "tampil penuh" (T5/T6/T9-A): DAFTAR tab yang panel isinya dilepas (kelas .erp-body; hanya CSS gayaKacaBiru.ts yang
 // membacanya, Klasik tidak terpengaruh). Tab di luar daftar tetap berpanel. vkb-penuh-umum = aturan bersama T9 (kartu/bilah/tirai);
-// baris kedua = 7 tab T9-B.
+// baris kedua = 7 tab T9-B + kendala (T10).
 const KELAS_TAMPIL_PENUH:Record<string,string>={dashboard:" vkb-penuh",rencana:" vkb-penuh vkb-penuh-rh",
   ...Object.fromEntries(["ai_assistant","arsip","stok","taskmonitoring","activity","proyekluar","momfat","laporan_outstanding","outstanding",
-    "summary","detail","wo","wodigital","tracking","inventaris","permintaan_admin"].map(t=>[t," vkb-penuh vkb-penuh-umum"]))};
+    "summary","detail","wo","wodigital","tracking","inventaris","permintaan_admin","kendala"].map(t=>[t," vkb-penuh vkb-penuh-umum"]))};
 const ROLE_TERBATAS:Record<string,{izin:Set<string>;awal:string}>={
   engineering:{izin:ENGINEERING_ALLOWED_TABS,awal:"wodigital"},
   hrga:{izin:new Set(["inventaris"]),awal:"inventaris"},

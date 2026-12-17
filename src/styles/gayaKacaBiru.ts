@@ -34,7 +34,7 @@ const KM = 'html[data-gaya="kaca"][data-mobile="1"]'
 const KD = 'html[data-gaya="kaca"]:not([data-mobile="1"])' // desktop (mode mobile mati)
 const D = K + ' .erp-main .erp-body' // T3: isi halaman (terang & gelap)
 const DG = KG + ' .erp-main .erp-body' // T3: isi halaman, gelap
-// T5/T6: "tampil penuh" - App.tsx memberi .erp-body kelas vkb-penuh saat tab Dashboard, Rencana Harian, dan 9 tab T9-A (daftar KELAS_TAMPIL_PENUH di App.tsx) (Rencana juga
+// T5/T6: "tampil penuh" - App.tsx memberi .erp-body kelas vkb-penuh saat tab Dashboard, Rencana Harian, 9 tab T9-A, 7 tab T9-B & Kendala T10 (daftar KELAS_TAMPIL_PENUH di App.tsx) (Rencana juga
 // vkb-penuh-rh = penanda, aturan T6-B memakai kelas .vkb-rh* yang hanya ada di Rencana): panel terang dilepas,
 // kartu mengambang di atas gradien. Spesifisitas P (0,4,1) / PG (0,5,1) + kelas -> di atas aturan T3 (D/DG) & jaring T2.
 const P = K + ' .erp-main .erp-body.vkb-penuh'
@@ -652,6 +652,30 @@ ${U} .lo-err{width:fit-content;max-width:100%;box-sizing:border-box;background:r
   ${D} .vkb-kaca.vkb-kaca,${DG} .vkb-kaca.vkb-kaca,${D} .vkb-kaca.vkb-stat,${DG} .vkb-kaca.vkb-stat{transition:none}
   ${D} .vkb-kaca.vkb-stat:hover{transform:none}
 }
+/* T10 tab KENDALA (kartu baru, kelas kdp-/kdc-, styles/kendalaKartuCss): Kaca hanya menimpa token --kp-*. Nilai = pratinjau
+   pratinjau_kartu_kendala_baru.html mode kt/kg; material kartu/ubin/pil memakai token Kaca yang sudah ada (nilainya identik). */
+${K} :is(.kdc,.kdp){--kp-card:var(--vkb-kaca);--kp-cb:var(--vkb-kaca-garis);--kp-cs:var(--vkb-kaca-bayang);--kp-t1:#1B2437;--kp-t2:#334155;
+  --kp-tile:var(--vkb-ubin);--kp-tileb:var(--vkb-ubin-garis);--kp-chbg:rgba(37,99,235,.12);--kp-chb:rgba(37,99,235,.3);--kp-chc:#1e3a8a;
+  --kp-act:var(--vkb-pil) #1b55c0;--kp-actc:#fff;--kp-glow:0 0 14px rgba(76,152,255,.45);--kp-sel:rgba(255,255,255,.72);--kp-selb:rgba(255,255,255,.95);
+  --kp-ft:var(--vkb-ubin-garis);--kp-item:rgba(255,255,255,.72);--kp-itemb:rgba(255,255,255,.9);--kp-pan:rgba(37,99,235,.08);
+  --kp-rc:#DC2626;--kp-rbg:rgba(220,38,38,.12);--kp-rt:#7f1d1d;--kp-ac:#D97706;--kp-abg:rgba(217,119,6,.14);--kp-at:#78350f;
+  --kp-bc:#2563EB;--kp-bbg:rgba(37,99,235,.12);--kp-bt:#1e3a8a;--kp-gc:#16A34A;--kp-gbg:rgba(22,163,74,.14);--kp-gt:#14532d;
+  --kp-tir:rgba(8,22,66,.55);--kp-tirb:rgba(255,255,255,.2);--kp-tirc:#fff}
+${KG} :is(.kdc,.kdp){--kp-t1:#EAF0FF;--kp-t2:#c7d2fe;--kp-chbg:rgba(127,179,255,.16);--kp-chb:rgba(127,179,255,.35);--kp-chc:#dbeafe;
+  --kp-sel:rgba(255,255,255,.08);--kp-selb:rgba(255,255,255,.2);--kp-item:rgba(255,255,255,.07);--kp-itemb:rgba(255,255,255,.14);--kp-pan:rgba(255,255,255,.05);
+  --kp-rc:#FF8D92;--kp-rbg:rgba(255,141,146,.16);--kp-rt:#ffc5c0;--kp-ac:#FFC26B;--kp-abg:rgba(255,194,107,.16);--kp-at:#ffd9a0;
+  --kp-bc:#7FB3FF;--kp-bbg:rgba(127,179,255,.16);--kp-bt:#bfddfe;--kp-gc:#6EE7A0;--kp-gbg:rgba(110,231,160,.16);--kp-gt:#bff0d0;
+  --kp-tir:rgba(255,255,255,.12);--kp-tirb:rgba(255,255,255,.25);--kp-tirc:#EAF0FF}
+/* AA (T10): pratinjau kt t2 #475569, teks urgensi #b91c1c/#92400e/#1e40af/#166534, chip #1e40af; kg chip #bfddfe (diterangkan ke #dbeafe utk cadangan): gagal 4,5:1 di titik
+   gradien bingkai tergelap utk teks gelap (kaca .84/.70 di atas rgb(11,34,89)) -> digelapkan/diterangkan di atas. --kp-act diberi warna dasar #1b55c0 di bawah gradien. */
+${KG} .kda.kdp .kda-ac button.ok{color:#86efac}
+/* chip judul halaman (Klasik tanpa chip) & teks yang berdiri langsung di atas gradien bingkai */
+${K} .kdc h1{font-size:19px;font-weight:700;letter-spacing:0;padding:6px 14px;border-radius:12px;background:var(--kp-tir);border:1px solid var(--kp-tirb);color:var(--kp-tirc)}
+${K} .kdc .kda-cnt{color:var(--kp-tirc);background:var(--kp-tir);border:1px solid var(--kp-tirb);padding:3px 10px;border-radius:999px} /* tanpa tirai: putih di atas gradien terang 4,08:1 */
+${K} .kdc .kda-empty{background:var(--vkb-kaca);border:1px solid var(--vkb-kaca-garis);color:var(--kp-t2);border-radius:18px}
+${K} .kdc .kda-err{background:var(--vkb-kaca);border-color:var(--vkb-kaca-garis);color:var(--kp-rt)}
+${KM} .kdc h1{font-size:17px}
+
 @media print{
   /* T7: material kaca bergradien -> pekat saat cetak (nilai sama dgn fallback reduced-transparency gelap) */
   ${K}{--vkb-kaca:#fff;--vkb-ubin:#fff}
@@ -672,5 +696,8 @@ ${U} .lo-err{width:fit-content;max-width:100%;box-sizing:border-box;background:r
   ${K} .erp-sb .erp-nav-item.active{box-shadow:none}
   ${U} :is(${U_PERMUKAAN}){box-shadow:none!important}
   ${U} :is(.vkb-blok-kartu,.invm .iv-tw,.pbt .pbt-tw,.pbt .pbt-blok){box-shadow:none!important}
+  ${K} :is(.kdc,.kdp){--kp-cs:none;--kp-glow:none}
+  ${KG} :is(.kdc,.kdp){--kp-sel:#16203f;--kp-item:#16203f;--kp-pan:#16203f} /* kontrol tembus pandang gelap -> pekat di kertas putih */
+  ${K} .kdc :is(h1,.kda-cnt){background:#0b2259!important;color:#fff!important} /* tirai tembus pandang -> pekat (sama dgn U_TIRAI) */
 }
 `
