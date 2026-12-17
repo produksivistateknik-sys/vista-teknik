@@ -141,7 +141,7 @@ export function MomFatTab({user}:{user?:any}={}){
 
   return(
     <div className="fi">
-      <div className="vkb-bilah" style={{display:"flex",gap:10,marginBottom:16,flexWrap:"wrap"}}>
+      <div className="vkb-bilah vkb-pk" style={{display:"flex",gap:10,marginBottom:16,flexWrap:"wrap"}}>
         <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari judul dokumen / operator..."
           style={{flex:1,minWidth:200,maxWidth:400,padding:"9px 12px",borderRadius:8,border:"1px solid var(--border-color,#e2e8f0)",
             fontSize:13,background:"var(--card-bg,#fff)",color:"var(--text-primary,#1e293b)"}}/>

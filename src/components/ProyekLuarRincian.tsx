@@ -502,7 +502,7 @@ export function ProyekLuarRincian({ l, entriAktif, entriDihapus, kalimat, bolehU
   return (
     <div style={{ textAlign: 'left' }}>
       <input ref={masukanFoto} type="file" accept="image/*,video/*" multiple hidden onChange={(ev) => { const f = Array.from(ev.target.files || []); ev.target.value = ''; unggahAdmin(f) }} />
-      <div className="vkb-bilah" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+      <div className="vkb-bilah vkb-pk" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <button type="button" onClick={aksi.onKembali} style={{ ...link(AKSI), paddingLeft: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <i className="ti ti-arrow-left" aria-hidden="true" style={{ fontSize: 17 }} />Semua proyek</button>
         {bolehEdit && (

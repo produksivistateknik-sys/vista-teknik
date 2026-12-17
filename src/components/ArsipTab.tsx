@@ -465,7 +465,7 @@ export function ArsipTab({user,refetchWO}:any){
     </div>
   );
   const kotakGrup=(g:GrupFoto)=>(
-    <div key={g.kunci} className="arf-grup">
+    <div key={g.kunci} className="arf-grup vkb-pk">
       <div className="arf-grup-h">
         <span className="jd">{g.judul}</span>
         {g.progres!=null&&<span className="arf-lc abu">{Math.round(g.progres)}%</span>}
@@ -479,8 +479,8 @@ export function ArsipTab({user,refetchWO}:any){
   // Folder Quality Center: 6 bagian (+ Lainnya bila ada isi); bagian kosong abu-abu "kosong". Total = foto unik (dipakai bersama sekali).
   const halamanQc=(p:any)=>{
     const pf=penuh[p.id];
-    if(!pf)return <div className="arf-kosong">{ketTungguOf(p,p.wo_id)}</div>;
-    if(!divisiPengunggah)return <div className="arf-kosong">Memuat data pengunggah foto...</div>;
+    if(!pf)return <div className="arf-kosong vkb-pk">{ketTungguOf(p,p.wo_id)}</div>;
+    if(!divisiPengunggah)return <div className="arf-kosong vkb-pk">Memuat data pengunggah foto...</div>;
     const bagian=bagianQualityCenter(pf,divisiPengunggah);
     const g:{status?:string;todo_at?:string;complete_at?:string;updated_by?:string}=(pf.qc_checklist as {_global?:Record<string,string>}|null)?._global||{};
     const sb=QC_STATUS_LABEL[g.status||"to_do"]||QC_STATUS_LABEL.to_do;
@@ -488,7 +488,7 @@ export function ArsipTab({user,refetchWO}:any){
     const b=jalur.bagian?bagian.find(x=>x.kunci===jalur.bagian):null;
     return(<>
       {galatPengunggah&&<div role="alert" className="arf-galat">{galatPengunggah} <button className="arfBtn arf-ulang" onClick={()=>muatPengunggah(true)}>Coba lagi</button></div>}
-      <div className="arf-kepala">
+      <div className="arf-kepala vkb-pk">
         <span className={"arf-lc "+(g.status==="complete"?"hijau":g.status==="in_progress"?"kuning":"abu")}>QC: {sb.label}</span>
         {g.todo_at&&<span className="ket">To Do: {fmtTgl(g.todo_at)}</span>}
         {g.complete_at&&<span className="ket">Selesai: {fmtTgl(g.complete_at)}</span>}
@@ -508,7 +508,7 @@ export function ArsipTab({user,refetchWO}:any){
       ):(
         <div className="arf-dok">
           {b.progres!=null&&<div className="arf-rev-k" style={{marginTop:0}}>Progres {b.label}: {Math.round(b.progres)}%</div>}
-          {b.grup.length===0?<div className="arf-kosong">Tidak ada komponen untuk bagian ini di panel ini.</div>:b.grup.map(kotakGrup)}
+          {b.grup.length===0?<div className="arf-kosong vkb-pk">Tidak ada komponen untuk bagian ini di panel ini.</div>:b.grup.map(kotakGrup)}
         </div>
       )}
     </>);
@@ -520,7 +520,7 @@ export function ArsipTab({user,refetchWO}:any){
         {docs.map((wi:any)=>{
           const revs=revList.filter((r:any)=>r.work_instruction_id===wi.id).sort((a:any,b:any)=>b.revision_number-a.revision_number);
           return(
-            <div key={wi.id} className="arf-dok-i">
+            <div key={wi.id} className="arf-dok-i vkb-pk">
               <div className="arf-dok-j">{wi.judul}</div>
               <div className="arf-dok">
                 {revs.map((r:any)=>(
@@ -550,7 +550,7 @@ export function ArsipTab({user,refetchWO}:any){
     <div className="fi">
      <div className="arf">
       <style>{CSS_ARSIP_FOLDER}</style>
-      <div className="arf-hdr" style={{position:"relative" as const,overflow:"hidden",background:"linear-gradient(135deg,#eff6ff,#dbeafe)",border:"1px solid #bfdbfe",borderRadius:14,padding:"20px 24px",marginBottom:18,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap" as const}}>
+      <div className="arf-hdr vkb-pk" style={{position:"relative" as const,overflow:"hidden",background:"linear-gradient(135deg,#eff6ff,#dbeafe)",border:"1px solid #bfdbfe",borderRadius:14,padding:"20px 24px",marginBottom:18,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap" as const}}>
         <div style={{width:56,height:56,borderRadius:14,background:"#1d4ed8",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:"0 4px 12px #1d4ed84d",zIndex:1}}>
           <i className="ti ti-archive" style={{fontSize:28,color:"#fff"}}/>
         </div>
@@ -585,11 +585,11 @@ export function ArsipTab({user,refetchWO}:any){
         <div role="status" aria-live="polite" className="arf-sr">{zipPesan}</div>
         {zipProg&&<div aria-hidden="true" className="arf-zip">Menyiapkan ZIP {zipProg.label}: {zipProg.selesai}/{zipProg.total||"…"} berkas… (jangan tutup halaman)</div>}
         {loading?(
-          <div className="arf-kosong">Memuat arsip...</div>
+          <div className="arf-kosong vkb-pk">Memuat arsip...</div>
         ):!woBuka?(
           /* AKAR: folder per WO */
           filtered.length===0?(galatDaftar?null:
-            <div className="arf-kosong">
+            <div className="arf-kosong vkb-pk">
               <i className="ti ti-archive-off" style={{fontSize:32,display:"block",marginBottom:8}}/>
               {search?`Tidak ada WO/proyek/panel yang cocok dengan "${search}".`:"Belum ada panel yang diarsipkan"}
             </div>
@@ -608,7 +608,7 @@ export function ArsipTab({user,refetchWO}:any){
         ):!panelBuka?(
           /* WO: folder per panel */
           <>
-            <div className="arf-kepala">
+            <div className="arf-kepala vkb-pk">
               <span className="nm">{woBuka.wo_number?"WO "+woBuka.wo_number:"Tanpa WO"}{woBuka.proyek?" — "+woBuka.proyek:""}</span>
               {statusWo.dimuat&&woBuka.wo_id!=null&&<span className={"arf-lc "+(woArchivedMap[woBuka.wo_id]?"merah":"kuning")}>{woArchivedMap[woBuka.wo_id]?"Diarsipkan Penuh":"Sebagian Diarsip - WO masih aktif"}</span>}
               <span className="ket">{woBuka.panels.length} panel diarsipkan</span>
@@ -621,7 +621,7 @@ export function ArsipTab({user,refetchWO}:any){
             {(()=>{
               const q=search.trim().toLowerCase();
               const daftar=woBuka.panels.filter((p)=>!q||String(p.nama||"").toLowerCase().includes(q));
-              if(!daftar.length)return <div className="arf-kosong">Tidak ada panel yang cocok dengan "{search}".</div>;
+              if(!daftar.length)return <div className="arf-kosong vkb-pk">Tidak ada panel yang cocok dengan "{search}".</div>;
               return(
                 <div className="arf-grid">
                   {daftar.map((p)=>{
@@ -649,7 +649,7 @@ export function ArsipTab({user,refetchWO}:any){
             const nDok=dok.milikPanel.length+dok.lainnya.length;
             return(
               <>
-                <div className="arf-kepala">
+                <div className="arf-kepala vkb-pk">
                   <span className="nm">{p.nama}</span>
                   <span className={"arf-lc "+nadaQc(p.qc_status)}>QC: {qi.label}</span>
                   <span className="ket">Progres {p.progress_snapshot??0}% · diarsipkan {p.diarsipkan_oleh||"—"} · {p.diarsipkan_pada?new Date(p.diarsipkan_pada).toLocaleDateString("id-ID"):"—"}</span>
@@ -686,10 +686,10 @@ export function ArsipTab({user,refetchWO}:any){
         ):jalur.folder==="gambar"?(
           (()=>{
             const dok=pisahDokumenPanel(woBuka.wo_id==null?[]:wiList.filter((w:any)=>w.wo_id===woBuka.wo_id),panelBuka);
-            if(!dok.milikPanel.length&&!dok.lainnya.length)return <div className="arf-kosong">Belum ada dokumen gambar teknik untuk panel ini.</div>;
+            if(!dok.milikPanel.length&&!dok.lainnya.length)return <div className="arf-kosong vkb-pk">Belum ada dokumen gambar teknik untuk panel ini.</div>;
             return(<>
               <div className="arf-sub-j">Gambar panel ini</div>
-              {dok.milikPanel.length?daftarDokumen(dok.milikPanel):<div className="arf-kosong">Tidak ada gambar yang judulnya menyebut panel ini.</div>}
+              {dok.milikPanel.length?daftarDokumen(dok.milikPanel):<div className="arf-kosong vkb-pk">Tidak ada gambar yang judulnya menyebut panel ini.</div>}
               {dok.lainnya.length>0&&<>
                 <div className="arf-sub-j">Lainnya <span className="arf-rev-k">(dokumen tingkat WO / judul tidak sesuai pola "Gambar Teknik - Panel N - Nama")</span></div>
                 {daftarDokumen(dok.lainnya)}
@@ -699,9 +699,9 @@ export function ArsipTab({user,refetchWO}:any){
         ):(
           (()=>{
             const r=rekapPanel[panelBuka.id];
-            if(!r||r.status==="muat")return <div className="arf-kosong">Memuat rekap permintaan barang...</div>;
+            if(!r||r.status==="muat")return <div className="arf-kosong vkb-pk">Memuat rekap permintaan barang...</div>;
             if(r.status==="galat")return <div role="alert" className="arf-galat">Gagal memuat rekap permintaan barang: {r.pesan} <button className="arfBtn arf-ulang" onClick={()=>muatRekapPanel(panelBuka,true)}>Coba lagi</button></div>;
-            if(!r.items.length)return <div className="arf-kosong">Belum ada permintaan barang yang sudah keluar dari Gudang untuk panel ini.</div>;
+            if(!r.items.length)return <div className="arf-kosong vkb-pk">Belum ada permintaan barang yang sudah keluar dari Gudang untuk panel ini.</div>;
             const t=susunRekapTampil(r.items,r.koreksi,"");
             return(<>
               <div className="arf-rev-k vkb-tirai vkb-tirai-2" style={{marginTop:0,marginBottom:8}}>Barang yang sudah keluar dari Gudang, dikelompokkan per divisi & merk yang dikeluarkan. Klik nama barang untuk riwayat keluarnya.</div>

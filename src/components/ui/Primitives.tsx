@@ -12,8 +12,12 @@ export function PBar({pct,h=6}){
     <div style={{width:`${pct}%`,height:"100%",background:pColor(pct),borderRadius:99,transition:"width .4s"}}/>
   </div>;
 }
+// vkb-pk (penanda permukaan gaya Kaca, styles/gayaKacaBiru.ts PK): sama dgn pemilih atribut lama .erp-card:not([style*="background: rgb"])
+// :not([style*="border: 2px solid rgb(37, 99, 235)"]) - latar warna literal (hex/rgb/hsl diserialisasi jadi rgb) atau garis biru 2px = bukan permukaan.
+const LATAR_WARNA=/^\s*(#|rgb|hsl)/i, GARIS_BIRU=/^\s*2px\s+solid\s+(#2563eb|rgb\(\s*37\s*,\s*99\s*,\s*235\s*\))\s*$/i
 export function Card({children,style={},...rest}:any){
-  return <div className="erp-card" style={{background:"var(--card-bg,#fff)",borderRadius:12,border:"1px solid var(--border-color,#e2e8f0)",
+  const bukanPk=(typeof style?.background==="string"&&LATAR_WARNA.test(style.background))||(typeof style?.border==="string"&&GARIS_BIRU.test(style.border));
+  return <div className={bukanPk?"erp-card":"erp-card vkb-pk"} style={{background:"var(--card-bg,#fff)",borderRadius:12,border:"1px solid var(--border-color,#e2e8f0)",
     padding:16,boxShadow:"0 1px 3px #00000008",...style}} {...rest}>{children}</div>;
 }
 export function Lbl({children}){

@@ -432,7 +432,7 @@ export function KendalaAdmin({ db, user, tertanam = false, petaWo = PETA_KOSONG,
                   {(u === 'u-g' || c.terdekat || diperbarui) && (
                     <div className="kdp-ft">
                       {u === 'u-g' ? (tab === 'done' ? <span /> : <span className="kdp-dl"><i className="ti ti-circle-check" aria-hidden="true" />Tuntas</span>)
-                        : c.terdekat ? <span className="kdp-dl" title={'Deadline terdekat ' + fmtTgl(c.terdekat.target) + (c.terdekat.selesai ? ' (WO selesai)' : '')}><i className="ti ti-calendar-event" aria-hidden="true" />Terdekat {tglPendek(c.terdekat.target)}{hari == null ? '' : hari < 0 ? ` · lewat ${-hari} hr` : ` · H-${hari}`}</span>
+                        : c.terdekat ? <span className="kdp-dl" title={'Deadline terdekat ' + fmtTgl(c.terdekat.target) + (c.terdekat.selesai ? ' (WO selesai)' : '')}><i className="ti ti-calendar-event" aria-hidden="true" />{c.nomorWo.length > 1 ? 'Terdekat ' : ''}{tglPendek(c.terdekat.target)}{hari == null ? '' : hari < 0 ? ` · lewat ${-hari} hr` : ` · H-${hari}`}</span>
                           : <span />}
                       {diperbarui && <span className="kdp-upd">Diperbarui {fmtWaktuIso(diperbarui)}</span>}
                     </div>

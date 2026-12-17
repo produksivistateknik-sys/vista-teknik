@@ -17,7 +17,7 @@ export function ProyekLuarKartu({ l, hari, kalimat, foto, lencana, onBuka }: {
   const dc = (DIVISI_CONFIG as any)[l.divisi]
   const pembuat = l.dibuat_oleh || l.operator_nama || '-'
   return (
-    <button type="button" onClick={onBuka} className="plx-kartu vkb-kartu"
+    <button type="button" onClick={onBuka} className="plx-kartu vkb-kartu vkb-pk"
       style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'left', width: '100%', minWidth: 0,
         padding: '14px 14px 12px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', color: 'var(--text-primary,#1e293b)',
         background: 'var(--pl-kartu)', border: '1px solid var(--border-color,#e2e8f0)', borderTop: `4px solid ${st.garis}`,

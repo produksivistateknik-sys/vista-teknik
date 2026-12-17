@@ -32,8 +32,8 @@ export function RiwayatLaporan({ db, user, laporanId, onBerubah }: { db: any; us
     <section>
       <div className="lo-hint" style={{ marginBottom: 10 }}>Semua perubahan laporan ini oleh siapa pun - permanen, tidak bisa dihapus. “Kembalikan” memulihkan isi sebelum perubahan itu (ikut tercatat di sini).</div>
       {galat && <div className="lo-err">{galat} <button className="loBtn lnk" type="button" onClick={muat}>Coba lagi</button></div>}
-      {!baris ? <div className="lo-meta">Memuat riwayat…</div> : !baris.length ? <div className="lo-empty">Belum ada riwayat.</div> : (
-        <div className="lo-card" style={{ gap: 0, padding: 0 }}>
+      {!baris ? <div className="lo-meta">Memuat riwayat…</div> : !baris.length ? <div className="lo-empty vkb-pk">Belum ada riwayat.</div> : (
+        <div className="lo-card vkb-pk" style={{ gap: 0, padding: 0 }}>
           {baris.map((r) => (
             <div key={r.id} className="lo-row wrap" style={{ alignItems: 'flex-start', padding: '9px 12px', borderBottom: '1px solid var(--lo-line)' }}>
               <div style={{ flex: '1 1 320px', minWidth: 0 }}>

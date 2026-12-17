@@ -147,7 +147,7 @@ export function TaskMonitoring({woData,rawData,livePanelTypes}:{woData:any[],raw
             </Card>
           </div>
 
-          <div className="vkb-kartu" style={{overflowX:"auto" as const,overflowY:"auto" as const,maxHeight:"60vh",border:"1px solid #e2e8f0",borderRadius:10}}>
+          <div className="vkb-kartu vkb-pk" style={{overflowX:"auto" as const,overflowY:"auto" as const,maxHeight:"60vh",border:"1px solid #e2e8f0",borderRadius:10}}>
             <table style={{borderCollapse:"collapse" as const,fontSize:11,minWidth:900,width:"100%"}}>
               <thead>
                 <tr style={{background:"#1e3a5f"}}>

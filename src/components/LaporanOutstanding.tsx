@@ -277,7 +277,7 @@ export function LaporanOutstanding({ db, user }: { db: any; user: any }) {
   return (
     <div className="lo" ref={akar} onFocusCapture={lb.onFokus} onBlurCapture={lb.onLepas}>
       <style>{CSS}</style>
-      <div className="lo-top">
+      <div className="lo-top vkb-pk">
         <div>
           <h1>Laporan Outstanding</h1>
           <div className="lo-sub">{header && draf ? <>Laporan bersama {tglPanjang(draf.tanggal)} · disusun {waktuWib(draf.dibuatPada)} · dibuat {header.dibuat_oleh}{header.diperbarui_oleh ? ` · terakhir diubah ${header.diperbarui_oleh}${header.diperbarui_pada ? ', ' + waktuWib(header.diperbarui_pada) : ''}` : ''}</> : lb.memuat ? 'Memuat laporan…' : lama ? `Tidak ada laporan untuk ${tglPanjang(tanggal)}.` : 'Belum ada laporan hari ini. Klik “Buat laporan” untuk menyusun dari data terbaru.'}</div>
@@ -297,7 +297,7 @@ export function LaporanOutstanding({ db, user }: { db: any; user: any }) {
         </div>
       </div>
       {lama && <div className="lo-lama">⚠ Laporan tanggal lama · {tglPanjang(tanggal)} - perubahan tetap tersimpan & tercatat di riwayat. <button className="loBtn lnk" type="button" onClick={() => setTanggal(hariIni)}>Buka laporan hari ini</button></div>}
-      <div className={'lo-warn' + (lb.status === 'gagal' ? ' bad' : '')} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className={'lo-warn vkb-pk' + (lb.status === 'gagal' ? ' bad' : '')} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <span className={'lo-st ' + lb.status}>{LABEL_STATUS[lb.status]}</span>
         <span style={{ flex: 1 }}>{lb.status === 'gagal' ? lb.galatSimpan : 'Laporan bersama: tersimpan otomatis di server dan langsung terlihat oleh semua admin. Tidak mengubah data WO, panel, progres, atau kendala.'}</span>
       </div>
@@ -313,8 +313,8 @@ export function LaporanOutstanding({ db, user }: { db: any; user: any }) {
       </div>}
       {(galat || lb.galatMuat) && <div className="lo-err">{galat || lb.galatMuat} <button className="loBtn lnk" type="button" onClick={() => (galat ? buat() : lb.muat())}>Coba lagi</button></div>}
 
-      {!draf ? <div className="lo-empty">{lb.memuat ? 'Memuat…' : lama ? 'Tidak ada laporan untuk tanggal ini.' : 'Belum ada laporan hari ini.'}</div> : <>
-        <div className="lo-tabs" role="tablist">
+      {!draf ? <div className="lo-empty vkb-pk">{lb.memuat ? 'Memuat…' : lama ? 'Tidak ada laporan untuk tanggal ini.' : 'Belum ada laporan hari ini.'}</div> : <>
+        <div className="lo-tabs vkb-pk" role="tablist">
           <button className="loBtn" role="tab" type="button" aria-selected={tab === 'susun'} onClick={() => setTab('susun')}>Susun &amp; edit{jumlahNonOtomatis > 0 && <span className="lo-badge">{jumlahNonOtomatis} manual/arsip</span>}</button>
           <button className="loBtn" role="tab" type="button" aria-selected={tab === 'berkop'} onClick={() => setTab('berkop')}>Tampilan berkop</button>
           <button className="loBtn" role="tab" type="button" aria-selected={tab === 'wa'} onClick={() => setTab('wa')}>Teks WhatsApp{diedit && <span className="lo-badge">Diedit</span>}</button>
@@ -322,7 +322,7 @@ export function LaporanOutstanding({ db, user }: { db: any; user: any }) {
         </div>
 
         {tab === 'susun' && <section>
-          <div className="lo-row wrap" style={{ marginBottom: 10, alignItems: 'flex-start' }}>
+          <div className="lo-row wrap vkb-pk" style={{ marginBottom: 10, alignItems: 'flex-start' }}>
             <div className="lo-hint">Edit teks, hapus, atau urutkan ulang. Centang = selesai hari ini (✅). Baris pekerjaan/kendala yang dibiarkan kosong menjadi garis tulis tangan di tampilan berkop/PDF (tidak ditulis di teks WhatsApp). Entri <b>Manual</b> dan <b>Arsip</b> hanya ada di laporan ini dan tidak mengubah data WO atau panel. Catatan di luar proyek dan Prioritas ada di bawah.
               <label className="lo-row" data-b={ID_HEADER} style={{ marginTop: 6, cursor: 'pointer', color: 'var(--lo-fg)' }}>
                 <input className="chk" type="checkbox" checked={draf.tampilTeratasi !== false} onChange={(e) => ubah((d) => ({ ...d, tampilTeratasi: e.target.checked }))} />
@@ -338,9 +338,9 @@ export function LaporanOutstanding({ db, user }: { db: any; user: any }) {
           {picker && <PemilihArsip picker={picker} setPicker={setPicker} sudahAda={sudahAda} onMasuk={masukkanArsip} />}
           {aturMain && <KomponenMainPengaturan db={db} user={user} onTutup={() => setAturMain(false)} />}
 
-          {draf.proyek.length === 0 && <div className="lo-empty">Belum ada proyek. Klik “+ Tambah proyek” atau “Ambil dari arsip”.</div>}
+          {draf.proyek.length === 0 && <div className="lo-empty vkb-pk">Belum ada proyek. Klik “+ Tambah proyek” atau “Ambil dari arsip”.</div>}
           {draf.proyek.map((p, pi) => (
-            <div className="lo-card" key={p.id} data-b={p.id}>
+            <div className="lo-card vkb-pk" key={p.id} data-b={p.id}>
               <div className="lo-row">
                 <Src s={p.src} />
                 <input className="inp nm" placeholder="NAMA PROYEK / WO" value={p.nama} onChange={(e) => setP(pi, (x) => ({ ...x, nama: e.target.value.toUpperCase() }))} />
@@ -405,7 +405,7 @@ export function LaporanOutstanding({ db, user }: { db: any; user: any }) {
           ))}
 
           <div className="lo-sec">Catatan (di luar proyek)</div>
-          <div className="lo-card">
+          <div className="lo-card vkb-pk">
             <div className="lo-meta">Kebutuhan umum di luar WO (beli material, sewa alat, pengiriman). Tampil di bagian “NOTE :” teks WhatsApp.</div>
             {draf.catatan.map((c, ci) => (
               <div className="lo-row" key={c.id} data-b={c.id}>
@@ -422,7 +422,7 @@ export function LaporanOutstanding({ db, user }: { db: any; user: any }) {
           <div className="lo-sec">Prioritas Pengerjaan Minggu Ini</div>
           <div className="lo-meta" style={{ marginBottom: 6 }}>Draf otomatis dari Raw Schedule Senin–Sabtu minggu ini (panel yang punya pekerjaan belum selesai), urut deadline terdekat. Bisa diedit.</div>
           {draf.prioritas.map((r, ri) => (
-            <div className="lo-card" key={r.id} data-b={r.id}>
+            <div className="lo-card vkb-pk" key={r.id} data-b={r.id}>
               <div className="lo-row">
                 <input className="inp nm" value={r.nama} placeholder="NAMA PROYEK" onChange={(e) => ubah((d) => ({ ...d, prioritas: d.prioritas.map((v, i) => (i === ri ? { ...v, nama: e.target.value.toUpperCase() } : v)) }))} />
                 <button className="loBtn ib" type="button" title="Naik" onClick={() => ubah((d) => ({ ...d, prioritas: geser(d.prioritas, ri, -1) }))}>↑</button>
@@ -450,7 +450,7 @@ export function LaporanOutstanding({ db, user }: { db: any; user: any }) {
         {tab === 'riwayat' && header && <RiwayatLaporan db={db} user={user} laporanId={header.id} onBerubah={lb.muat} />}
 
         {tab === 'wa' && <section className="lo-wa">
-          <div className="lo-row wrap" style={{ marginBottom: 10, alignItems: 'flex-start' }}>
+          <div className="lo-row wrap vkb-pk" style={{ marginBottom: 10, alignItems: 'flex-start' }}>
             <div className="lo-hint">Bisa diedit langsung sebelum disalin - satu teks bersama utk semua admin (terakhir menang, versi sebelumnya di riwayat). Selama belum diedit, teks ini mengikuti penyusun. Setelah diedit, perubahan di penyusun tidak menimpa teks ini; pakai “Buat ulang teks”. Tempel ke grup <b>Perencanaan Vista</b>.</div>
             <div className="lo-act">
               <button className="loBtn" type="button" onClick={buatUlangTeks} disabled={!diedit && teksWa === formatTeksWhatsApp(draf)}>Buat ulang teks</button>
@@ -472,7 +472,7 @@ function PemilihArsip({ picker, setPicker, sudahAda, onMasuk }: {
   const grup = picker.grup.map((g) => ({ ...g, panels: g.panels.filter(tampil) })).filter((g) => g.panels.length)
   const toggle = (id: number) => setPicker((s: any) => { const pilih = new Set(s.pilih); if (pilih.has(id)) pilih.delete(id); else pilih.add(id); return { ...s, pilih } })
   return (
-    <div className="lo-picker">
+    <div className="lo-picker vkb-pk">
       <div className="lo-row wrap" style={{ justifyContent: 'space-between' }}>
         <b style={{ fontSize: 14 }}>Ambil dari arsip (60 hari terakhir)</b>
         <label className="lo-row" style={{ fontSize: 13, cursor: 'pointer' }}>
@@ -609,7 +609,7 @@ function PratinjauBerkop({ draf, bentrok, onUbah, fokusBagian, lepasBagian }: {
   }
   return (
     <section>
-      <div className="lo-row wrap" style={{ marginBottom: 10, alignItems: 'flex-start' }}>
+      <div className="lo-row wrap vkb-pk" style={{ marginBottom: 10, alignItems: 'flex-start' }}>
         <div className="lo-hint">Pratinjau dokumen berkop - <b>klik teks untuk mengedit langsung</b> (nama proyek/panel, pekerjaan, kendala, catatan; Enter = selesai). Tersimpan otomatis ke laporan bersama. Kop penuh di halaman 1, kop ringkas di halaman berikutnya. Untuk PDF: klik “Cetak / Simpan PDF”, lalu pilih <b>Simpan sebagai PDF</b>.</div>
         <div className="lo-act"><button className="loBtn pri" type="button" onClick={() => cetakLaporanBerkop(draf)}>Cetak / Simpan PDF</button></div>
       </div>

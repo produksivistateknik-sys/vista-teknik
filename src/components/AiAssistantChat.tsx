@@ -136,7 +136,7 @@ export function AiAssistantChat() {
         </div>
       </div>
 
-      <div className="vkb-kartu" style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--card-bg,#fff)', border: '0.5px solid var(--border-color,#e5e8ed)', borderRadius: 12, overflow: 'hidden' }}>
+      <div className="vkb-kartu vkb-pk" style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--card-bg,#fff)', border: '0.5px solid var(--border-color,#e5e8ed)', borderRadius: 12, overflow: 'hidden' }}>
         <div ref={bodyRef} style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           {displayMsgs.length === 0 && (
             <div style={{ textAlign: 'center', color: '#94a3b8', marginTop: 40 }}>

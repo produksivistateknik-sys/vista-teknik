@@ -331,13 +331,13 @@ export function InventarisMaintenanceTab({ user }: any) {
       {laci && <LaciNotif db={db} user={user} perlu={notif.perlu} galat={notif.galat} onTutup={() => setLaci(false)} onLihat={lihatNotif} onBerubah={() => { notif.muat(); muat() }} />}
       {galatMuat && <div className="iv-err">{galatMuat}</div>}
       <div className="iv-sum">
-        <button type="button" aria-pressed={tab === 'maintenance' && fKon === 'terlambat'} onClick={() => tab === 'maintenance' && fKon === 'terlambat' ? setFKon('semua') : gantiTab('maintenance', 'terlambat')}><b style={{ color: '#b91c1c' }}>{cnt.terlambat}</b><span>jadwal terlambat</span></button>
-        <button type="button" aria-pressed={tab === 'maintenance' && fKon === 'segera'} onClick={() => tab === 'maintenance' && fKon === 'segera' ? setFKon('semua') : gantiTab('maintenance', 'segera')}><b style={{ color: '#a15c07' }}>{cnt.segera}</b><span>jatuh tempo ≤ 2 hari</span></button>
-        <button type="button" aria-pressed={tab === 'inventaris' && fKon === KONDISI_RUSAK} onClick={() => tab === 'inventaris' && fKon === KONDISI_RUSAK ? setFKon('semua') : bukaRusak()}><b style={{ color: '#6d28d9' }}>{cnt.rusak}</b><span>kerusakan aktif</span></button>
-        {cnt.baru > 0 && <button type="button" aria-pressed={tab === 'inventaris' && fKon === 'baru_operator'} onClick={() => tab === 'inventaris' && fKon === 'baru_operator' ? setFKon('semua') : gantiTab('inventaris', 'baru_operator')}><b style={{ color: '#1d4ed8' }}>{cnt.baru}</b><span>barang baru dari operator</span></button>}
+        <button type="button" className="vkb-pk" aria-pressed={tab === 'maintenance' && fKon === 'terlambat'} onClick={() => tab === 'maintenance' && fKon === 'terlambat' ? setFKon('semua') : gantiTab('maintenance', 'terlambat')}><b style={{ color: '#b91c1c' }}>{cnt.terlambat}</b><span>jadwal terlambat</span></button>
+        <button type="button" className="vkb-pk" aria-pressed={tab === 'maintenance' && fKon === 'segera'} onClick={() => tab === 'maintenance' && fKon === 'segera' ? setFKon('semua') : gantiTab('maintenance', 'segera')}><b style={{ color: '#a15c07' }}>{cnt.segera}</b><span>jatuh tempo ≤ 2 hari</span></button>
+        <button type="button" className="vkb-pk" aria-pressed={tab === 'inventaris' && fKon === KONDISI_RUSAK} onClick={() => tab === 'inventaris' && fKon === KONDISI_RUSAK ? setFKon('semua') : bukaRusak()}><b style={{ color: '#6d28d9' }}>{cnt.rusak}</b><span>kerusakan aktif</span></button>
+        {cnt.baru > 0 && <button type="button" className="vkb-pk" aria-pressed={tab === 'inventaris' && fKon === 'baru_operator'} onClick={() => tab === 'inventaris' && fKon === 'baru_operator' ? setFKon('semua') : gantiTab('inventaris', 'baru_operator')}><b style={{ color: '#1d4ed8' }}>{cnt.baru}</b><span>barang baru dari operator</span></button>}
       </div>
-      <div className="iv-tabs" role="tablist">{TABS.map(([t, l]) => <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => gantiTab(t)}>{l}<i>{tampil(t).length}</i></button>)}</div>
-      <div className="iv-bar">
+      <div className="iv-tabs vkb-pk" role="tablist">{TABS.map(([t, l]) => <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => gantiTab(t)}>{l}<i>{tampil(t).length}</i></button>)}</div>
+      <div className="iv-bar vkb-pk">
         <select value={fKon} onChange={e => { setFKon(e.target.value); setBuka(null) }} aria-label="Filter">{OPSI_FILTER[tab].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <input type="text" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari nomor, nama, PIC…" />
         {<label className="iv-mute" style={{ display: 'flex', gap: 4, alignItems: 'center' }}><input type="checkbox" checked={nonaktif} onChange={e => setNonaktif(e.target.checked)} />termasuk nonaktif</label>}

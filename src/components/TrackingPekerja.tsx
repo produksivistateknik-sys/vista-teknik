@@ -447,7 +447,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
       </div>}
       </div>
       {/* Filter bar */}
-      <div className="vkb-bilah" style={{background:"var(--card-bg,#fff)",borderRadius:10,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px",marginBottom:12,display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center"}}>
+      <div className="vkb-bilah vkb-pk" style={{background:"var(--card-bg,#fff)",borderRadius:10,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px",marginBottom:12,display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center"}}>
         <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Cari nama pekerja..."
           style={{height:28,padding:"0 10px",border:"1px solid #e2e8f0",borderRadius:7,fontSize:11,background:"var(--input-bg,#f8fafc)",outline:"none",color:"var(--text-primary,#1e293b)",fontFamily:"inherit",width:200}}/>
         <div style={{display:"flex",alignItems:"center",gap:6,fontSize:11,color:"#64748b"}}>
@@ -575,7 +575,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
         const stats=getStatsPekerja(selPekerja.id);
         const rekap=getRekapPerTanggal(selPekerja.id);
         return(
-          <div className="vkb-kartu" style={{background:"#fff",borderRadius:12,border:"1.5px solid #bfdbfe",overflow:"hidden"}}>
+          <div className="vkb-kartu vkb-pk" style={{background:"#fff",borderRadius:12,border:"1.5px solid #bfdbfe",overflow:"hidden"}}>
             {/* Header pekerja */}
             <div style={{background:"linear-gradient(135deg,#1e3a8a,#2563eb)",padding:"14px 18px",display:"flex",alignItems:"center",gap:12,justifyContent:"space-between",flexWrap:"wrap" as const}}>
               <div style={{display:"flex",alignItems:"center",gap:12}}>

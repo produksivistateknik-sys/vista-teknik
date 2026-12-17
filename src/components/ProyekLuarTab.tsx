@@ -246,7 +246,7 @@ export function ProyekLuarTab({pantau,namaAdmin}:{pantau?:PantauProyekLuar;namaA
             toast:tampilToast,
           }}/>
       ):(<>
-      <div className="vkb-bilah" style={{display:"flex",gap:10,marginBottom:12,flexWrap:"wrap"}}>
+      <div className="vkb-bilah vkb-pk" style={{display:"flex",gap:10,marginBottom:12,flexWrap:"wrap"}}>
         <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari nama proyek / lokasi / operator..." aria-label="Cari proyek"
           style={selStyle({flex:"2 1 200px"})}/>
         <select value={filterDivisi} onChange={e=>setFilterDivisi(e.target.value)} style={selStyle({cursor:"pointer",flex:"1 1 140px"})} aria-label="Filter divisi">
