@@ -538,9 +538,9 @@ export function WoDigitalTab({user,livePanelTypes}:{user?:any;livePanelTypes?:an
       )}
 
       {loading?(
-        <div style={{textAlign:"center",padding:40,color:"#94a3b8"}}>Memuat data...</div>
+        <div className="vkb-tirai" style={{textAlign:"center",padding:40,color:"#94a3b8"}}>Memuat data...</div>
       ):filteredWo.length===0?(
-        <div style={{textAlign:"center",padding:40,color:"#94a3b8"}}>Belum ada WO aktif.</div>
+        <div className="vkb-tirai" style={{textAlign:"center",padding:40,color:"#94a3b8"}}>Belum ada WO aktif.</div>
       ):(
         <div style={{display:"flex",flexDirection:"column",gap:10}}>
           {filteredWo.map(w=>{
@@ -555,7 +555,7 @@ export function WoDigitalTab({user,livePanelTypes}:{user?:any;livePanelTypes?:an
             const panelCount=panelsAll.filter((p:any)=>p.wo_id===w.id).length;
             return(
               <Card key={w.id} style={{padding:0,overflow:"hidden",borderLeft:`3px solid ${st.color}`}}>
-                <div style={{padding:"14px 16px",display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:8,alignItems:"center",
+                <div className="vkb-kepala-kartu" style={{padding:"14px 16px",display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:8,alignItems:"center",
                   cursor:"pointer",background:isExp?"#f8faff":"var(--card-bg,#fff)",borderBottom:isExp?"1px solid var(--border-color,#e2e8f0)":"none"}}
                   onClick={()=>setExpandedWo(prev=>({...prev,[w.id]:!prev[w.id]}))}>
                   <div style={{display:"flex",alignItems:"center",gap:10,flex:1,minWidth:0}}>

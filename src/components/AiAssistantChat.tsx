@@ -130,13 +130,13 @@ export function AiAssistantChat() {
         <div style={{ width: 36, height: 36, borderRadius: 9, background: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           <i className="ti ti-sparkles" style={{ fontSize: 19, color: '#2563eb' }} />
         </div>
-        <div>
+        <div className="vkb-tirai vkb-tirai-2">
           <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary,#1e293b)' }}>AI Assistant</div>
           <div style={{ fontSize: 11, color: '#94a3b8' }}>v1 · read-only · tanya apa aja soal kondisi produksi</div>
         </div>
       </div>
 
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--card-bg,#fff)', border: '0.5px solid var(--border-color,#e5e8ed)', borderRadius: 12, overflow: 'hidden' }}>
+      <div className="vkb-kartu vkb-pk" style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--card-bg,#fff)', border: '0.5px solid var(--border-color,#e5e8ed)', borderRadius: 12, overflow: 'hidden' }}>
         <div ref={bodyRef} style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           {displayMsgs.length === 0 && (
             <div style={{ textAlign: 'center', color: '#94a3b8', marginTop: 40 }}>

@@ -284,7 +284,7 @@ export function OutstandingView({ woData, rawData, setRawData, renhar, setRenhar
   const thStyle: any = { padding: '7px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: .3, borderBottom: '2px solid #e2e8f0', whiteSpace: 'nowrap' }
 
   const renderTable = (title: string, color: string, list: any[]) => (
-    <div style={{ flex: 1, minWidth: 380, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden' }}>
+    <div className="vkb-kartu vkb-pk" style={{ flex: 1, minWidth: 380, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden' }}>
       <div style={{ padding: '10px 14px', background: color + '12', borderBottom: `2px solid ${color}33`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={{ fontWeight: 800, fontSize: 12.5, color, textTransform: 'uppercase' as const, letterSpacing: .3 }}>{title} {subProses}</span>
         <span style={{ fontSize: 11, fontWeight: 700, color, background: '#fff', borderRadius: 20, padding: '2px 9px' }}>{list.length}</span>
@@ -339,7 +339,7 @@ export function OutstandingView({ woData, rawData, setRawData, renhar, setRenhar
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 6, marginBottom: 14, borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap' as const, paddingBottom: 4 }}>
+      <div className="vkb-bilah vkb-pk" style={{ display: 'flex', gap: 6, marginBottom: 14, borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap' as const, paddingBottom: 4 }}>
         {SUBTAB_OUTSTANDING.map((pr: string) => {
           const pc = PROSES_COLOR[pr] || '#64748b'
           const active = subProses === pr
@@ -353,7 +353,7 @@ export function OutstandingView({ woData, rawData, setRawData, renhar, setRenhar
         })}
       </div>
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' as const, alignItems: 'center' }}>
+      <div className="vkb-bilah vkb-pk" style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' as const, alignItems: 'center' }}>
         <div style={{ position: 'relative' as const }}>
           <button onClick={() => setProyekDropdownOpen(!proyekDropdownOpen)} style={{ padding: '4px 10px', borderRadius: 8, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 11, fontWeight: 600, color: '#475569', cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}>
             {filterProyek.length === 0 ? 'Semua Proyek' : `${filterProyek.length} Proyek dipilih`}

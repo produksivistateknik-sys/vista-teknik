@@ -974,7 +974,7 @@ ${kop.body}
       {/* Banner header (14 Sep 2026, ikut gaya Quality Center/LaporanQCView.tsx - gradient biru +
           icon box + judul/deskripsi dinamis per tab + lingkaran dekoratif). Counter "X menunggu"
           fungsi lama TETAP ada, cuma dipindah ke dalam banner di sisi kanan. */}
-      <div style={{ position: 'relative', overflow: 'hidden', background: 'linear-gradient(135deg,#eff6ff,#dbeafe)', border: '1px solid #bfdbfe', borderRadius: 14, padding: '20px 24px', marginBottom: 18, display: 'flex', alignItems: 'center', gap: 16 }}>
+      <div className="vkb-kartu vkb-pk vkb-hero" style={{ position: 'relative', overflow: 'hidden', background: 'linear-gradient(135deg,#eff6ff,#dbeafe)', border: '1px solid #bfdbfe', borderRadius: 14, padding: '20px 24px', marginBottom: 18, display: 'flex', alignItems: 'center', gap: 16 }}>
         <div style={{ width: 56, height: 56, borderRadius: 14, background: '#1d4ed8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 4px 12px #1d4ed84d', zIndex: 1 }}>
           <i className="ti ti-clipboard-list" style={{ fontSize: 28, color: '#fff' }} />
         </div>
@@ -1000,7 +1000,7 @@ ${kop.body}
         <div style={{ position: 'absolute', right: 60, bottom: -40, width: 100, height: 100, borderRadius: '50%', background: '#1d4ed812' }} />
       </div>
 
-      <div style={{ display: 'flex', gap: 6, marginBottom: 16, borderBottom: '1.5px solid var(--border-color,#e2e8f0)' }}>
+      <div className="vkb-bilah vkb-pk" style={{ display: 'flex', gap: 6, marginBottom: 16, borderBottom: '1.5px solid var(--border-color,#e2e8f0)' }}>
         {/* Badge jumlah pending di label tab (16 Sep 2026) - items.length/koreksiList.length UDAH
             di-fetch + realtime-subscribe dari mount (independen dari viewMode aktif, lihat
             useEffect fetchData/fetchKoreksi di atas), jadi badge ini akurat real-time TANPA query
@@ -1033,7 +1033,7 @@ ${kop.body}
         rekapWo ? (
           <div>
             <style>{PERMINTAAN_TABEL_CSS}</style>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="vkb-bilah vkb-pk" style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
               <Btn color="#94a3b8" outline onClick={() => setRekapWoId(null)}>← Ganti WO</Btn>
               <Btn color="#1d4ed8" onClick={openPrintWindow} disabled={rekapMenyiapkanCetak || rekapLoading}>{rekapMenyiapkanCetak ? 'Menyiapkan...' : '🖨️ Print Rekap'}</Btn>
               <label className="rekap-cek">
@@ -1056,7 +1056,7 @@ ${kop.body}
                 besar di tengah, tanggal cetak kecil muted di bawahnya, garis pemisah halus sebelum
                 tabel. Warna header tabel di bawah (#1e3a8a) SAMA PERSIS dgn thS di RencanaHarian.tsx
                 (tabel BUSBAR/Renhar) - biar konsisten satu tema warna di seluruh aplikasi. */}
-            <div style={{ textAlign: 'center', padding: '18px 16px 16px', marginBottom: 0, borderBottom: '2px solid #1e3a8a' }}>
+            <div className="vkb-kartu vkb-pk vkb-kop" style={{ textAlign: 'center', padding: '18px 16px 16px', marginBottom: 0, borderBottom: '2px solid #1e3a8a' }}>
               <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600, letterSpacing: 0.4, textTransform: 'uppercase' }}>{rekapWo.proyek}</div>
               <div style={{ fontSize: 22, fontWeight: 800, color: '#1e293b', marginTop: 2 }}>
                 WO {rekapWo.wo}{rekapScopePanelId ? ` — ${rekapPanelsInWo.find((p: any) => p.id === rekapScopePanelId)?.nama || ''}` : ` (gabungan ${rekapPanelsInWo.length} panel)`}
@@ -1091,9 +1091,9 @@ ${kop.body}
               )
             })()}
             {rekapLoading ? (
-              <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Memuat...</div>
+              <div className="vkb-tirai" style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Memuat...</div>
             ) : rekapRowsDisplayed.length === 0 && rekapRowsFull.length === 0 && rekapTanpaRincian.some(t => !rekapScopePanelId || t.panel_id === rekapScopePanelId) ? null : rekapRowsDisplayed.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+              <div className="vkb-kartu vkb-pk" style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
                 <i className="ti ti-package-off" style={{ fontSize: 36, display: 'block', marginBottom: 10 }} />
                 <div style={{ fontWeight: 700, color: '#1e293b', marginBottom: 4 }}>
                   {rekapRowsFull.length === 0 ? 'Belum ada item' : 'Tidak ada item yang cocok dengan pencarian'}
@@ -1118,7 +1118,7 @@ ${kop.body}
           </div>
         ) : (
           <div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#475569', marginBottom: 8, cursor: 'pointer' }}>
+            <label className="vkb-tirai" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#475569', marginBottom: 8, cursor: 'pointer' }}>
               <input type="checkbox" checked={rekapTampilArsip} onChange={(e: any) => setRekapTampilArsip(e.target.checked)} data-rekap-arsip />
               Tampilkan WO &amp; panel arsip{rekapWoArsip === null ? ' (memuat...)' : ''}
             </label>
@@ -1126,14 +1126,14 @@ ${kop.body}
               onChange={(e: any) => setRekapWoSearch(e.target.value)}
               style={{ width: '100%', boxSizing: 'border-box', height: 36, padding: '0 12px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12.5, fontWeight: 500, color: '#1e293b', fontFamily: 'inherit', outline: 'none', marginBottom: 14 }} />
             {rekapWoFiltered.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+              <div className="vkb-kartu vkb-pk" style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
                 <i className="ti ti-folder-x" style={{ fontSize: 36, display: 'block', marginBottom: 10 }} />
                 WO tidak ditemukan.
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {rekapWoFiltered.map((w: any) => (
-                  <button key={w.id} onClick={() => setRekapWoId(w.id)}
+                  <button key={w.id} className="vkb-kartu vkb-pk" onClick={() => setRekapWoId(w.id)}
                     style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderRadius: 12, border: '1px solid #e2e8f0', background: '#fff', cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
                     <div style={{ width: 38, height: 38, borderRadius: 10, background: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                       <i className="ti ti-folder" style={{ fontSize: 18, color: '#2563eb' }} />
@@ -1151,7 +1151,7 @@ ${kop.body}
       ) : viewMode === 'riwayat' ? (
         <div>
           <style>{PERMINTAAN_TABEL_CSS}</style>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
+          <div className="vkb-bilah vkb-pk" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
             <input type="date" value={riwayatTanggal} onChange={(e: any) => setRiwayatTanggal(e.target.value)}
               style={{ height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12.5, fontWeight: 600, color: '#1e293b', fontFamily: 'inherit' }} />
             <input type="text" placeholder="🔍 Cari nama komponen, proyek, panel, operator..." value={riwayatSearch}
@@ -1179,9 +1179,9 @@ ${kop.body}
           </div>
 
           {riwayatLoading ? (
-            <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Memuat...</div>
+            <div className="vkb-tirai" style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Memuat...</div>
           ) : riwayatDivisiKeys.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+            <div className="vkb-kartu vkb-pk" style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
               <i className="ti ti-history-toggle" style={{ fontSize: 36, display: 'block', marginBottom: 10 }} />
               {/* (18 Nov 2026) bedakan "tanggal ini kosong" dari "tersaring habis oleh filter divisi" */}
               {riwayatFiltered.length > 0 ? <>
@@ -1274,9 +1274,9 @@ ${kop.body}
         </div>
       ) : viewMode === 'koreksi' ? (
         loadingKoreksi ? (
-          <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Memuat...</div>
+          <div className="vkb-tirai" style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Memuat...</div>
         ) : koreksiDivisiKeys.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+          <div className="vkb-kartu vkb-pk" style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
             <i className="ti ti-circle-check" style={{ fontSize: 36, display: 'block', marginBottom: 10, color: '#16a34a' }} />
             <div style={{ fontWeight: 700, color: '#1e293b', marginBottom: 4 }}>Tidak ada pengajuan koreksi</div>
             <div style={{ fontSize: 12 }}>Pengajuan koreksi qty dari Gudang (kalau ada salah input) akan muncul di sini.</div>
@@ -1284,7 +1284,7 @@ ${kop.body}
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {koreksiDivisiKeys.map(divisi => (
-              <div key={divisi}>
+              <div key={divisi} className="vkb-kartu vkb-pk vkb-kartu-isi">
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: .4, marginBottom: 8 }}>
                   {DIVISI_LABEL[divisi] || divisi} <span style={{ color: '#cbd5e1' }}>({koreksiGrouped[divisi].length})</span>
                 </div>
@@ -1351,9 +1351,9 @@ ${kop.body}
           </div>
         )
       ) : loading ? (
-        <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Memuat...</div>
+        <div className="vkb-tirai" style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Memuat...</div>
       ) : items.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+        <div className="vkb-kartu vkb-pk" style={{ textAlign: 'center', padding: 50, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
           <i className="ti ti-circle-check" style={{ fontSize: 36, display: 'block', marginBottom: 10, color: '#16a34a' }} />
           <div style={{ fontWeight: 700, color: '#1e293b', marginBottom: 4 }}>Tidak ada permintaan menunggu</div>
           <div style={{ fontSize: 12 }}>Semua permintaan sudah diproses. Permintaan baru dari operator akan muncul di sini.</div>
@@ -1364,7 +1364,7 @@ ${kop.body}
         // Semua aksi memanggil tulisSetujui/tulisTolak (penjaga status Tahap 2a) - tidak ada jalur tulis baru.
         <div>
           <style>{PERMINTAAN_TABEL_CSS}</style>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+          <div className="vkb-bilah vkb-pk" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
             <input type="text" className="pbt-cari" placeholder="🔍 Cari nama komponen, proyek, panel, operator, WO..." value={menungguCari}
               onChange={(e) => setMenungguCari(e.target.value)}
               style={{ flex: '1 1 220px', minWidth: 180, padding: '0 12px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12.5, fontWeight: 500, color: '#1e293b', fontFamily: 'inherit', outline: 'none' }} />
@@ -1377,7 +1377,7 @@ ${kop.body}
           </div>
 
           {menungguBlok.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+            <div className="vkb-kartu vkb-pk" style={{ textAlign: 'center', padding: 40, color: '#94a3b8', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
               <div style={{ fontWeight: 700, color: '#1e293b', marginBottom: 4 }}>Tidak ada item untuk filter ini</div>
               <div style={{ fontSize: 12 }}>{items.length} item menunggu di filter lain.</div>
             </div>

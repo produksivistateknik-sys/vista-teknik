@@ -12,7 +12,7 @@ export function JejakPengerjaanSel({ hari }: { hari: HariJejak[] }) {
     <div style={{ marginTop: 4, fontSize: 10, lineHeight: 1.45, color: '#94a3b8', textAlign: 'left' }}>
       {daftar.map((b, i) => <div key={i} style={{ whiteSpace: 'normal' }}>{b}</div>)}
       {(lagi > 0 || buka) && (
-        <button className="jejakBtn" type="button" onClick={() => setBuka((x) => !x)}
+        <button className="jejakBtn vkb-x-2" type="button" onClick={() => setBuka((x) => !x)}
           style={{ background: 'none', border: 0, padding: 0, marginTop: 1, color: '#64748b', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>
           {buka ? 'Ringkas' : `+${lagi} lagi`}
         </button>

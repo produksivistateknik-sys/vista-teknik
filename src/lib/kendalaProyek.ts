@@ -129,3 +129,16 @@ export function sinkronBaruTerbuka(kartu: KartuProyek[], terbuka: ReadonlySet<st
   return { rekam: berubah ? baru : rekam, tandai: [...new Set(tandai)], berubah }
 }
 export const labelBaru = (rekam: RekamBaru, proyek: string, id: number) => !!rekam.get(proyek)?.has(id)
+
+// URGENSI KARTU PROYEK (T10, 17 Des 2026, desain kartu baru) - nama kelas warna kartu dari tenggat terdekat:
+// u-r merah = H <= 2 atau sudah lewat; u-a amber = H 3-7; u-b biru = H >= 8 ATAU tanpa tenggat; u-g hijau = tidak ada kendala belum
+// selesai. hariTenggat = selisih hari ke deadline (pemanggil memakai dateHelpers.daysUntil, sama dgn ChipDeadline/Manajemen WO);
+// null/NaN = tanpa tenggat. Ambang amber 3-7 mengikuti spesifikasi T10 (ChipDeadline tetap 0-7 = MENDESAK, tidak diubah).
+export type KelasUrgensi = 'u-r' | 'u-a' | 'u-b' | 'u-g'
+export function kelasUrgensi(hariTenggat: number | null | undefined, adaBelumSelesai: boolean): KelasUrgensi {
+  if (!adaBelumSelesai) return 'u-g'
+  if (hariTenggat == null || !Number.isFinite(hariTenggat)) return 'u-b'
+  if (hariTenggat <= 2) return 'u-r'
+  if (hariTenggat <= 7) return 'u-a'
+  return 'u-b'
+}

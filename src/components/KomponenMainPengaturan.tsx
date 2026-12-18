@@ -61,7 +61,7 @@ export function KomponenMainPengaturan({ db, user, onTutup }: { db: any; user: a
   }
   const jml = (ks: Bom[]) => ks.filter(isMain).length
   return (
-    <div className="lo-picker">
+    <div className="lo-picker vkb-pk">
       <div className="lo-row wrap" style={{ justifyContent: 'space-between' }}>
         <b style={{ fontSize: 14 }}>Komponen main per jenis panel</b>
         <button className="loBtn" type="button" onClick={onTutup}>Tutup</button>

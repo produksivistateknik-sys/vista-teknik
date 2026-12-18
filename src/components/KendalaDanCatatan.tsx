@@ -6,6 +6,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { TOKEN_KARTU_STATUS } from '../styles/tokenKartuStatus'
 import { ATRIBUT_MOBILE as M } from '../styles/responsif'
+import { TOKEN_KENDALA_KARTU, CSS_KENDALA_SEGMEN } from '../styles/kendalaKartuCss'
 import { bangunPetaWo } from '../lib/petaWo'
 import { woOverall } from '../lib/panelHelpers'
 import { KendalaAdmin } from './KendalaAdmin'
@@ -15,7 +16,7 @@ type Sub = 'kendala' | 'catatan'
 const KUNCI = 'vista_teknik_kendala_subtab'
 const bacaSub = (): Sub => { try { return localStorage.getItem(KUNCI) === 'catatan' ? 'catatan' : 'kendala' } catch { return 'kendala' } }
 
-const CSS = TOKEN_KARTU_STATUS + `
+const CSS = TOKEN_KARTU_STATUS + TOKEN_KENDALA_KARTU + `
 .kdc{display:flex;flex-direction:column;gap:12px;text-align:left;color:var(--text-primary,#1b1f2a)}
 .kdc-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .kdc h1{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:0;color:var(--text-primary,#1b1f2a)}
@@ -30,7 +31,7 @@ const CSS = TOKEN_KARTU_STATUS + `
 /* MODE MOBILE (12 Nov 2026, T2): hanya di bawah html[data-mobile="1"] - subtab 44px & judul ringkas. */
 ${M} .kdc h1{font-size:18px}
 ${M} .kdc .kdc-sub button{height:44px}
-`
+` + CSS_KENDALA_SEGMEN // T10: segmen subtab gaya kartu baru
 
 // woData (9 Nov 2026): WO aktif App (realtime) -> peta nomor WO & deadline utk kartu (persen WO = woOverall, sama dgn notifikasi App).
 // (11 Nov 2026) kedua subtab dipasang sejak menu dibuka (dulu saat pertama dibuka) supaya hitungan "N baru" di tab langsung

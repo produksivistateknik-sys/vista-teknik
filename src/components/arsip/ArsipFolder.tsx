@@ -82,7 +82,7 @@ export type LangkahJalur = { label: string; onBuka?: () => void }
 export function JalurArsip({ langkah }: { langkah: LangkahJalur[] }) {
   return (
     <nav aria-label="Jalur arsip">
-      <ol className="arf-jalur">
+      <ol className="arf-jalur vkb-pk">
         {langkah.map((l, i) => {
           const akhir = i === langkah.length - 1
           return (
@@ -107,7 +107,7 @@ export function KotakFolder({ ikon = 'ti-folder', judul, sub, lencana, nonaktif,
   nonaktif?: boolean; kosong?: boolean; title?: string; onBuka: () => void
 }) {
   return (
-    <button type="button" className={'arf-f arfBtn' + (kosong ? ' kosong' : '')} disabled={nonaktif} title={title} onClick={onBuka}>
+    <button type="button" className={'arf-f arfBtn vkb-pk' + (kosong ? ' kosong' : '')} disabled={nonaktif} title={title} onClick={onBuka}>
       <i className={'ti ' + ikon + ' ik'} aria-hidden="true" />
       <span className="jd">{judul}</span>
       {sub != null && <span className="sb">{sub}</span>}

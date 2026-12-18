@@ -227,5 +227,16 @@ console.log('- tanggal deadline sungguhan (Tahap 2: parse, bukan teks)')
     ['DES 9', 'DES 10', 'BERZONA', 'DES 20 ISO', 'JAN 2027 (D/M)', 'ANEH', 'KOSONG', 'MUSTAHIL'], 'urutan tanggal sungguhan; tidak terbaca/kosong paling bawah (lalu nama)')
 }
 
+console.log('- urgensi kartu (T10: u-r <= 2 / lewat, u-a 3-7, u-b >= 8 / tanpa tenggat, u-g semua selesai)')
+{
+  const u = L.kelasUrgensi
+  sama([0, 1, 2].map((h) => u(h, true)), ['u-r', 'u-r', 'u-r'], 'H-0, H-1, H-2 = merah')
+  sama([-1, -30].map((h) => u(h, true)), ['u-r', 'u-r'], 'sudah lewat = merah')
+  sama([3, 7].map((h) => u(h, true)), ['u-a', 'u-a'], 'H-3, H-7 = amber')
+  sama([8, 400].map((h) => u(h, true)), ['u-b', 'u-b'], 'H-8 ke atas = biru')
+  sama([null, undefined, NaN].map((h) => u(h, true)), ['u-b', 'u-b', 'u-b'], 'tanpa tenggat / tak terbaca = biru')
+  sama([-5, 0, 3, 8, null].map((h) => u(h, false)), ['u-g', 'u-g', 'u-g', 'u-g', 'u-g'], 'semua selesai = hijau apa pun tenggatnya')
+}
+
 console.log(`\nHASIL: ${lulus} lulus, ${gagal} gagal`)
 process.exit(gagal ? 1 : 0)
