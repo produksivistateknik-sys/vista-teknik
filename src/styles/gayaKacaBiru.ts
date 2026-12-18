@@ -685,7 +685,7 @@ ${KG} :is(.kdc,.kdp){--kp-t1:#EAF0FF;--kp-t2:#c7d2fe;--kp-chbg:rgba(127,179,255,
   --kp-tir:rgba(255,255,255,.12);--kp-tirb:rgba(255,255,255,.25);--kp-tirc:#EAF0FF}
 /* AA (T10): pratinjau kt t2 #475569, teks urgensi #b91c1c/#92400e/#1e40af/#166534, chip #1e40af; kg chip #bfddfe (diterangkan ke #dbeafe utk cadangan): gagal 4,5:1 di titik
    gradien bingkai tergelap utk teks gelap (kaca .84/.70 di atas rgb(11,34,89)) -> digelapkan/diterangkan di atas. --kp-act diberi warna dasar #1b55c0 di bawah gradien. */
-${KG} .kda.kdp .kda-ac button.ok{color:#86efac}
+${KG} .kda.kdp:not(.kdct) .kda-ac button.ok{color:#86efac} /* T10b: Catatan (.kdct) memakai pil hijau --kp-gt */
 /* chip judul halaman (Klasik tanpa chip) & teks yang berdiri langsung di atas gradien bingkai */
 ${K} .kdc h1{font-size:19px;font-weight:700;letter-spacing:0;padding:6px 14px;border-radius:12px;background:var(--kp-tir);border:1px solid var(--kp-tirb);color:var(--kp-tirc)}
 ${K} .kdc .kda-cnt{color:var(--kp-tirc);background:var(--kp-tir);border:1px solid var(--kp-tirb);padding:3px 10px;border-radius:999px} /* tanpa tirai: putih di atas gradien terang 4,08:1 */

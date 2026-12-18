@@ -18,15 +18,36 @@ import { CSS_KARTU_PANEL } from '../styles/kartuPanelCss'
 import { ATRIBUT_MOBILE as M } from '../styles/responsif'
 import { useAdminDilihat } from '../hooks/useAdminDilihat'
 import { statusDilihat } from '../lib/adminDilihat'
-import { BarisWoProyek } from './ui/ChipDeadline'
-import { PETA_KOSONG, type PetaWo } from '../lib/petaWo'
+import { ChipDeadline } from './ui/ChipDeadline'
+import { PETA_KOSONG, woKartu, type PetaWo } from '../lib/petaWo'
 
+// T10b (18 Des 2026): akar .kda.kdp.kdct = bahasa desain kartu Kendala T10 (styles/kendalaKartuCss: token --kp-*, urgensi
+// u-a/u-b, ubin, segmen, pil filter, tombol). Aturan .kda.kdp bersama dipasang <style> KendalaAdmin - keduanya SELALU terpasang
+// berdampingan di KendalaDanCatatan. Kartu krem berbingkai atas amber (n-penting) lama dihapus; Kaca hanya menimpa token --kp-*.
 const CSS = CSS_KARTU_PANEL + `
-.kda-kt.n-penting{background:var(--ks-nb-penting);box-shadow:inset 0 5px 0 var(--ks-penting)}
-.kda-kt.n-netral{background:var(--kd-head)}
 .kda-pill.p{background:var(--ks-penting-soft);color:var(--ks-penting)}
 .kda-pill.n{background:var(--kd-grp);color:var(--kd-mute)}
-.kda-it.pin{border-color:var(--ks-penting);box-shadow:inset 3px 0 0 var(--ks-penting)}
+.kda.kdp.kdct .kct-cari{height:auto;min-height:34px;padding:7px 12px;border-radius:10px;background:var(--kp-sel);border:1px solid var(--kp-selb);color:var(--kp-t1);font-weight:600}
+.kda.kdp.kdct .kdct-kt{padding:13px 15px 12px 19px;margin:0 0 16px}
+.kdct-kh{display:flex;flex-direction:column;gap:8px}
+.kdct-cnt{flex:none;width:48px;height:48px;border-radius:14px;background:var(--ubg);border:1px solid var(--uc);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:var(--ut);font-variant-numeric:tabular-nums}
+.kda.kdp.kdct .kdp-cap{font-size:10.5px;letter-spacing:.06em;font-weight:600}
+.kda.kdp.kdct .kdct-judul{margin:0;font-size:16px;line-height:1.25;font-weight:700;color:var(--kp-t1);overflow-wrap:anywhere}
+.kdct-sub{margin-top:2px;font-size:12px;color:var(--kp-t2);overflow-wrap:anywhere}
+.kdct-pil{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.kda.kdp.kdct .kdct-dl{font-size:11.5px!important;font-weight:700!important;padding:2px 9px!important;border-radius:999px!important}
+.kdct-pp{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:700;line-height:1.5;padding:2px 9px;border-radius:999px;white-space:nowrap;background:var(--ubg);border:1px solid var(--uc);color:var(--ut)}
+.kda.kdp.kdct .kda-it{border-radius:12px;padding:10px 12px 10px 16px;margin:10px 0 0;font-size:13px}
+.kda.kdp.kdct .kda-it::before{top:8px;bottom:8px}
+.kda.kdp.kdct .kct-inti{font-size:14px;font-weight:700}
+.kda.kdp.kdct .kda-ih .kda-pill{font-size:10.5px}
+.kda.kdp.kdct .kct-isi{font-size:13px}
+.kda.kdp.kdct .kda-mt{font-size:11.5px;color:var(--kp-t2)}
+.kda.kdp.kdct .kda-it .kda-chip.basi{background:var(--kp-abg);border-color:var(--kp-ac);color:var(--kp-at)}
+.kda.kdp.kdct .kda-ac{gap:6px;margin-top:10px}
+.kda.kdp.kdct .kda-ac button{padding:4px 10px;border-radius:8px;font-size:11.5px;font-weight:600;background:var(--kp-tile);border:1px solid var(--kp-tileb);color:var(--kp-t2)}
+.kda.kdp.kdct .kda-ac button.ok{background:var(--kp-gbg);border-color:var(--kp-gc);color:var(--kp-gt)}
+@media (max-width:700px){.kdct .kda-ac button{min-height:36px}} /* spesifisitas rendah: mode HP (44px, kartuPanelCss) tetap menang */
 .kct-inti{font-weight:800;overflow-wrap:anywhere;min-width:0}
 .kct-inti .bt{color:var(--ks-penting);margin-right:4px}
 .kct-isi{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -44,6 +65,7 @@ const CSS = CSS_KARTU_PANEL + `
 .kct-f .hit{font-size:11.5px;color:var(--kd-mute);text-align:right}
 /* MODE MOBILE (12 Nov 2026, T2): hanya di bawah html[data-mobile="1"] - kotak cari di baris filter yg bisa digeser. */
 ${M} .kct-cari{height:44px;width:250px;flex:none}
+${M} .kda.kdp.kdct .kct-cari{min-height:44px}
 ${M} .kct-f input[type=text]{height:44px}
 ${M} .kct-f label.cb{min-height:44px}
 ${M} .kda .kct-sel{min-height:44px}
@@ -218,7 +240,7 @@ export function CatatanAdmin({ db, user, petaWo = PETA_KOSONG, onBaru }: { db: a
   }
   const jumlahTampil = kartu.reduce((a, k) => a + k.rows.length, 0)
   return (
-    <div className="kda">
+    <div className="kda kdp kdct">
       <style>{CSS}</style>
       <div className="kda-top"><span /><button className="kda-btn kdaBtn" onClick={() => setBaru(b => !b)} aria-expanded={baru}>+ Catat informasi</button></div>
       {baru && (
@@ -227,10 +249,10 @@ export function CatatanAdmin({ db, user, petaWo = PETA_KOSONG, onBaru }: { db: a
           onSimpan={async x => { const ok = await jalankan('menyimpan catatan', () => simpanCatatan(db, user, x)); if (ok) { setBaru(false); if (tab === 'ditindaklanjuti') setTab('aktif') } }} />
       )}
       <div className="kda-sum" aria-label="Ringkasan catatan">
-        <div><b>{ringkas.aktif}</b><span>Catatan aktif</span></div>
-        <div><b style={{ color: 'var(--ks-penting)' }}>{ringkas.penting}</b><span>Penting</span></div>
-        <div><b className="o">{ringkas.tl}</b><span>Sudah ditindaklanjuti</span></div>
-        <div><b>{ringkas.panel} / {ringkas.proyek}</b><span>Panel / proyek</span></div>
+        <div><span className="kdp-ic p" aria-hidden="true"><i className="ti ti-notes" /></span><div><b>{ringkas.aktif}</b><span>Catatan aktif</span></div></div>
+        <div><span className="kdp-ic w" aria-hidden="true"><i className="ti ti-star" /></span><div><b className="w">{ringkas.penting}</b><span>Penting</span></div></div>
+        <div><span className="kdp-ic o" aria-hidden="true"><i className="ti ti-circle-check" /></span><div><b className="o">{ringkas.tl}</b><span>Sudah ditindaklanjuti</span></div></div>
+        <div><span className="kdp-ic j" aria-hidden="true"><i className="ti ti-folder" /></span><div><b>{ringkas.panel} / {ringkas.proyek}</b><span>Panel / proyek</span></div></div>
       </div>
       <div className="kda-tb">
         <div className="kda-seg" role="tablist" aria-label="Status catatan">
@@ -251,15 +273,27 @@ export function CatatanAdmin({ db, user, petaWo = PETA_KOSONG, onBaru }: { db: a
         <div className="kda-kol">
           {kartu.map(k => {
             const buka = !!penuh[k.kunci]
+            const w = woKartu(petaWo, k.proyek, k.id, { woId: k.rows[0]?.wo_id })
+            const nBaru = k.rows.filter(statusC).length
             return (
-              <section key={k.kunci} className={'kda-kt ' + (k.penting > 0 ? 'n-penting' : 'n-netral') + (k.rows.some(statusC) ? ' ada-baru' : '')} aria-label={k.nama + ' - ' + k.proyek}
+              <section key={k.kunci} className={'kda-kt kdp-kt kdct-kt ' + (k.penting > 0 ? 'u-a' : 'u-b') + (nBaru ? ' ada-baru' : '')} aria-label={k.nama + ' - ' + k.proyek}
                 onClick={(e) => { const ids = k.rows.filter(statusC).map((c) => c.id); if (ids.length && !(e.target as HTMLElement).closest('button,input,textarea,select,a,label')) tandai(ids) }}>
-                <div className="kda-kh">
-                  <div className="kda-kn">
-                    <div className="kda-nm">{k.id == null || /^panel\b/i.test(k.nama) ? k.nama : 'Panel ' + k.nama}</div>
-                    <div className="kda-pj"><BarisWoProyek peta={petaWo} proyek={k.proyek} panelId={k.id} snapshot={{ woId: k.rows[0]?.wo_id }}>{k.proyekNonaktif ? <small> · proyek diarsipkan</small> : k.panelNonaktif ? <small> · panel tidak aktif</small> : null}</BarisWoProyek></div>
+                <div className="kdct-kh">
+                  <div className="kdp-row">
+                    <div className="kdct-cnt" aria-label={k.aktif > 0 ? k.aktif + ' catatan aktif' : 'Tidak ada catatan aktif'}>{k.aktif > 0 ? k.aktif : <i className="ti ti-check" aria-hidden="true" />}</div>
+                    <div className="kdp-mn">
+                      <div className="kdp-cap">{k.aktif > 0 ? 'Catatan aktif' : 'Ditindaklanjuti'}{w.nomor.map(n => <span key={n} className="kdp-wo">{n}{w.arsip ? ' (arsip)' : ''}</span>)}</div>
+                      <h3 className="kdct-judul">{k.id == null || /^panel\b/i.test(k.nama) ? k.nama : 'Panel ' + k.nama}</h3>
+                      <div className="kdct-sub">{k.proyek}{k.proyekNonaktif ? <small> · proyek diarsipkan</small> : k.panelNonaktif ? <small> · panel tidak aktif</small> : null}</div>
+                    </div>
                   </div>
-                  {k.rows.some(statusC) && <span className="kda-pill baru" style={{ marginRight: 4 }}>{k.rows.filter(statusC).length} baru</span>}<span className={'kda-pill ' + (k.penting > 0 ? 'p' : k.aktif > 0 ? 'n' : 'o')}>{k.penting > 0 ? `★ ${k.penting} penting` : k.aktif > 0 ? `${k.aktif} aktif` : 'Ditindaklanjuti'}</span>
+                  {(w.tenggat?.target || k.penting > 0 || nBaru > 0) && (
+                    <div className="kdct-pil">
+                      {w.tenggat && <ChipDeadline className="kdct-dl" target={w.tenggat.target} selesai={w.tenggat.selesai} awalan={w.tenggat.awalan} />}
+                      {k.penting > 0 && <span className="kdct-pp">★ {k.penting} penting</span>}
+                      {nBaru > 0 && <span className="kda-pill baru">{nBaru} baru</span>}
+                    </div>
+                  )}
                 </div>
                 {(buka ? k.rows : k.rows.slice(0, MAKS_ITEM)).map(item)}
                 {k.rows.length > MAKS_ITEM && <button className="kda-lagi kdaBtn" onClick={() => setPenuh(s => ({ ...s, [k.kunci]: !buka }))}>{buka ? 'Lipat' : `Lihat ${k.rows.length - MAKS_ITEM} lagi`}</button>}

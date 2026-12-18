@@ -43,3 +43,16 @@ export function woUmumProyek(peta: PetaWo, proyek: string): { nomor: string[]; t
   const terdekat = urut(ws.filter((w) => !w.selesai))[0] || urut(ws)[0] || null
   return { nomor, terdekat }
 }
+
+// Nomor WO & tenggat kartu Catatan (9 Nov 2026; T10b 18 Des 2026: dipisah dari nama proyek - kepala kartu gaya Kendala T10).
+// Panel -> record WO terkini (lib/petaWo); panel tidak aktif -> nomor snapshot "(arsip)" tanpa tenggat; kartu umum proyek
+// (panelId null) -> semua nomor WO aktif proyek + tenggat TERDEKAT, awalan "terdekat" bila > 1 WO (keputusan user 9 Nov).
+export function woKartu(peta: PetaWo, proyek: string, panelId: number | null, snapshot?: { woId?: number | null; nomor?: string | null }):
+  { nomor: string[]; arsip: boolean; tenggat: { target: string | null; selesai: boolean; awalan?: string } | null } {
+  if (panelId == null) {
+    const u = woUmumProyek(peta, proyek)
+    return { nomor: u.nomor.map(teksNomorWo), arsip: false, tenggat: u.terdekat ? { target: u.terdekat.target, selesai: u.terdekat.selesai, awalan: u.nomor.length > 1 ? 'terdekat' : undefined } : null }
+  }
+  const w = woKartuPanel(peta, panelId, snapshot)
+  return { nomor: w.nomor ? [teksNomorWo(w.nomor)] : [], arsip: w.arsip, tenggat: w.info ? { target: w.info.target, selesai: w.info.selesai } : null }
+}
