@@ -45,7 +45,7 @@ import { muatAturanUrutan } from './lib/urutanProses'
 import { fetchAllPaged } from './lib/fetchAllPaged'
 import { GCss } from './styles/globalCss'
 import { CSS_MOBILE } from './styles/mobileCss'
-import { CSS_KACA_BIRU, CSS_KACA_GELAP_ISI, bacaGaya, simpanGaya, type GayaTampilan } from './styles/gayaKacaBiru'
+import { CSS_GAYA_KLASIK, CSS_KACA_BIRU, CSS_KACA_GELAP_ISI, bacaGaya, simpanGaya, type GayaTampilan } from './styles/gayaKacaBiru'
 import { useModeMobile, teksTombolTampilan } from './lib/modeMobile'
 import { useVersionCheck, useDateRollover } from './lib/versionCheck'
 import { LOGO_JRENG_HEADER, ALT_LOGO_JRENG } from './lib/logoJreng'
@@ -849,7 +849,10 @@ const rawDataWoAktif=useMemo(()=>{
     <>
       <style>{GCss}</style>
       <style>{CSS_MOBILE}</style>
-      <style>{CSS_KACA_BIRU}</style>
+      <style>{CSS_GAYA_KLASIK}</style>
+      {/* T9-P (P3): lembar gaya Kaca dipasang HANYA saat Kaca - di Klasik browser tidak menguji aturan Kaca sama sekali.
+          data-gaya diubah saat render (di atas) & <style> ikut commit yang sama -> tanpa kedip saat ganti gaya. */}
+      {gaya==="kaca"&&<style>{CSS_KACA_BIRU}</style>}
       {/* jaring atribut mode gelap Kaca: dipasang HANYA saat Kaca + gelap (Klasik/Kaca terang: biaya hitung gaya 0) */}
       {gaya==="kaca"&&darkMode&&<style>{CSS_KACA_GELAP_ISI}</style>}
       {(hasNewVersion||hasDateRolled)&&(
@@ -1216,7 +1219,7 @@ const rawDataWoAktif=useMemo(()=>{
                 <div className="erp-foot-av">{(user?.name||user?.nama||"A").slice(0,2).toUpperCase()}</div>
               </div>
             </div>
-            <div className={"erp-body"+(tab==="rencana"?"":" vkb-jaring")+(Object.prototype.hasOwnProperty.call(KELAS_TAMPIL_PENUH,tab)?KELAS_TAMPIL_PENUH[tab]:"")}>
+            <div className={"erp-body"+(gaya!=="kaca"?"":(tab==="rencana"?"":" vkb-jaring")+(Object.prototype.hasOwnProperty.call(KELAS_TAMPIL_PENUH,tab)?KELAS_TAMPIL_PENUH[tab]:""))}>
               {modeMobile&&TAB_KELOMPOK_C.has(tab)&&!bannerDesktopTutup.includes(tab)&&(
                 <div className="vt-banner-desktop" role="note">
                   <i className="ti ti-device-desktop"/>Tab ini paling nyaman dibuka di desktop.

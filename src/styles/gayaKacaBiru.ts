@@ -15,7 +15,9 @@
 //   (tanpa keturunan position:fixed; tooltip menu ditempel ke <body>).
 // - !important hanya di titik yang ditimpa aturan gelap globalCss (!important) atau gaya INLINE tombol bilah atas
 //   (borderRadius/ukuran inline). T1 tanpa pemilih [style*=...]; T2 (mode gelap isi) memakai jaring atribut terukur - lihat CSS_KACA_GELAP_ISI (dipasang terpisah, hanya Kaca + gelap).
-// - SATU pengecualian awalan: aturan .vkb-gaya untuk Klasik < 800px (hanya tombol baru ini; CSS Klasik lain tidak disentuh).
+// - SATU pengecualian awalan: aturan .vkb-gaya untuk Klasik < 800px (hanya tombol baru ini; CSS Klasik lain tidak disentuh) -
+//   sejak T9-P (P3) dipisah ke CSS_GAYA_KLASIK (selalu dipasang). CSS_KACA_BIRU & kelas .erp-body vkb-penuh*/vkb-jaring kini
+//   HANYA dipasang App.tsx saat gaya Kaca: di Klasik browser tidak menguji satu pun aturan Kaca (ganti tema Klasik = main).
 // - Kelas/variabel baru berawalan vkb- (tanpa kata card/modal/badge/status/tag - jebakan globalCss gelap).
 export type GayaTampilan = 'klasik' | 'kaca'
 export const GAYA_BAWAAN: GayaTampilan = 'klasik'
@@ -146,10 +148,12 @@ ${N} .rhm-t .vkb-rh-pil.vkb-rh-proses{background:color-mix(in srgb,var(--ks-prog
 ${N} .rhm-t .vkb-rh-pil.vkb-rh-selesai{background:color-mix(in srgb,var(--ks-done,#4cd07f) 16%,transparent)!important;border-color:color-mix(in srgb,var(--ks-done,#4cd07f) 45%,transparent)!important;color:var(--ks-done,#4cd07f)!important}
 `
 
-export const CSS_KACA_BIRU = `
 /* (T2, keputusan user) tombol Gaya (.vkb-gaya) disembunyikan HANYA saat Klasik & layar < 800px - bilah atas sempit tidak
    meluber (main sudah luber 5px @700). Saat Kaca tombol tetap tampil. !important: tombol bergaya inline display:flex. */
-@media (max-width:799px){html[data-gaya="klasik"] .vkb-gaya{display:none!important}}
+export const CSS_GAYA_KLASIK = `@media (max-width:799px){html[data-gaya="klasik"] .vkb-gaya{display:none!important}}`
+
+// Dipasang App.tsx HANYA saat gaya Kaca (T9-P P3).
+export const CSS_KACA_BIRU = `
 ${K}{--vkb-biru-tua:#1e3a8a;--vkb-biru:#1d4ed8;--vkb-biru-muda:#3b82f6;--vkb-biru-2:#2563eb;
   --vkb-gradien:linear-gradient(135deg,#0b2259 0%,#1b55c0 55%,#2f7bea 100%);
   --vkb-sb:rgba(6,22,66,.55);--vkb-sb-pekat:#0c1f63;--vkb-garis:rgba(255,255,255,.18);
