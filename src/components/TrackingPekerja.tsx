@@ -447,15 +447,15 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
       </div>}
       </div>
       {/* Filter bar */}
-      <div className="vkb-bilah vkb-pk" style={{background:"var(--card-bg,#fff)",borderRadius:10,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px",marginBottom:12,display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center"}}>
-        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Cari nama pekerja..."
+      <div className="vkb-bilah vkb-pk vkb-tp-bar" style={{background:"var(--card-bg,#fff)",borderRadius:10,border:"1px solid var(--border-color,#e2e8f0)",padding:"10px 14px",marginBottom:12,display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center"}}>
+        <input className="vkb-tp-pil" value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Cari nama pekerja..."
           style={{height:28,padding:"0 10px",border:"1px solid #e2e8f0",borderRadius:7,fontSize:11,background:"var(--input-bg,#f8fafc)",outline:"none",color:"var(--text-primary,#1e293b)",fontFamily:"inherit",width:200}}/>
         <div style={{display:"flex",alignItems:"center",gap:6,fontSize:11,color:"#64748b"}}>
           <span>Dari:</span>
-          <input type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}
+          <input className="vkb-tp-pil" type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}
             style={{height:28,padding:"0 8px",border:"1px solid #e2e8f0",borderRadius:7,fontSize:11,background:"#f8fafc",outline:"none",fontFamily:"inherit"}}/>
           <span>Sampai:</span>
-          <input type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}
+          <input className="vkb-tp-pil" type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}
             style={{height:28,padding:"0 8px",border:"1px solid #e2e8f0",borderRadius:7,fontSize:11,background:"#f8fafc",outline:"none",fontFamily:"inherit"}}/>
           {(dateFrom||dateTo)&&arsipKini?.status==="muat"&&<span role="status" style={{fontSize:11,color:"#475569",fontWeight:600}}>memuat arsip…</span>}
           {(dateFrom||dateTo)&&arsipKini?.status==="ok"&&arsipData&&arsipData.timer.length>0&&<span style={{fontSize:11,color:"#475569"}}>+ data panel terarsip ({arsipData.meta.size} panel) <button onClick={()=>{kosongkanCacheArsipTracking();setUlangMuat(x=>x+1);}} style={{background:"none",border:"none",color:"#1d4ed8",cursor:"pointer",textDecoration:"underline",fontSize:11,fontFamily:"inherit",minHeight:28}}>Muat ulang</button></span>}
@@ -467,8 +467,8 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
             </button>
           )}
         </div>
-        <div style={{display:"flex",gap:5,flexWrap:"wrap" as const,marginLeft:"auto"}}>
-          <button onClick={()=>setFilterDiv("ALL")}
+        <div className="vkb-tp-seg" style={{display:"flex",gap:5,flexWrap:"wrap" as const,marginLeft:"auto"}}>
+          <button className={"vkb-tp-segi"+(filterDiv==="ALL"?" vkb-tp-on":"")} onClick={()=>setFilterDiv("ALL")}
             style={{padding:"3px 10px",borderRadius:20,cursor:"pointer",fontSize:10,fontWeight:700,
               border:filterDiv==="ALL"?"1.5px solid #1d4ed8":"1.5px solid #e2e8f0",
               background:filterDiv==="ALL"?"#1d4ed8":"#fff",color:filterDiv==="ALL"?"#fff":"#64748b"}}>
@@ -478,7 +478,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
             const cnt=pekerja.filter((p:any)=>p.divisi===d.key).length;
             const isSel=filterDiv===d.key;
             return(
-              <button key={d.key} onClick={()=>setFilterDiv(isSel?"ALL":d.key)}
+              <button key={d.key} className={"vkb-tp-segi"+(isSel?" vkb-tp-on":"")} onClick={()=>setFilterDiv(isSel?"ALL":d.key)}
                 style={{padding:"3px 10px",borderRadius:20,cursor:"pointer",fontSize:10,fontWeight:700,
                   border:isSel?`1.5px solid ${d.color}`:"1.5px solid #e2e8f0",
                   background:isSel?d.color+"18":"#fff",color:isSel?d.color:"#64748b"}}>
@@ -490,7 +490,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
       </div>
 
       {/* Tabel pekerja */}
-      <div className="vkb-blok vkb-blok-kartu" style={{overflowX:"auto" as const,borderRadius:10,border:"1px solid #e2e8f0",marginBottom:12}}>
+      <div className="vkb-blok vkb-blok-kartu vkb-tp-tabel" style={{overflowX:"auto" as const,borderRadius:10,border:"1px solid #e2e8f0",marginBottom:12}}>
         <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
           <thead><tr>
             <th style={{...thS,width:40,textAlign:"center" as const}}>No</th>
@@ -501,7 +501,7 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
             <th style={{...thS,textAlign:"center" as const}}>On Progress</th>
             <th style={{...thS,textAlign:"center" as const}}>Hari Kerja</th>
             <th style={{...thS,minWidth:100}}>Avg Progress</th>
-            <th style={{...thS,textAlign:"center" as const}}>⏱ Total Jam{!dateFrom&&!dateTo&&<div style={{fontSize:9,fontWeight:500,textTransform:"none" as const,letterSpacing:0,whiteSpace:"normal" as const,maxWidth:150,margin:"2px auto 0",color:"#64748b"}}>Belum termasuk panel terarsip. Pilih tanggal untuk menyertakannya.</div>}</th>
+            <th style={{...thS,textAlign:"center" as const}}>⏱ Total Jam{!dateFrom&&!dateTo&&<div className="vkb-tp-bantu" style={{fontSize:9,fontWeight:500,textTransform:"none" as const,letterSpacing:0,whiteSpace:"normal" as const,maxWidth:150,margin:"2px auto 0",color:"#64748b"}}>Belum termasuk panel terarsip. Pilih tanggal untuk menyertakannya.</div>}</th>
             <th style={{...thS,textAlign:"center" as const}}>Aksi</th>
           </tr></thead>
           <tbody>
@@ -515,11 +515,11 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
               const rBg=isSel?"#eff6ff":i%2===0?"#fff":"#f8fafc";
               const td:any={padding:"8px 10px",borderBottom:"1px solid #f1f5f9",borderRight:"1px solid #f1f5f9",background:rBg,verticalAlign:"middle"};
               return(
-                <tr key={p.id} style={{cursor:"pointer"}} onClick={()=>setSelPekerja(isSel?null:p)}>
+                <tr key={p.id} className={isSel?"vkb-tp-pilih":undefined} style={{cursor:"pointer"}} onClick={()=>setSelPekerja(isSel?null:p)}>
                   <td style={{...td,textAlign:"center" as const,color:"#94a3b8",fontWeight:600}}>{i+1}</td>
                   <td style={{...td,fontWeight:700,color:"#1e293b"}}>
-                    <div style={{display:"flex",alignItems:"center",gap:8}}>
-                      <div style={{width:26,height:26,borderRadius:7,background:dc.bg||"#f1f5f9",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:dc.color||"#64748b",flexShrink:0}}>
+                    <div className="vkb-tp-nama" style={{display:"flex",alignItems:"center",gap:8}}>
+                      <div className="vkb-tp-av" style={{width:26,height:26,borderRadius:7,background:dc.bg||"#f1f5f9",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:dc.color||"#64748b",flexShrink:0}}>
                         {p.nama?.slice(0,2).toUpperCase()}
                       </div>
                       {p.nama}
@@ -540,8 +540,8 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                   <td style={{...td,textAlign:"center" as const,color:"#64748b"}}>{stats.hariKerja}</td>
                   <td style={td}>
                     <div style={{display:"flex",alignItems:"center",gap:6}}>
-                      <div style={{flex:1,height:5,background:"#e2e8f0",borderRadius:99,overflow:"hidden",minWidth:60}}>
-                        <div style={{width:stats.avg+"%",height:"100%",background:stats.avg>=75?"#16a34a":stats.avg>=50?"#f59e0b":"#dc2626",borderRadius:99}}/>
+                      <div className="vkb-tp-trek" style={{flex:1,height:5,background:"#e2e8f0",borderRadius:99,overflow:"hidden",minWidth:60}}>
+                        <div className="vkb-tp-isi" style={{width:stats.avg+"%",height:"100%",background:stats.avg>=75?"#16a34a":stats.avg>=50?"#f59e0b":"#dc2626",borderRadius:99}}/>
                       </div>
                       <span style={{fontSize:11,fontWeight:700,color:!stats.avgAda?"#64748b":stats.avg>=75?"#16a34a":stats.avg>=50?"#f59e0b":"#dc2626",minWidth:32}}>{stats.avgAda?stats.avg+"%":"-"}</span>
                     </div>
@@ -550,14 +550,14 @@ export function TrackingPekerja({pekerja,renhar,setRenhar,removeRenhar,woData,li
                     {kpi.totalMenit>0?(
                       <div>
                         <div style={{fontWeight:700,color:"#1e293b"}}>{Math.floor(kpi.totalMenit/60)}j {Math.round(kpi.totalMenit%60)}m</div>
-                        <div style={{fontSize:9,color:"#94a3b8"}}>{kpi.jumlahKomponen} komp · avg {Math.round(kpi.rataRataMenit)}m</div>
+                        <div className="vkb-tp-bantu" style={{fontSize:9,color:"#94a3b8"}}>{kpi.jumlahKomponen} komp · avg {Math.round(kpi.rataRataMenit)}m</div>
                       </div>
                     ):(
                       <span style={{color:"#cbd5e1"}}>—</span>
                     )}
                   </td>
                   <td style={{...td,textAlign:"center" as const}} onClick={e=>e.stopPropagation()}>
-                    <button onClick={()=>downloadPDF(p.id)}
+                    <button className="vkb-tp-pdf" onClick={()=>downloadPDF(p.id)}
                       style={{background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:6,padding:"4px 8px",cursor:"pointer",fontSize:11,color:"#1d4ed8",fontWeight:600}}>
                       📄 PDF
                     </button>

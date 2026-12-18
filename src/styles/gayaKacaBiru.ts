@@ -692,6 +692,45 @@ ${K} .kdc .kda-cnt{color:var(--kp-tirc);background:var(--kp-tir);border:1px soli
 ${K} .kdc .kda-empty{background:var(--vkb-kaca);border:1px solid var(--vkb-kaca-garis);color:var(--kp-t2);border-radius:18px}
 ${K} .kdc .kda-err{background:var(--vkb-kaca);border-color:var(--vkb-kaca-garis);color:var(--kp-rt)}
 ${KM} .kdc h1{font-size:17px}
+/* T10b K2 TRACKING PEKERJA (khusus Kaca; kelas vkb-tp-* di TrackingPekerja.tsx, Klasik tanpa aturan). Bilah filter = kartu kaca,
+   pil cari/tanggal, segmen divisi (aktif = gradien pil), tabel: kepala navy = kepala tabel Rencana (#1e3a8a inline RencanaHarian =
+   --vkb-biru-tua), zebra terang .94 / gelap #1d367a-#253d7e, avatar inisial, bar 70x6, chip PDF. Warna teks inline sel dipetakan ulang
+   HANYA di dalam .vkb-tp-tabel supaya AA di latar baris terburuk (terang #e9f1ff, gelap #253d7e). Wadah tetap overflow-x:auto (geser 360px). */
+${U} .vkb-tp-bar.vkb-tp-bar.vkb-tp-bar.vkb-tp-bar:not(html){padding:12px 14px!important;border-radius:18px!important} /* (0,5,0) > :is(U_BILAH) (0,4,1) */
+${U} .vkb-tp-pil.vkb-tp-pil{height:auto!important;padding:6px 11px!important;border-radius:10px!important;font-size:12px!important;font-weight:600!important;background:var(--vkb-ubin)!important;border:1px solid var(--vkb-ubin-garis)!important;color:#0f172a!important}
+${UG} .vkb-tp-pil.vkb-tp-pil{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.2)!important;color:#eaf0ff!important;color-scheme:dark}
+${U} .vkb-tp-seg.vkb-tp-seg{gap:3px!important;padding:3px;border-radius:12px;background:var(--vkb-ubin);border:1px solid var(--vkb-ubin-garis)}
+${UG} .vkb-tp-seg.vkb-tp-seg{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2)}
+${U} .vkb-tp-segi.vkb-tp-segi{padding:6px 11px!important;border-radius:9px!important;font-size:12px!important;font-weight:600!important;border:0!important;background:transparent!important;color:#334155!important}
+${UG} .vkb-tp-segi.vkb-tp-segi{color:#c7d2fe!important}
+${U} .vkb-tp-segi.vkb-tp-on{background:var(--vkb-pil) #1b55c0!important;color:#fff!important;box-shadow:0 0 14px rgba(76,152,255,.45)!important}
+${U} .vkb-tp-tabel.vkb-tp-tabel{border-radius:16px!important;border:1px solid var(--vkb-kaca-garis)!important;box-shadow:var(--vkb-kaca-bayang)!important}
+${UG} .vkb-tp-tabel.vkb-tp-tabel{background:#1d367a!important}
+${U} .vkb-tp-tabel th{background:var(--vkb-biru-tua)!important;color:#fff!important;font-size:10.5px!important;letter-spacing:.05em!important;font-weight:700!important;padding:10px!important;border-right-color:rgba(255,255,255,.12)!important}
+${U} .vkb-tp-tabel th .vkb-tp-bantu{color:#c7d2fe!important}
+${U} .vkb-tp-tabel tbody td{padding:9px 10px!important}
+${UT} .vkb-tp-tabel tbody tr>td{background:rgba(255,255,255,.94)!important}
+${UT} .vkb-tp-tabel tbody tr:nth-child(even)>td{background:rgba(232,240,255,.94)!important}
+${UT} .vkb-tp-tabel tbody tr.vkb-tp-pilih>td{background:#dbeafe!important}
+${UG} .vkb-tp-tabel tbody tr>td{background:#1d367a!important;border-color:rgba(255,255,255,.08)!important}
+${UG} .vkb-tp-tabel tbody tr:nth-child(even)>td{background:#253d7e!important}
+${UG} .vkb-tp-tabel tbody tr.vkb-tp-pilih>td{background:#31509a!important}
+${UT} .vkb-tp-tabel td :is([style*="color: rgb(148, 163, 184)"],[style*="color: rgb(100, 116, 139)"],[style*="color: rgb(203, 213, 225)"]),${UT} .vkb-tp-tabel td:is([style*="color: rgb(148, 163, 184)"],[style*="color: rgb(100, 116, 139)"]),${UT} .vkb-tp-tabel td .vkb-tp-bantu{color:#475569!important}
+${UT} .vkb-tp-tabel td [style*="color: rgb(22, 163, 74)"]{color:#166534!important}
+${UT} .vkb-tp-tabel td [style*="color: rgb(245, 158, 11)"]{color:#92400e!important}
+${UT} .vkb-tp-tabel td [style*="color: rgb(220, 38, 38)"]{color:#b91c1c!important}
+${UG} .vkb-tp-tabel td,${UG} .vkb-tp-tabel td :is([style*="color: rgb(30, 41, 59)"],[style*="color: rgb(148, 163, 184)"],[style*="color: rgb(100, 116, 139)"]),${UG} .vkb-tp-tabel td .vkb-tp-bantu{color:#eaf0ff!important}
+${UG} .vkb-tp-tabel td:is([style*="color: rgb(148, 163, 184)"],[style*="color: rgb(100, 116, 139)"]),${UG} .vkb-tp-tabel td [style*="color: rgb(203, 213, 225)"],${UG} .vkb-tp-tabel td .vkb-tp-bantu{color:#c7d2fe!important}
+${UG} .vkb-tp-tabel td [style*="color: rgb(22, 163, 74)"]{color:#6ee7a0!important}
+${UG} .vkb-tp-tabel td [style*="color: rgb(245, 158, 11)"]{color:#ffc26b!important}
+${UG} .vkb-tp-tabel td [style*="color: rgb(220, 38, 38)"]{color:#ff8d92!important}
+${U} .vkb-tp-nama.vkb-tp-nama{gap:0!important}
+${U} .vkb-tp-av.vkb-tp-av{width:24px!important;height:24px!important;border-radius:50%!important;background:rgba(37,99,235,.12)!important;color:#1e40af!important;font-size:10px!important;font-weight:700!important;margin-right:6px}
+${UG} .vkb-tp-av.vkb-tp-av{background:rgba(127,179,255,.18)!important;color:#dbeafe!important}
+${U} .vkb-tp-trek.vkb-tp-trek{flex:none!important;width:70px!important;min-width:0!important;height:6px!important;border-radius:3px!important;background:rgba(100,116,139,.3)!important}
+${U} .vkb-tp-isi.vkb-tp-isi{border-radius:3px!important}
+${U} .vkb-tp-pdf.vkb-tp-pdf{white-space:nowrap;border-radius:999px!important;padding:3px 10px!important;background:rgba(37,99,235,.12)!important;border:1px solid rgba(37,99,235,.3)!important;color:#1e3a8a!important;font-size:11px!important;font-weight:700!important}
+${UG} .vkb-tp-pdf.vkb-tp-pdf{background:rgba(127,179,255,.16)!important;border-color:rgba(127,179,255,.35)!important;color:#dbeafe!important}
 
 @media print{
   /* T7: material kaca bergradien -> pekat saat cetak (nilai sama dgn fallback reduced-transparency gelap) */
