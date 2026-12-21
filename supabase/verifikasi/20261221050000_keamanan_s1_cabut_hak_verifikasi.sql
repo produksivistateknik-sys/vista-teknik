@@ -1,0 +1,107 @@
+-- VERIFIKASI KEAMANAN S1 - HANYA SELECT (DRAF). Jalankan per blok. Pembungkus aman: set statement_timeout = '60s';
+-- Blok 0 = PRA-CEK sebelum migrasi. Blok 1-4 = sesudah migrasi. Blok 5 = sesudah rollback (bila dipakai).
+
+-- ═══ (0) PRA-CEK ══════════════════════════════════════════════════════════════════════════════════
+
+-- (0a) Fungsi login. Harapan: 2 baris, prosecdef = true. Catat juga hasil (result): bila memuat kolom password,
+--      hash ikut terkirim ke browser (klien membuangnya) - catatan untuk S2, bukan penghalang S1.
+select p.oid::regprocedure as fungsi, p.prosecdef, pg_get_userbyid(p.proowner) as pemilik,
+       pg_get_function_result(p.oid) as hasil, p.proconfig
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.proname in ('verify_admin_login', 'verify_operator_login');
+
+-- (0b) Hak tabel & kolom sekarang pada admins/operator_users (anon, authenticated, PUBLIC=grantee 0).
+--      Harapan: anon & authenticated punya SELECT tabel; PUBLIC tidak punya apa-apa.
+select c.relname, coalesce(pg_get_userbyid(nullif(x.grantee, 0)), 'PUBLIC') as peran, x.privilege_type, x.is_grantable,
+       pg_get_userbyid(x.grantor) as grantor
+from pg_class c cross join lateral aclexplode(c.relacl) x
+where c.oid in ('public.admins'::regclass, 'public.operator_users'::regclass)
+  and (x.grantee = 0 or pg_get_userbyid(x.grantee) in ('anon', 'authenticated'))
+order by 1, 2, 3;
+select c.relname, a.attname, pg_get_userbyid(x.grantee) as peran, x.privilege_type
+from pg_attribute a join pg_class c on c.oid = a.attrelid cross join lateral aclexplode(a.attacl) x
+where c.oid in ('public.admins'::regclass, 'public.operator_users'::regclass) and a.attnum > 0
+order by 1, 2, 3;
+
+-- (0c) View yang bergantung pada admins/operator_users. Perhatikan: view BIASA (bukan security_invoker) yang
+--      memuat kolom password tetap membocorkan password ke anon walau S1 jalan -> laporkan.
+select distinct v.oid::regclass as view, v.reloptions,
+       exists (select 1 from pg_depend d2 join pg_attribute a2 on a2.attrelid = d2.refobjid and a2.attnum = d2.refobjsubid
+                where d2.objid = r.oid and a2.attname = 'password') as memuat_password
+from pg_depend d join pg_rewrite r on r.oid = d.objid join pg_class v on v.oid = r.ev_class
+where d.classid = 'pg_rewrite'::regclass
+  and d.refobjid in ('public.admins'::regclass, 'public.operator_users'::regclass) and v.oid <> d.refobjid;
+
+-- (0d) Fungsi lain yang menyebut admins/operator_users + password. Harapan: hanya fungsi definer / trigger hash.
+select p.oid::regprocedure as fungsi, p.prosecdef, format_type(p.prorettype, null) as kembalian
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.prosrc ~* '(admins|operator_users)' and p.prosrc ~* 'password'
+order by 1;
+
+-- (0e) Pemilik objek public (REVOKE oleh postgres hanya efektif pada objek milik postgres / grantor postgres).
+--      Harapan: semua pemilik = postgres. Selain itu -> laporkan sebelum menjalankan.
+select pg_get_userbyid(c.relowner) as pemilik, count(*) as jumlah
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+group by 1 order by 2 desc;
+
+-- (0f) Pratinjau yang akan dicabut di bagian (1): jumlah per peran x hak, dan grantor-nya.
+select pg_get_userbyid(x.grantee) as peran, x.privilege_type, pg_get_userbyid(x.grantor) as grantor, count(*) as jumlah_objek
+from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join lateral aclexplode(c.relacl) x
+where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+  and pg_get_userbyid(x.grantee) in ('anon', 'authenticated')
+  and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
+  and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+group by 1, 2, 3 order by 1, 2;
+
+-- (0g) Objek extension di public (DILEWATI oleh S1).
+select c.oid::regclass as objek, e.extname
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+join pg_depend d on d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e'
+join pg_extension e on e.oid = d.refobjid
+where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f');
+
+-- (0h) Realtime: apakah admins/operator_users ada di publikasi supabase_realtime (realtime bisa berhenti setelah S1).
+select pubname, schemaname, tablename from pg_publication_tables
+where tablename in ('admins', 'operator_users') order by 1, 3;
+
+-- (0i) Schema cadangan belum ada. Harapan: null.
+select to_regnamespace('keamanan_cadangan') as schema_cadangan;
+
+-- ═══ (1)-(4) SESUDAH MIGRASI ═══════════════════════════════════════════════════════════════════
+
+-- (1) Sisa TRUNCATE/TRIGGER/REFERENCES anon/authenticated di public (non-extension). Harapan: 0.
+select count(*) as sisa
+from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join lateral aclexplode(c.relacl) x
+where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+  and pg_get_userbyid(x.grantee) in ('anon', 'authenticated')
+  and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
+  and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e');
+
+-- (2) Hak per kolom admins/operator_users. Harapan: password -> baca = false; kolom lain -> baca = true.
+select c.relname, a.attname, rl.peran,
+       has_column_privilege(rl.peran, c.oid, a.attname, 'SELECT') as baca,
+       has_column_privilege(rl.peran, c.oid, a.attname, 'UPDATE') as ubah
+from pg_attribute a join pg_class c on c.oid = a.attrelid
+cross join (values ('anon'), ('authenticated')) rl(peran)
+where c.oid in ('public.admins'::regclass, 'public.operator_users'::regclass) and a.attnum > 0 and not a.attisdropped
+order by 1, 3, 2;
+
+-- (3) Hak tingkat-tabel admins/operator_users. Harapan: select = false; insert/update/delete = SAMA dengan sebelum S1
+--     (lihat 0b; S1 tidak menyentuhnya).
+select t.tabel, rl.peran,
+       has_table_privilege(rl.peran, t.tabel, 'SELECT') as select_tabel,
+       has_table_privilege(rl.peran, t.tabel, 'INSERT') as insert_,
+       has_table_privilege(rl.peran, t.tabel, 'UPDATE') as update_,
+       has_table_privilege(rl.peran, t.tabel, 'DELETE') as delete_
+from (values ('public.admins'), ('public.operator_users')) t(tabel)
+cross join (values ('anon'), ('authenticated')) rl(peran);
+
+-- (4) Cadangan tercatat & tertutup. Harapan: jumlah per bagian > 0 (kolom_lama boleh 0); anon_usage = false.
+select bagian, count(*) from keamanan_cadangan.hak_s1 group by 1 order by 1;
+select has_schema_privilege('anon', 'keamanan_cadangan', 'USAGE') as anon_usage,
+       has_schema_privilege('authenticated', 'keamanan_cadangan', 'USAGE') as auth_usage;
+
+-- ═══ (5) SESUDAH ROLLBACK (bila dipakai) ═══════════════════════════════════════════════════════
+-- Jalankan ulang (0b) dan (0f): hasil harus sama dengan sebelum S1. Lalu:
+select to_regnamespace('keamanan_cadangan') as schema_cadangan; -- Harapan: null
