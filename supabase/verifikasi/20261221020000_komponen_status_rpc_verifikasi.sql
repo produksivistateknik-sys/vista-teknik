@@ -1,0 +1,77 @@
+-- VERIFIKASI 20261221020000_komponen_status_rpc.sql - HANYA SELECT (DRAF). Jalankan per blok setelah migrasi.
+-- TIDAK memanggil RPC tulis (tandai/batalkan/atur/konfirmasi) - uji fungsional dilakukan dari aplikasi di tahap 2,
+-- pada panel uji yang disepakati, bukan dari berkas ini.
+-- Pembungkus aman per blok:  set statement_timeout = '60s';
+
+-- (0) PRA-CEK sebelum migrasi RPC (temuan peninjau F6/F7): indeks yang dipakai _pks_jejak, ukuran tabel, batas waktu
+--     role anon, tipe kolom tanggal timer. Bila tidak ada indeks berawalan panel_id di fcs_timer_kerja /
+--     progress_checkpoint_log, laporkan dulu - indeks baru perlu berkas terpisah (create index concurrently).
+select indrelid::regclass as tabel, indexrelid::regclass as indeks, pg_get_indexdef(indexrelid) as definisi
+from pg_index where indrelid in ('public.fcs_timer_kerja'::regclass, 'public.progress_checkpoint_log'::regclass);
+select relname, n_live_tup from pg_stat_user_tables where relname in ('fcs_timer_kerja', 'progress_checkpoint_log', 'activity_log');
+select rolname, rolconfig from pg_roles where rolname in ('anon', 'authenticated');
+select column_name, data_type, is_generated from information_schema.columns
+where table_schema = 'public' and table_name = 'fcs_timer_kerja' and column_name in ('tanggal', 'mulai', 'durasi_menit');
+select tgrelid::regclass as tabel, tgname, pg_get_triggerdef(oid) as definisi from pg_trigger
+where not tgisinternal and tgrelid in ('public.fcs_timer_kerja'::regclass, 'public.activity_log'::regclass);
+
+-- (1) Fungsi ada, SECURITY DEFINER, search_path=public, hak EXECUTE.
+--     Harapan: 10 baris. 4 RPC (tandai/batalkan/atur/konfirmasi): anon_exec = true, public_exec = false.
+--     6 helper (_pks_*): anon_exec = false, auth_exec = false, public_exec = false.
+--     prosecdef = true HANYA untuk 4 RPC; 6 helper = false (SECURITY INVOKER, berjalan sbg pemilik karena dipanggil RPC definer).
+--     proconfig = {search_path=pg_catalog, public} untuk semua.
+select p.oid::regprocedure as fungsi, p.prosecdef, p.proconfig,
+       has_function_privilege('anon', p.oid, 'EXECUTE')          as anon_exec,
+       has_function_privilege('authenticated', p.oid, 'EXECUTE') as auth_exec,
+       exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+               where x.grantee = 0 and x.privilege_type = 'EXECUTE')  as public_exec
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar', 'konfirmasi_daftar_busbar',
+                    '_pks_aktor', '_pks_kode_resmi', '_pks_cek', '_pks_jejak', '_pks_kunci', '_pks_tutup_timer')
+order by p.proname;
+
+-- (2) Prasyarat yang dipakai RPC ada. Harapan: semua terisi / true.
+select to_regprocedure('public._angka_progres(text)') as angka_progres,
+       to_regclass('public.admins') as admins, to_regclass('public.fcs_timer_kerja') as timer,
+       to_regclass('public.progress_checkpoint_log') as checkpoint, to_regclass('public.panels_archived') as panels_arsip,
+       exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'panels_archived'
+               and column_name in ('proyek_snapshot')) as kolom_proyek_snapshot,
+       exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'activity_log'
+               and column_name = 'wo_number') as kolom_log_wo_number;
+
+-- (3) Ada akun admin aktif divisi admin (syarat _pks_aktor). Harapan: >= 1. Username tidak ditampilkan.
+select count(*) as admin_aktif from public.admins where coalesce(is_active, true) and coalesce(divisi, 'admin') = 'admin';
+
+-- (4) Fungsi baca kode resmi (immutable, tanpa tulis). Harapan: 9 kode.
+--     (fungsi ini dicabut dari anon - jalankan sebagai pemilik di SQL Editor)
+select public._pks_kode_resmi('BUSBAR') as kode_resmi;
+
+-- (5) Pratinjau jejak kasus nyata TANPA menulis (fungsi stable). Harapan: LINE di 634/635 ada_jejak = true.
+select x.panel_id, x.kode, public._pks_jejak(x.panel_id, x.kode, 'BUSBAR') as jejak
+from (values (634::bigint, 'LINE'), (635::bigint, 'LINE')) x(panel_id, kode);
+
+-- (6) Belum ada baris & belum ada log aksi baru. Harapan: 0, 0, 0.
+select (select count(*) from public.panel_komponen_status) as status_semua,
+       (select count(*) from public.panel_daftar_konfirmasi) as konfirmasi,
+       (select count(*) from public.activity_log
+         where action in ('KOMPONEN TIDAK DIPERLUKAN', 'KOMPONEN TIDAK DIPAKAI', 'BATAL TANDA KOMPONEN',
+                          'ATUR DAFTAR BUSBAR', 'KONFIRMASI DAFTAR BUSBAR')) as log_aksi;
+
+-- (7) PEMULIHAN (dipakai bila ada penandaan yang salah / disalahgunakan): timer yang ditutup RPC per aksi, terbaru dulu.
+--     Membuka ulang timer TIDAK dilakukan otomatis; keputusan per baris.
+select s.id, s.panel_id, s.kode_komponen, s.proses, s.status, s.oleh, s.waktu, s.dibatalkan_waktu, t.id as timer_id,
+       t.pekerja_id, t.tanggal, t.mulai, t.selesai
+from public.panel_komponen_status s
+cross join lateral unnest(s.timer_dihentikan) as x(timer_id)
+left join public.fcs_timer_kerja t on t.id = x.timer_id
+order by s.waktu desc, t.id
+limit 500;
+
+-- (8) Hak tambahan yang disebut peninjau keamanan (baca saja). Harapan (4): false, false.
+select tablename, policyname, cmd, roles from pg_policies
+where schemaname = 'public' and tablename in ('admins', 'activity_log', 'fcs_timer_kerja');
+select table_name, privilege_type from information_schema.role_table_grants
+where grantee = 'anon' and table_schema = 'public' and table_name in ('admins', 'activity_log', 'fcs_timer_kerja') order by 1, 2;
+select relname, relrowsecurity from pg_class where oid in ('public.admins'::regclass, 'public.activity_log'::regclass, 'public.fcs_timer_kerja'::regclass);
+select has_schema_privilege('anon', 'public', 'CREATE') as anon_create, has_schema_privilege('authenticated', 'public', 'CREATE') as auth_create;
