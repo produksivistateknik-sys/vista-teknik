@@ -2,6 +2,8 @@
 -- Mengembalikan PERSIS hak yang tercatat di keamanan_cadangan.hak_s1 (dibuat migrasi 20261221050000), lalu
 -- menghapus cadangan itu. Grantor hak yang dikembalikan = pengguna yang menjalankan (postgres), bukan grantor lama.
 -- Kode aplikasi cabang keamanan-s1 TETAP berfungsi setelah rollback (kolom eksplisit juga sah dengan SELECT tabel).
+-- PERINGATAN: JANGAN dipakai setelah tahap S2/S3/S4 dijalankan - rollback ini mengembalikan SELECT tabel (termasuk
+-- password) dan TRUNCATE/TRIGGER/REFERENCES/MAINTAIN. Penjaga di bawah menolak bila cadangan lebih tua dari 14 hari.
 
 begin;
 set local lock_timeout = '5s';
@@ -11,6 +13,9 @@ declare r record; v_kolom text; v_lewat int := 0;
 begin
   if to_regclass('keamanan_cadangan.hak_s1') is null then
     raise exception 'Cadangan S1 tidak ada - S1 belum dijalankan atau sudah di-rollback. Tidak ada yang diubah.';
+  end if;
+  if (select min(dicatat) from keamanan_cadangan.hak_s1) < now() - interval '14 days' then
+    raise exception 'Cadangan S1 lebih tua dari 14 hari - kemungkinan tahap lanjut sudah berjalan. Tinjau manual, jangan rollback buta.';
   end if;
 
   -- (2) admins & operator_users: cabut SELECT per-kolom yang diberi S1, kembalikan hak kolom lama & SELECT tabel.

@@ -1,10 +1,11 @@
 -- KEAMANAN S1 - cabut hak berlebih anon/authenticated (DRAF, BELUM DIJALANKAN).
 --
 -- Isi:
---  (1) Cabut TRUNCATE, TRIGGER, REFERENCES dari anon & authenticated di SEMUA tabel/view schema public
+--  (1) Cabut TRUNCATE, TRIGGER, REFERENCES (+ MAINTAIN di PG17) dari anon & authenticated di SEMUA tabel/view schema public
 --      yang mereka punya (objek milik extension dilewati). Tidak ada klien yang memakai hak ini.
 --  (2) admins & operator_users: cabut SELECT tingkat-tabel dari anon & authenticated, lalu beri SELECT
---      per-kolom untuk semua kolom KECUALI password. INSERT/UPDATE/DELETE TIDAK disentuh (UPDATE
+--      per-kolom HANYA untuk daftar putih (= src/lib/kolomAkun.ts KOLOM_ADMIN / KOLOM_OPERATOR). Kolom lain
+--      (password, dan kolom tak dikenal bila ada) tidak terbaca. Kolom baru kelak perlu GRANT eksplisit. INSERT/UPDATE/DELETE TIDAK disentuh (UPDATE
 --      last_login dari Login.tsx tetap jalan; WHERE id=... butuh SELECT kolom id -> ikut diberi).
 --  Semua hak yang dicabut/diberi dicatat di keamanan_cadangan.hak_s1 (schema tidak diekspos API) supaya
 --  rollback mengembalikan PERSIS (kecuali kolom grantor: hak dikembalikan atas nama pemilik/postgres).
@@ -70,6 +71,27 @@ begin
   if v_daftar is not null then
     raise exception 'View security_invoker di atas admins/operator_users: % - tinjau dulu.', v_daftar;
   end if;
+  -- View BIASA (hak pemilik) yang memuat kolom password tetap membocorkan password walau S1 jalan -> tolak.
+  select string_agg(distinct v.oid::regclass::text, ', ') into v_daftar
+    from pg_depend d join pg_rewrite r on r.oid = d.objid join pg_class v on v.oid = r.ev_class
+    join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+   where d.classid = 'pg_rewrite'::regclass
+     and d.refobjid in ('public.admins'::regclass, 'public.operator_users'::regclass) and v.oid <> d.refobjid
+     and a.attname = 'password';
+  if v_daftar is not null then
+    raise exception 'View memuat kolom password admins/operator_users: % - tinjau dulu (di luar rancangan S1).', v_daftar;
+  end if;
+  -- Daftar putih kolom harus ada semua (kalau tidak, aplikasi akan gagal membaca).
+  if exists (select 1 from (values ('public.admins', 'id'), ('public.admins', 'nama'), ('public.admins', 'username'),
+               ('public.admins', 'avatar'), ('public.admins', 'is_active'), ('public.admins', 'last_login'),
+               ('public.admins', 'created_at'), ('public.admins', 'divisi'),
+               ('public.operator_users', 'id'), ('public.operator_users', 'nama'), ('public.operator_users', 'username'),
+               ('public.operator_users', 'divisi'), ('public.operator_users', 'is_active'), ('public.operator_users', 'last_login'),
+               ('public.operator_users', 'created_at')) w(t, k)
+             where not exists (select 1 from pg_attribute a where a.attrelid = w.t::regclass and a.attname = w.k
+                                 and a.attnum > 0 and not a.attisdropped)) then
+    raise exception 'Kolom daftar putih tidak lengkap di admins/operator_users - samakan dulu dengan src/lib/kolomAkun.ts.';
+  end if;
 end $$;
 
 -- Potret INSERT/UPDATE/DELETE/SELECT tabel lain (harus sama persis sesudahnya).
@@ -78,7 +100,7 @@ select c.oid as rel, r.rolname, x.privilege_type, x.is_grantable
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   cross join lateral aclexplode(c.relacl) x join pg_roles r on r.oid = x.grantee
  where n.nspname = 'public' and r.rolname in ('anon', 'authenticated')
-   and x.privilege_type not in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
+   and x.privilege_type not in ('TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN')
    and not (c.oid in ('public.admins'::regclass, 'public.operator_users'::regclass) and x.privilege_type = 'SELECT');
 
 -- Cadangan (schema terpisah; tidak diekspos PostgREST; tanpa hak anon/authenticated).
@@ -105,7 +127,7 @@ select distinct 'tabel_dicabut', format('%I.%I', n.nspname, c.relname), r.rolnam
   cross join lateral aclexplode(c.relacl) x join pg_roles r on r.oid = x.grantee
  where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
    and r.rolname in ('anon', 'authenticated')
-   and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
+   and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN')
    and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e');
 
 do $$
@@ -133,11 +155,16 @@ select distinct 'select_tabel_dicabut', format('%I.%I', n.nspname, c.relname), r
  where c.oid in ('public.admins'::regclass, 'public.operator_users'::regclass)
    and r.rolname in ('anon', 'authenticated') and x.privilege_type = 'SELECT';
 
+-- Daftar putih = src/lib/kolomAkun.ts (ubah keduanya bersamaan).
 insert into keamanan_cadangan.hak_s1 (bagian, nama_objek, peran, hak, kolom)
-select distinct 'kolom_diberi', s.nama_objek, s.peran, 'SELECT', a.attname
+select distinct 'kolom_diberi', s.nama_objek, s.peran, 'SELECT', w.k
   from keamanan_cadangan.hak_s1 s
-  join pg_attribute a on a.attrelid = s.nama_objek::regclass
- where s.bagian = 'select_tabel_dicabut' and a.attnum > 0 and not a.attisdropped and a.attname <> 'password';
+  join (values ('public.admins', 'id'), ('public.admins', 'nama'), ('public.admins', 'username'), ('public.admins', 'avatar'),
+               ('public.admins', 'is_active'), ('public.admins', 'last_login'), ('public.admins', 'created_at'), ('public.admins', 'divisi'),
+               ('public.operator_users', 'id'), ('public.operator_users', 'nama'), ('public.operator_users', 'username'),
+               ('public.operator_users', 'divisi'), ('public.operator_users', 'is_active'), ('public.operator_users', 'last_login'),
+               ('public.operator_users', 'created_at')) w(t, k) on w.t::regclass = s.nama_objek::regclass
+ where s.bagian = 'select_tabel_dicabut';
 
 do $$
 declare r record; v_kolom text;
@@ -148,10 +175,12 @@ begin
       from keamanan_cadangan.hak_s1 where bagian = 'kolom_diberi' and nama_objek = r.nama_objek and peran = r.peran;
     execute format('grant select (%s) on table %s to %I', v_kolom, r.nama_objek, r.peran);
   end loop;
-  -- SELECT kolom password yang mungkin sudah ada sebelumnya (dicatat di kolom_lama) ikut dicabut.
-  for r in select distinct nama_objek, peran from keamanan_cadangan.hak_s1
-            where bagian = 'kolom_lama' and kolom = 'password' and hak = 'SELECT' loop
-    execute format('revoke select (password) on table %s from %I', r.nama_objek, r.peran);
+  -- SELECT per-kolom lama di luar daftar putih (mis. password) yang mungkin sudah ada ikut dicabut.
+  for r in select distinct l.nama_objek, l.peran, l.kolom from keamanan_cadangan.hak_s1 l
+            where l.bagian = 'kolom_lama' and l.hak = 'SELECT'
+              and not exists (select 1 from keamanan_cadangan.hak_s1 g where g.bagian = 'kolom_diberi'
+                                and g.nama_objek = l.nama_objek and g.peran = l.peran and g.kolom = l.kolom) loop
+    execute format('revoke select (%I) on table %s from %I', r.kolom, r.nama_objek, r.peran);
   end loop;
 end $$;
 
@@ -163,10 +192,10 @@ begin
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     cross join lateral aclexplode(c.relacl) x join pg_roles r on r.oid = x.grantee
    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and r.rolname in ('anon', 'authenticated')
-     and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
+     and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN')
      and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e');
   if v_sisa > 0 then
-    raise exception 'Masih ada % hak TRUNCATE/TRIGGER/REFERENCES (kemungkinan grantor lain / pemilik bukan postgres). Dibatalkan.', v_sisa;
+    raise exception 'Masih ada % hak TRUNCATE/TRIGGER/REFERENCES/MAINTAIN (kemungkinan grantor lain / pemilik bukan postgres). Dibatalkan.', v_sisa;
   end if;
   if has_column_privilege('anon', 'public.admins', 'password', 'SELECT')
      or has_column_privilege('anon', 'public.operator_users', 'password', 'SELECT')

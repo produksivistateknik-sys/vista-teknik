@@ -32,11 +32,38 @@ from pg_depend d join pg_rewrite r on r.oid = d.objid join pg_class v on v.oid =
 where d.classid = 'pg_rewrite'::regclass
   and d.refobjid in ('public.admins'::regclass, 'public.operator_users'::regclass) and v.oid <> d.refobjid;
 
--- (0d) Fungsi lain yang menyebut admins/operator_users + password. Harapan: hanya fungsi definer / trigger hash.
-select p.oid::regprocedure as fungsi, p.prosecdef, format_type(p.prorettype, null) as kembalian
+-- (0d) SEMUA fungsi (termasuk trigger) yang menyebut admins/operator_users. Tinjau manual: fungsi prosecdef = false
+--      yang membaca password / select * dari tabel ini akan GAGAL untuk anon setelah S1 (mis. trigger hash password).
+select p.oid::regprocedure as fungsi, p.prosecdef, format_type(p.prorettype, null) as kembalian,
+       p.prosrc ~* 'password' as sebut_password, p.prosrc ~* 'select\s+\*' as ada_select_bintang
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-where n.nspname = 'public' and p.prosrc ~* '(admins|operator_users)' and p.prosrc ~* 'password'
-order by 1;
+where n.nspname = 'public' and p.prosrc ~* '(admins|operator_users)'
+order by 2, 1;
+
+-- (0d2) Trigger pada tabel akun.
+select tgrelid::regclass as tabel, tgname, tgfoid::regprocedure as fungsi, p.prosecdef
+from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+where tgrelid in ('public.admins'::regclass, 'public.operator_users'::regclass, 'public.pekerja'::regclass) and not tgisinternal;
+
+-- (0d3) Fungsi yang mengembalikan baris utuh tabel akun (ikut membawa password). Catatan untuk S2.
+select p.oid::regprocedure as fungsi, p.prosecdef, format_type(p.prorettype, null) as kembalian,
+       has_function_privilege('anon', p.oid, 'EXECUTE') as anon_exec
+from pg_proc p
+where p.prorettype in (select reltype from pg_class
+                        where oid in ('public.admins'::regclass, 'public.operator_users'::regclass, 'public.pekerja'::regclass));
+
+-- (0d4) Semua kolom tabel akun. Kolom di luar daftar putih (src/lib/kolomAkun.ts) TIDAK akan terbaca anon setelah S1.
+select attrelid::regclass as tabel, attname, format_type(atttypid, atttypmod) as tipe
+from pg_attribute
+where attrelid in ('public.admins'::regclass, 'public.operator_users'::regclass, 'public.pekerja'::regclass)
+  and attnum > 0 and not attisdropped order by 1, attnum;
+
+-- (0d5) pekerja.password (hitungan saja, nilai TIDAK ditampilkan) + realtime pekerja + default ACL + versi server.
+select count(*) filter (where password is not null) as terisi, count(*) filter (where password like '$2%') as mirip_bcrypt
+from public.pekerja;
+select pubname, tablename from pg_publication_tables where tablename = 'pekerja';
+select pg_get_userbyid(defaclrole) as peran, defaclnamespace::regnamespace as schema, defaclobjtype, defaclacl from pg_default_acl;
+select current_setting('server_version_num') as versi;
 
 -- (0e) Pemilik objek public (REVOKE oleh postgres hanya efektif pada objek milik postgres / grantor postgres).
 --      Harapan: semua pemilik = postgres. Selain itu -> laporkan sebelum menjalankan.
@@ -50,7 +77,7 @@ select pg_get_userbyid(x.grantee) as peran, x.privilege_type, pg_get_userbyid(x.
 from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join lateral aclexplode(c.relacl) x
 where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
   and pg_get_userbyid(x.grantee) in ('anon', 'authenticated')
-  and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
+  and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN')
   and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
 group by 1, 2, 3 order by 1, 2;
 
@@ -75,7 +102,7 @@ select count(*) as sisa
 from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join lateral aclexplode(c.relacl) x
 where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
   and pg_get_userbyid(x.grantee) in ('anon', 'authenticated')
-  and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
+  and x.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN')
   and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e');
 
 -- (2) Hak per kolom admins/operator_users. Harapan: password -> baca = false; kolom lain -> baca = true.
