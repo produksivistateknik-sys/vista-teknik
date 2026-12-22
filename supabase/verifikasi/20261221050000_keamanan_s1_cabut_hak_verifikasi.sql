@@ -92,6 +92,13 @@ where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f');
 select pubname, schemaname, tablename from pg_publication_tables
 where tablename in ('admins', 'operator_users') order by 1, 3;
 
+-- (0h2) Hak per-kolom anon/authenticated di SELURUH public (dicatat & dipulihkan rollback) + kebijakan RLS tabel akun.
+select c.oid::regclass as objek, a.attname, pg_get_userbyid(x.grantee) as peran, x.privilege_type
+from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+cross join lateral aclexplode(a.attacl) x
+where n.nspname = 'public' and pg_get_userbyid(x.grantee) in ('anon', 'authenticated') order by 1, 2;
+select tablename, policyname, cmd, roles from pg_policies where tablename in ('admins', 'operator_users', 'pekerja');
+
 -- (0i) Schema cadangan belum ada. Harapan: null.
 select to_regnamespace('keamanan_cadangan') as schema_cadangan;
 

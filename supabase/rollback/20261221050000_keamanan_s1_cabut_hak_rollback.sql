@@ -4,6 +4,8 @@
 -- Kode aplikasi cabang keamanan-s1 TETAP berfungsi setelah rollback (kolom eksplisit juga sah dengan SELECT tabel).
 -- PERINGATAN: JANGAN dipakai setelah tahap S2/S3/S4 dijalankan - rollback ini mengembalikan SELECT tabel (termasuk
 -- password) dan TRUNCATE/TRIGGER/REFERENCES/MAINTAIN. Penjaga di bawah menolak bila cadangan lebih tua dari 14 hari.
+-- Rollback sah setelah 14 hari: tinjau isi keamanan_cadangan.hak_s1 dan keadaan hak saat itu, lalu ubah interval di
+-- penjaga secara sadar (catat alasannya di activity_log). Hak per-kolom yang DIBERIKAN SETELAH S1 tidak dicabut di sini.
 
 begin;
 set local lock_timeout = '5s';
@@ -30,7 +32,10 @@ begin
     end if;
   end loop;
   for r in select distinct nama_objek, peran, hak, kolom, bisa_grant from keamanan_cadangan.hak_s1 where bagian = 'kolom_lama' loop
-    if to_regclass(r.nama_objek) is null then v_lewat := v_lewat + 1; continue; end if;
+    if to_regclass(r.nama_objek) is null
+       or not exists (select 1 from pg_attribute a where a.attrelid = r.nama_objek::regclass and a.attname = r.kolom and not a.attisdropped) then
+      v_lewat := v_lewat + 1; raise notice 'Lewati (objek/kolom hilang): %.%', r.nama_objek, r.kolom; continue;
+    end if;
     execute format('grant %s (%I) on table %s to %I%s', r.hak, r.kolom, r.nama_objek, r.peran,
                    case when r.bisa_grant then ' with grant option' else '' end);
   end loop;
@@ -55,6 +60,7 @@ begin
   end if;
   if exists (select 1 from keamanan_cadangan.hak_s1 h
               where h.bagian = 'kolom_lama' and to_regclass(h.nama_objek) is not null
+                and exists (select 1 from pg_attribute a where a.attrelid = h.nama_objek::regclass and a.attname = h.kolom and not a.attisdropped)
                 and not has_column_privilege(h.peran, h.nama_objek, h.kolom, h.hak)) then
     raise exception 'Ada hak kolom yang tidak kembali. Dibatalkan.';
   end if;

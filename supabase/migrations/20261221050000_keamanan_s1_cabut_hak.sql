@@ -18,8 +18,8 @@
 --  c. Jalankan di luar jam login ramai (06:00-07:30 WIB) - salah langkah = login gagal; rollback siap.
 --
 -- Dampak yang DIKETAHUI:
---  - Realtime postgres_changes pada admins/operator_users kemungkinan BERHENTI untuk anon (Realtime
---    memeriksa hak SELECT tabel). vista-teknik sudah memuat ulang setelah tiap perubahan. vista-pekerja
+--  - Realtime postgres_changes pada admins/operator_users: perilaku pasti BELUM diketahui - bisa tetap jalan
+--    dengan payload tanpa kolom password, atau berhenti (uji setelah S1). vista-teknik sudah memuat ulang setelah tiap perubahan. vista-pekerja
 --    App.tsx (penyegaran divisi/nama operator secara live) ikut berhenti: operator perlu logout-login
 --    untuk melihat perubahan divisi - tidak merusak login.
 --  - select('*') ke admins/operator_users dari klien mana pun akan DITOLAK (vista-pekerja hanya memakai
@@ -54,6 +54,11 @@ begin
                 and x.grantee = 0 and x.privilege_type = 'SELECT') then
     raise exception 'PUBLIC punya SELECT pada admins/operator_users - tinjau dulu (di luar rancangan S1).';
   end if;
+  if exists (select 1 from pg_attribute a cross join lateral aclexplode(a.attacl) x
+              where a.attrelid in ('public.admins'::regclass, 'public.operator_users'::regclass)
+                and x.grantee = 0 and x.privilege_type = 'SELECT') then
+    raise exception 'PUBLIC punya SELECT per-kolom pada admins/operator_users - tinjau dulu.';
+  end if;
   -- Fungsi NON-definer (bukan fungsi trigger) yang menyebut tabel ini + password akan gagal untuk anon.
   select string_agg(p.oid::regprocedure::text, ', ') into v_daftar
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -67,7 +72,7 @@ begin
     from pg_depend d join pg_rewrite r on r.oid = d.objid join pg_class v on v.oid = r.ev_class
    where d.classid = 'pg_rewrite'::regclass
      and d.refobjid in ('public.admins'::regclass, 'public.operator_users'::regclass) and v.oid <> d.refobjid
-     and coalesce(array_to_string(v.reloptions, ','), '') ~* 'security_invoker=(true|on|1)';
+     and coalesce(array_to_string(v.reloptions, ','), '') ~* 'security_invoker=(true|on|1|yes|y|t)';
   if v_daftar is not null then
     raise exception 'View security_invoker di atas admins/operator_users: % - tinjau dulu.', v_daftar;
   end if;
@@ -119,6 +124,17 @@ create table keamanan_cadangan.hak_s1 (
 );
 revoke all on table keamanan_cadangan.hak_s1 from public, anon, authenticated;
 
+-- (0b) Catat SEMUA hak per-kolom anon/authenticated di public SEBELUM mencabut apa pun: REVOKE tingkat-tabel
+--      (bagian 1/2) ikut menghapus hak per-kolom sejenis (mis. REFERENCES (id)) - dicatat agar rollback persis.
+insert into keamanan_cadangan.hak_s1 (bagian, nama_objek, peran, hak, kolom, bisa_grant, grantor)
+select 'kolom_lama', format('%I.%I', n.nspname, c.relname), r.rolname, x.privilege_type, a.attname, x.is_grantable,
+       pg_get_userbyid(x.grantor)
+  from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+  cross join lateral aclexplode(a.attacl) x join pg_roles r on r.oid = x.grantee
+ where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+   and a.attnum > 0 and not a.attisdropped and r.rolname in ('anon', 'authenticated')
+   and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e');
+
 -- (1) TRUNCATE / TRIGGER / REFERENCES
 insert into keamanan_cadangan.hak_s1 (bagian, nama_objek, peran, hak, bisa_grant, grantor)
 select distinct 'tabel_dicabut', format('%I.%I', n.nspname, c.relname), r.rolname, x.privilege_type, x.is_grantable,
@@ -139,13 +155,6 @@ begin
 end $$;
 
 -- (2) admins & operator_users: SELECT tabel -> SELECT per-kolom tanpa password
-insert into keamanan_cadangan.hak_s1 (bagian, nama_objek, peran, hak, kolom, bisa_grant, grantor)
-select 'kolom_lama', format('%I.%I', n.nspname, c.relname), r.rolname, x.privilege_type, a.attname, x.is_grantable,
-       pg_get_userbyid(x.grantor)
-  from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
-  cross join lateral aclexplode(a.attacl) x join pg_roles r on r.oid = x.grantee
- where c.oid in ('public.admins'::regclass, 'public.operator_users'::regclass)
-   and a.attnum > 0 and not a.attisdropped and r.rolname in ('anon', 'authenticated');
 
 insert into keamanan_cadangan.hak_s1 (bagian, nama_objek, peran, hak, bisa_grant, grantor)
 select distinct 'select_tabel_dicabut', format('%I.%I', n.nspname, c.relname), r.rolname, 'SELECT', x.is_grantable,
@@ -178,6 +187,7 @@ begin
   -- SELECT per-kolom lama di luar daftar putih (mis. password) yang mungkin sudah ada ikut dicabut.
   for r in select distinct l.nama_objek, l.peran, l.kolom from keamanan_cadangan.hak_s1 l
             where l.bagian = 'kolom_lama' and l.hak = 'SELECT'
+              and l.nama_objek in ('public.admins', 'public.operator_users')
               and not exists (select 1 from keamanan_cadangan.hak_s1 g where g.bagian = 'kolom_diberi'
                                 and g.nama_objek = l.nama_objek and g.peran = l.peran and g.kolom = l.kolom) loop
     execute format('revoke select (%I) on table %s from %I', r.kolom, r.nama_objek, r.peran);
