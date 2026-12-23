@@ -699,6 +699,7 @@ const prosesSatuHari = async (supabase: any, hariSumber: string, hariTarget: str
           // penuh, padahal harusnya gak pernah disentuh (persis kayak guard di Fase 1).
           if ((cl?.progress?.[proses] || 0) >= 100) return
           if ((Number(cl?.qty) || 0) <= 0) return // qty 0 - bukan kebutuhan, gak ikut kompetisi/geser (1 Okt 2026)
+          if (kodeDikecualikan(dikecualikan, row.panel_id, kode, proses)) return // (A1.1) bertanda tidak diperlukan - bukan unit, tidak didorong
           const qtyTotal = Number(cl?.qty) || 0
           const menit = qtyTotal * getMenitPcs(panel.tipe, kode, proses)
           const id = `ex_${row.id}_${e.wp}_${kode}`
@@ -790,7 +791,7 @@ const prosesSatuHari = async (supabase: any, hariSumber: string, hariTarget: str
         // boleh ikut jadi bagian unit yang bersaing kapasitas (dan gak boleh dapet jejak lewat
         // sini kalau tim-nya ke-bump). Kalau SEMUA kode di entry ini udah 100%, realKode kosong,
         // unit-nya otomatis gak kebentuk (baris di bawah).
-        const realKode = (e.komponen || []).filter((k: string) => !k.startsWith('__wiring_') && !isJejakKode(e, k) && !isManualPinKode(e, k) && (checklist[k]?.progress?.[proses] || 0) < 100 && (Number(checklist[k]?.qty) || 0) > 0)
+        const realKode = (e.komponen || []).filter((k: string) => !k.startsWith('__wiring_') && !kodeDikecualikan(dikecualikan, row.panel_id, k, proses) && !isJejakKode(e, k) && !isManualPinKode(e, k) && (checklist[k]?.progress?.[proses] || 0) < 100 && (Number(checklist[k]?.qty) || 0) > 0)
         if (realKode.length === 0) return
         // REVISI TOTAL (12 Agu 2026): kebutuhan orang PER KOMPONEN (bobot dari
         // raw_schedule.bobot_komponen level row + hari kerja aktual dari fcs_timer_kerja),

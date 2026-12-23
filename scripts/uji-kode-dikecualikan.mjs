@@ -227,7 +227,7 @@ const masterFS = B.getBusbarKomponen(pFS.tipe)
 cek(B.isProsesApplicableForPanel(pFS, 'BUSBAR') === (masterFS.every((k) => dLama.includes(k)) ? false : true), 'B. subset master bertanda -> BUSBAR tetap berlaku')
 B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan(masterFS.map((k) => ({ panel_id: pFS.id, kode_komponen: k, proses: 'BUSBAR' }))))
 cek(B.isProsesApplicableForPanel(pFS, 'BUSBAR') === false, 'B. semua kode MASTER bertanda -> BUSBAR tidak berlaku')
-cek(!('BUSBAR' in B.calcPanelProgress(pFS, raw)) || B.panelOverall(pFS, raw) !== undefined, 'B. calc tetap jalan')
+cek(typeof B.calcPanelProgress(pFS, raw).BUSBAR === 'number', 'B. calcPanelProgress tetap mengisi BUSBAR (overall yang menyaring, bukan calc)')
 sama(B.panelOverall(pFS, raw), (() => { const pd = B.calcPanelProgress(pFS, raw); const ks = Object.keys(pd).filter((pr) => pr !== 'BUSBAR' && B.isProsesApplicableForPanel(pFS, pr)); return ks.length ? Math.round(ks.reduce((a, pr) => a + pd[pr], 0) / ks.length) : 0 })(),
   'B. semua master bertanda -> overall tanpa BUSBAR')
 console.log(`B. peta berisi: panel ${pFS.id} (${pFS.tipe}) kode ${kodeX} dikurangi; ${panels.length - 1} panel lain identik.`)

@@ -11,6 +11,7 @@ import { bangunPetaWo } from '../lib/petaWo'
 import { woOverall } from '../lib/panelHelpers'
 import { KendalaAdmin } from './KendalaAdmin'
 import { CatatanAdmin } from './CatatanAdmin'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 
 type Sub = 'kendala' | 'catatan'
 const KUNCI = 'vista_teknik_kendala_subtab'
@@ -37,7 +38,8 @@ ${M} .kdc .kdc-sub button{height:44px}
 // (11 Nov 2026) kedua subtab dipasang sejak menu dibuka (dulu saat pertama dibuka) supaya hitungan "N baru" di tab langsung
 // tampil; datanya kecil (kendala ~65, catatan puluhan). Hitungan dari onBaru masing-masing subtab (lib/adminDilihat).
 export function KendalaDanCatatan({ db, user, jumlahKendala, woData }: { db: any; user: any; jumlahKendala?: number; woData?: any[] }) {
-  const petaWo = useMemo(() => bangunPetaWo(woData || [], woOverall), [woData])
+  const versiDikecualikan = useVersiDikecualikan() // (A1.1) tanda "tidak diperlukan" berubah -> persen WO dihitung ulang
+  const petaWo = useMemo(() => { void versiDikecualikan; return bangunPetaWo(woData || [], woOverall) }, [woData, versiDikecualikan])
   const [sub, setSub] = useState<Sub>(bacaSub)
   const [baruK, setBaruK] = useState(0)
   const [baruC, setBaruC] = useState({ b: 0, u: 0 })

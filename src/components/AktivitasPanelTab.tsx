@@ -16,6 +16,7 @@ import { TOKEN_KARTU_STATUS } from '../styles/tokenKartuStatus'
 import { ChipDeadline } from './ui/ChipDeadline'
 import { bangunPetaWo, type PetaWo } from '../lib/petaWo'
 import { woOverallCcpAware } from '../lib/panelHelpers'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 
 // Warna status kartu (done/prog/nb-*) dari styles/tokenKartuStatus (dipakai juga tab Kendala), 7 Nov 2026.
 const CSS = TOKEN_KARTU_STATUS + `
@@ -274,8 +275,9 @@ export function AktivitasPanelTab({ woData, pekerja, ccpMap, aktif }: { woData: 
   const { timer, checkpoint, termuat, diperbaruiPada, galat } = useAktivitasPanel(supabase, tanggal, aktif)
   const petaNama = useMemo(() => new Map((pekerja || []).map((p: any) => [Number(p.id), p.nama as string])), [pekerja])
   const namaById = useCallback((id: any) => petaNama.get(Number(id)) as string | undefined, [petaNama])
-  const petaWo = useMemo(() => bangunPetaWo(woData, (w) => woOverallCcpAware(w, ccpMap)), [woData, ccpMap]) // persen WO sama dgn Manajemen WO
-  const hasil = useMemo(() => susunAktivitasHari({ woData, timer, checkpoint, tanggal, hariIni, ccpMap, namaById }), [woData, timer, checkpoint, tanggal, hariIni, ccpMap, namaById])
+  const versiDikecualikan = useVersiDikecualikan() // (A1.1) tanda "tidak diperlukan" berubah -> persen dihitung ulang
+  const petaWo = useMemo(() => { void versiDikecualikan; return bangunPetaWo(woData, (w) => woOverallCcpAware(w, ccpMap)) }, [woData, ccpMap, versiDikecualikan]) // persen WO sama dgn Manajemen WO
+  const hasil = useMemo(() => { void versiDikecualikan; return susunAktivitasHari({ woData, timer, checkpoint, tanggal, hariIni, ccpMap, namaById }) }, [woData, timer, checkpoint, tanggal, hariIni, ccpMap, namaById, versiDikecualikan])
   const kartu = hasil.kartu.filter((k) => filter === 'semua' || k.jumlah[filter] > 0)
   const lampau = tanggal < hariIni
   const semuaTerbuka = kartu.length > 0 && kartu.every((k) => terbuka.has(k.panelId))

@@ -199,7 +199,7 @@ function Chip({ c, kode, checklist, op, peringatan, pilih, progres }: { c: ChipP
       display: 'inline-flex', alignItems: 'center', gap: CHIP.gapDalam, maxWidth: '100%', boxSizing: 'border-box',
       fontSize: CHIP.font, fontWeight: 800, letterSpacing: .2, lineHeight: 1.15, padding: `2px ${CHIP.padX}px`, borderRadius: 4,
       background: tdk ? 'var(--bg-tertiary)' : jejak ? 'transparent' : warna, color: tdk ? 'var(--text-secondary)' : jejak ? warna : '#fff',
-      border: tdk ? '1px dashed var(--text-muted)' : jejak ? `1px dashed ${warna}` : `1px solid ${warna}`, opacity: c.selesai && !jejak && !tdk ? (c.lebih ? .85 : .55) : 1,
+      border: tdk ? '1px dashed var(--text-secondary)' : jejak ? `1px dashed ${warna}` : `1px solid ${warna}`, opacity: c.selesai && !jejak && !tdk ? (c.lebih ? .85 : .55) : 1,
       ...(peringatan?.length ? { outline: '2px solid #dc2626', outlineOffset: 1 } : c.lebih ? { outline: '2px dotted #dc2626', outlineOffset: 1 } : {}),
       ...gayaPilih(pilih),
     }}>

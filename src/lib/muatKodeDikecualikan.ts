@@ -39,9 +39,13 @@ export async function bacaKomponenDikecualikan(db: any = supabaseAsli, panelIds?
 // Pesan ke pengguna (toast) urusan pemanggil - lihat pemuatPernahBerhasil().
 let PERNAH_BERHASIL = false
 export const pemuatPernahBerhasil = (): boolean => PERNAH_BERHASIL
-export async function muatKodeDikecualikanGlobal(db: any = supabaseAsli): Promise<boolean> {
+// opsi.bolehPasang (bug-detector K1): false = hasil panggilan ini sudah usang (ada muat yang lebih baru) -> peta tidak diubah.
+export async function muatKodeDikecualikanGlobal(db: any = supabaseAsli, opsi: { bolehPasang?: () => boolean } = {}): Promise<boolean> {
+  const boleh = () => opsi.bolehPasang?.() ?? true
   try {
-    setPetaDikecualikanGlobal(bangunPetaDikecualikan(await bacaKomponenDikecualikan(db)))
+    const baris = await bacaKomponenDikecualikan(db)
+    if (!boleh()) return true
+    setPetaDikecualikanGlobal(bangunPetaDikecualikan(baris))
     PERNAH_BERHASIL = true
     return true
   } catch (err) {
@@ -49,7 +53,7 @@ export async function muatKodeDikecualikanGlobal(db: any = supabaseAsli): Promis
       console.error('[Komponen dikecualikan] gagal memuat ulang - data terakhir yang berhasil tetap dipakai:', err)
     } else {
       console.error('[Komponen dikecualikan] gagal memuat - dianggap TIDAK ADA pengecualian (semua kode dipakai):', err)
-      setPetaDikecualikanGlobal(new Map())
+      if (boleh()) setPetaDikecualikanGlobal(new Map())
     }
     return false
   }

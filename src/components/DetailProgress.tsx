@@ -1,10 +1,11 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { PANEL_TYPES, PROSES_COLOR, WP_COLOR, ALL_PROSES } from '../constants/panelTypes'
-import { getBestProgress, isKomponenRelevant, getPanelBusbarKomponen, getBusbarProgress, calcPanelProgressCcpAware, panelOverallCcpAware, getCcpAwareValue, statusPenandaPanel, prosesBerlakuUntukTipe } from '../lib/panelHelpers'
+import { getBestProgress, isKomponenRelevant, getPanelBusbarKomponen, getBusbarKomponen, getBusbarProgress, calcPanelProgressCcpAware, panelOverallCcpAware, getCcpAwareValue, statusPenandaPanel, prosesBerlakuUntukTipe } from '../lib/panelHelpers'
 import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 import { useCcpMap } from '../lib/componentProcessProgress'
 import { ringkasPerTanggal, formatOperator, fmtTanggalPendek } from '../lib/operatorProgres'
 import { BUSBAR_TAHAP_LABEL } from '../lib/panelHelpers'
+import { prosesDikecualikan, busbarSemuaDitandai } from '../lib/kodeDikecualikan'
 import { mintaMuatOperator, useOperatorPanel, timerOperator, ringkasRiwayat, namaOperatorEntri } from '../lib/operatorPanelLoader'
 import { isDelayed, isUrgent, daysUntil } from '../lib/dateHelpers'
 import { useKoreksiProgres, PROSES_BISA_DIKOREKSI, PROSES_KOREKSI_PERSEN } from './ModalKoreksiProgres'
@@ -287,7 +288,9 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
         const hasBusbar=BUSBAR_TIPE.includes(p.tipe)||getPanelBusbarKomponen(p,rawData).length>0;
         const prosesPanel=PROSES_LIST.filter(pr=>{
           if(pr==="QC TEST"||pr==="PACKING") return false;
-          if(pr==="BUSBAR") return hasBusbar;
+          // (A1.1) proses bertanda "tidak diperlukan" ('*' / BUSBAR semua kode master) = tidak berlaku -> kolom tidak tampil (bukan 0%)
+          if(prosesDikecualikan(p.id,pr)) return false;
+          if(pr==="BUSBAR") return hasBusbar&&!busbarSemuaDitandai(p.id,getBusbarKomponen(p.tipe));
           return p.pd[pr]!==undefined&&p.pd[pr]>=0;
         });
 

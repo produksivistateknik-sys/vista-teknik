@@ -478,14 +478,16 @@ const [toastDikecualikan,setToastDikecualikan]=useState<string|null>(null);
 const toastDikecualikanRef=useRef<{sudah:boolean;timer:ReturnType<typeof setTimeout>|null}>({sudah:false,timer:null});
 useEffect(()=>{
   const ref=toastDikecualikanRef.current;
-  const muat=()=>{void muatKodeDikecualikanGlobal().then((ok)=>{
+  let urutan=0; // (bug-detector K1) muat ulang beruntun: hanya hasil panggilan TERAKHIR yang dipakai
+  const muat=()=>{const ke=++urutan;void muatKodeDikecualikanGlobal(undefined,{bolehPasang:()=>ke===urutan}).then((ok)=>{
+    if(ke!==urutan)return;
     setVersiDikecualikan(versiDikecualikanGlobal());
     if(ok){ref.sudah=false;return;}
     if(ref.sudah)return;
     ref.sudah=true;
     setToastDikecualikan(pemuatPernahBerhasil()
       ?"Gagal memuat ulang tanda \"tidak diperlukan\" - memakai data terakhir yang berhasil dimuat."
-      :"Gagal memuat tanda \"tidak diperlukan\" - semua komponen dihitung dipakai. Coba muat ulang halaman.");
+      :"Gagal memuat tanda \"tidak diperlukan\" - semua komponen tetap dihitung. Coba muat ulang halaman.");
     if(ref.timer)clearTimeout(ref.timer);
     ref.timer=setTimeout(()=>setToastDikecualikan(null),6000);
   });};
@@ -899,7 +901,7 @@ const rawDataWoAktif=useMemo(()=>{
       {user?.divisi==="admin"&&<SesiProduksiStokToast onLihat={()=>{setTab("masteruser");mintaBukaSesiProduksiStok();}}/>}
       {toastDikecualikan&&(
         <div role="status" aria-live="polite" style={{position:"fixed",bottom:24,left:"50%",transform:"translateX(-50%)",zIndex:9999,
-          background:"#1e293b",color:"#fff",padding:"10px 20px",borderRadius:10,fontSize:13,fontWeight:600,maxWidth:"calc(100% - 32px)",
+          background:"#1e293b",color:"#fff",padding:"10px 20px",borderRadius:10,fontSize:13,fontWeight:600,width:"max-content",maxWidth:"calc(100% - 32px)",boxSizing:"border-box",
           boxShadow:"0 8px 24px #00000040",pointerEvents:"none"}}>
           {toastDikecualikan}
         </div>
