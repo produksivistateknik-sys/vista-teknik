@@ -75,7 +75,7 @@ do $$ begin
   end if;
 end $$;
 
+commit;
+
 -- Harapan: null (cadangan sudah dihapus).
 select to_regclass('keamanan_cadangan.hak_s1') as cadangan;
-
-commit;

@@ -5,6 +5,7 @@
 -- Kode aplikasi cabang keamanan-s1b TETAP berfungsi setelah rollback.
 -- PERINGATAN: rollback ini membuat pekerja.password terbaca anon lagi. Penjaga menolak bila cadangan > 14 hari;
 -- rollback sah setelah itu: tinjau isi hak_s1b & keadaan hak saat itu, lalu ubah interval secara sadar.
+-- Urutan bila S1 juga aktif: rollback yang terakhir dijalankan lebih dulu. Bila galat: "rollback;" lalu ulangi setelah ditinjau.
 
 begin;
 set local lock_timeout = '5s';
@@ -63,7 +64,8 @@ do $$ begin
   end if;
 end $$;
 
--- Harapan: null (cadangan S1b sudah dihapus).
-select to_regclass('keamanan_cadangan.hak_s1b') as cadangan_s1b;
-
 commit;
+
+-- Harapan: cadangan_s1b = null, anon_select_tabel = true (keadaan sebelum S1b).
+select to_regclass('keamanan_cadangan.hak_s1b') as cadangan_s1b,
+       has_table_privilege('anon', 'public.pekerja', 'SELECT') as anon_select_tabel;

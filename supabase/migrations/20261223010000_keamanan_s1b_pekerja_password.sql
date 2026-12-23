@@ -9,6 +9,9 @@
 -- Hak yang dicabut/diberi dicatat di keamanan_cadangan.hak_s1b -> rollback persis satu kali tempel.
 -- Tidak bergantung pada S1 (20261221050000): urutan bebas; keduanya berbagi schema keamanan_cadangan.
 --
+-- WAKTU: setelah 22:00 WIB (mis. 22:15-23:00), satu orang siap menguji login operator & Master Pekerja, berkas
+-- rollback sudah terbuka. Bila muncul galat di tengah: jalankan "rollback;" lalu verifikasi 0h (cadangan_s1b = null).
+-- ROLLBACK S1/S1b: urutan TERBALIK dari urutan jalan (yang terakhir dijalankan di-rollback lebih dulu).
 -- SYARAT: kode vista-teknik cabang keamanan-s1b (payload realtime disaring, simpan tanpa RETURNING) SUDAH live;
 -- pra-cek blok 0 di supabase/verifikasi/20261223010000_keamanan_s1b_pekerja_password_verifikasi.sql sudah dibaca.
 --
@@ -112,7 +115,7 @@ insert into keamanan_cadangan.hak_s1b (bagian, nama_objek, peran, hak, kolom, bi
 select 'kolom_lama', 'public.pekerja', r.rolname, x.privilege_type, a.attname, x.is_grantable, pg_get_userbyid(x.grantor)
   from pg_attribute a cross join lateral aclexplode(a.attacl) x join pg_roles r on r.oid = x.grantee
  where a.attrelid = 'public.pekerja'::regclass and a.attnum > 0 and not a.attisdropped
-   and r.rolname in ('anon', 'authenticated');
+   and r.rolname in ('anon', 'authenticated') and x.privilege_type = 'SELECT';   -- S1b hanya menyentuh SELECT
 
 insert into keamanan_cadangan.hak_s1b (bagian, nama_objek, peran, hak, bisa_grant, grantor)
 select distinct 'select_tabel_dicabut', 'public.pekerja', r.rolname, 'SELECT', x.is_grantable, pg_get_userbyid(x.grantor)
@@ -138,8 +141,7 @@ begin
   -- SELECT per-kolom lama di luar daftar putih (mis. password) ikut dicabut.
   for r in select distinct l.nama_objek, l.peran, l.kolom from keamanan_cadangan.hak_s1b l
             where l.bagian = 'kolom_lama' and l.hak = 'SELECT'
-              and not exists (select 1 from keamanan_cadangan.hak_s1b g where g.bagian = 'kolom_diberi'
-                                and g.nama_objek = l.nama_objek and g.peran = l.peran and g.kolom = l.kolom) loop
+              and l.kolom not in ('id', 'nama', 'divisi', 'username', 'created_at', 'deleted_at', 'deleted_by', 'updated_by') loop
     execute format('revoke select (%I) on table %s from %I', r.kolom, r.nama_objek, r.peran);
   end loop;
 end $$;
@@ -152,10 +154,11 @@ begin
      or has_column_privilege('authenticated', 'public.pekerja', 'password', 'SELECT') then
     raise exception 'Kolom pekerja.password masih terbaca anon/authenticated (grantor lain / pemilik bukan postgres?). Dibatalkan.';
   end if;
-  if exists (select 1 from keamanan_cadangan.hak_s1b s where s.bagian = 'select_tabel_dicabut'
-              and (not has_column_privilege(s.peran, 'public.pekerja', 'nama', 'SELECT')
-                   or not has_column_privilege(s.peran, 'public.pekerja', 'deleted_at', 'SELECT'))) then
-    raise exception 'Kolom nama/deleted_at pekerja tidak terbaca anon - login operator akan rusak. Dibatalkan.';
+  if exists (select 1 from (select bagian, peran from keamanan_cadangan.hak_s1b where bagian = 'select_tabel_dicabut'
+                            union select bagian, peran from keamanan_cadangan.hak_s1b where bagian = 'kolom_lama') s
+              cross join unnest(array['id', 'nama', 'divisi', 'username', 'created_at', 'deleted_at', 'deleted_by', 'updated_by']) k(kol)
+              where not has_column_privilege(s.peran, 'public.pekerja', k.kol, 'SELECT')) then
+    raise exception 'Kolom daftar putih pekerja tidak terbaca - aplikasi/login operator akan rusak. Dibatalkan.';
   end if;
   select count(*) into v_beda from (
     select rel, rolname, privilege_type, is_grantable from _s1b_hak_lain
@@ -171,3 +174,8 @@ begin
 end $$;
 
 commit;
+
+-- Hasil (tampil di SQL Editor). Harapan: anon_baca_password = false, auth_baca_password = false, baris_cadangan > 0.
+select has_column_privilege('anon', 'public.pekerja', 'password', 'SELECT') as anon_baca_password,
+       has_column_privilege('authenticated', 'public.pekerja', 'password', 'SELECT') as auth_baca_password,
+       (select count(*) from keamanan_cadangan.hak_s1b) as baris_cadangan;

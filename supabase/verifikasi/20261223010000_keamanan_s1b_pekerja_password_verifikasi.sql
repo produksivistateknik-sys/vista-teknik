@@ -55,6 +55,24 @@ select pubname, tablename from pg_publication_tables where tablename = 'pekerja'
 select pg_get_userbyid(relowner) as pemilik, relrowsecurity from pg_class where oid = 'public.pekerja'::regclass;
 select policyname, cmd, roles from pg_policies where schemaname = 'public' and tablename = 'pekerja';
 
+-- (0f2) Fungsi INVOKER (termasuk trigger) yang memakai baris utuh pekerja / password. Harapan: 0 baris (bila ada,
+--       fungsi itu akan GAGAL untuk anon setelah S1b - laporkan dulu).
+select p.oid::regprocedure as fungsi, format_type(p.prorettype, null) as kembalian
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and not p.prosecdef
+  and (p.prorettype = (select reltype from pg_class where oid = 'public.pekerja'::regclass)
+       or (p.prosrc ~* '\mpekerja\M' and p.prosrc ~* '(password|select\s+\*|\.\*|to_jsonb\(|row_to_json\()'));
+-- (0f3) Hak per-kolom NON-SELECT / grant option di pekerja. Harapan: 0 baris.
+select a.attname, pg_get_userbyid(x.grantee) as peran, x.privilege_type, x.is_grantable
+from pg_attribute a cross join lateral aclexplode(a.attacl) x
+where a.attrelid = 'public.pekerja'::regclass and not a.attisdropped and a.attnum > 0;
+-- (0f4) Tepat sebelum Run: sesi yang memegang kunci pekerja (harapan: kosong / transaksi sangat singkat), trigger event,
+--       replica identity (d = default, f = full).
+select a.pid, l.mode, l.granted, now() - a.xact_start as lama, a.state
+from pg_locks l join pg_stat_activity a on a.pid = l.pid where l.relation = 'public.pekerja'::regclass;
+select evtname, evtevent, evtfoid::regprocedure as fungsi, evtenabled from pg_event_trigger;
+select relreplident from pg_class where oid = 'public.pekerja'::regclass;
+
 -- (0g) Isi kolom (hitungan saja). Harapan sesuai fakta user: terisi 4, mirip_bcrypt 0.
 select count(*) as total, count(*) filter (where password is not null) as terisi,
        count(*) filter (where password like '$2%') as mirip_bcrypt
@@ -79,7 +97,7 @@ select rl.peran,
        has_table_privilege(rl.peran, 'public.pekerja', 'DELETE') as delete_
 from (values ('anon'), ('authenticated')) rl(peran);
 
--- (3) Cadangan tercatat & tertutup. Harapan: select_tabel_dicabut 2, kolom_diberi 16, kolom_lama 0 (umumnya);
+-- (3) Cadangan tercatat & tertutup. Harapan: kolom_diberi = 8 x select_tabel_dicabut (umumnya 2 & 16), kolom_lama 0;
 --     anon_usage = false. Isi kolom tidak berubah: ulangi (0g) -> angka sama.
 select bagian, count(*) from keamanan_cadangan.hak_s1b group by 1 order by 1;
 select has_schema_privilege('anon', 'keamanan_cadangan', 'USAGE') as anon_usage,
