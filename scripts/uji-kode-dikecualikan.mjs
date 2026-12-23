@@ -53,6 +53,7 @@ const L = await bundel(LAMA, 'lama')
 const B = await bundel(AKAR, 'baru', [
   "export * from './src/lib/kodeDikecualikan.ts'",
   "export { bacaKomponenDikecualikan, muatKodeDikecualikanGlobal, MAKS_PANEL_PER_PANGGILAN } from './src/lib/muatKodeDikecualikan.ts'",
+  "export { progresTanpaJadwal, timerKodeTidakDiperlukan } from './src/lib/cekKesehatanBusbar.ts'",
 ])
 
 // ── data tiruan ──
@@ -236,6 +237,43 @@ sama(B.getPanelBusbarKomponen(pFS, raw), dLama, 'C. gagal -> daftar = perilaku l
 const ok3 = await B.muatKodeDikecualikanGlobal(dbTiruan({ total: 3 }))
 cek(ok3 === true && B.petaDikecualikanGlobal().size > 0, 'C. sukses -> peta terpasang')
 B.setPetaDikecualikanGlobal(new Map())
+
+// ── D. cek kesehatan (lib/cekKesehatanBusbar) ──
+{
+  const pD = { id: 634, nama: 'PP-ESC.P1', tipe: 'WM_MS', checklist: {
+    LINE: { progress: { BUSBAR: 25 }, progressByDate: { BUSBAR: { '2026-12-01': 25 } } },  // progres, TIDAK terjadwal -> temuan
+    NETRAL: { progress: { BUSBAR: 100 } },                                                  // terjadwal -> bukan temuan
+    GROUND: { progress: { BUSBAR: 0 }, progressByDate: { BUSBAR: { '2026-12-02': 0 } } },   // entri 0% (punya data) tak terjadwal -> temuan 0%
+    INCOMING: { progress: {} },                                                             // tanpa data -> bukan temuan
+  }, busbar_progress: { OUTGOING: 40, LINE: 10, NETRAL: 0 } }                               // legacy >0 tak terjadwal -> temuan (legacy)
+  const rawD = [{ panel_id: 634, proses: 'BUSBAR', busbar_schedule: { '2026-12-20': ['NETRAL'], '2026-12-21': [] } },
+    { panel_id: 634, proses: 'POTONG', busbar_schedule: { '2026-12-20': ['LINE'] } }]       // baris non-BUSBAR diabaikan
+  const petaD = B.bangunPetaDikecualikan([{ panel_id: 634, kode_komponen: 'LINE', proses: 'BUSBAR' }])
+  const tD = B.progresTanpaJadwal([pD, null, { id: 635, tipe: 'WM_MS' }], rawD, petaD)
+  sama(tD.map((x) => [x.kode, x.progres, x.sumber, x.dikecualikan]), [['GROUND', 0, 'checklist', false], ['LINE', 25, 'checklist', true], ['OUTGOING', 40, 'legacy', false]], 'D1. progres tanpa jadwal')
+  sama(B.progresTanpaJadwal([], [], undefined), [], 'D1. data kosong')
+  // temuan D1 = persis kode di daftar Summary (tanpa jadwal) yang tidak ada di jadwal - sumber sama dgn getPanelBusbarKomponen
+  let cocok = 0, total = 0
+  for (const p of panels) {
+    const jad = new Set(raw.filter((r) => r.proses === 'BUSBAR' && r.panel_id === p.id).flatMap((r) => Object.values(r.busbar_schedule).flat()))
+    const harap = L.getPanelBusbarKomponen(p).filter((k) => !jad.has(k)).sort()
+    const dapat = B.progresTanpaJadwal([p], raw).map((x) => x.kode).sort()
+    total++; if (j(harap) === j(dapat)) cocok++
+  }
+  cek(cocok === total, `D1. ${total - cocok} panel tiruan: temuan != (daftar Summary - jadwal)`)
+  const tandaD = [{ panel_id: 634, kode_komponen: 'LINE', proses: 'BUSBAR', status: 'tidak_diperlukan' }, { panel_id: '635', kode_komponen: 'NETRAL', proses: 'BUSBAR', status: 'tidak_dipakai' }]
+  const timerD = [
+    { id: 3, panel_id: 634, kode_komponen: 'LINE', proses: 'BUSBAR', tahap: 'PASANG', pekerja_id: 7, mulai: 'm', tanggal: '2026-12-23', selesai: null }, // temuan
+    { id: 1, panel_id: '634', kode_komponen: 'LINE', proses: 'BUSBAR', tahap: null, pekerja_id: 8, mulai: 'm', tanggal: '2026-12-22', selesai: undefined }, // temuan (id teks)
+    { id: 2, panel_id: 634, kode_komponen: 'LINE', proses: 'BUSBAR', pekerja_id: 7, mulai: 'm', tanggal: '2026-12-23', selesai: 'x' },               // sudah selesai
+    { id: 4, panel_id: 635, kode_komponen: 'NETRAL', proses: 'BUSBAR', pekerja_id: 7, mulai: 'm', tanggal: '2026-12-23', selesai: null },            // tidak_dipakai -> bukan
+    { id: 5, panel_id: 634, kode_komponen: 'LINE', proses: 'POTONG', pekerja_id: 7, mulai: 'm', tanggal: '2026-12-23', selesai: null },              // proses lain
+  ]
+  sama(B.timerKodeTidakDiperlukan(timerD, tandaD).map((x) => [x.timer_id, x.tahap]), [[1, null], [3, 'PASANG']], 'D2. timer berjalan pada kode tidak_diperlukan')
+  sama(B.timerKodeTidakDiperlukan(timerD, []), [], 'D2. tanpa tanda -> kosong')
+  sama(B.timerKodeTidakDiperlukan([], tandaD), [], 'D2. tanpa timer -> kosong')
+  console.log(`D. cek kesehatan: contoh PP-ESC + ${total} panel tiruan cocok dgn (daftar Summary - jadwal); timer tidak_diperlukan terdeteksi.`)
+}
 
 console.log(`\n${lulus} lulus, ${gagal} gagal`)
 process.exit(gagal ? 1 : 0)
