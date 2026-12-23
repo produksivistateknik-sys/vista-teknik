@@ -27,9 +27,12 @@ export function bangunPetaDikecualikan(rows: BarisDikecualikan[] | null | undefi
   return peta
 }
 
+// Versi hanya naik bila ISI peta berubah - muat ulang yang hasilnya sama (mis. tabel tetap kosong) tidak memicu render ulang App.
+const sidik = (peta: PetaDikecualikan) => [...peta].map(([k, s]) => k + ':' + [...s].sort().join(',')).sort().join(';')
 export function setPetaDikecualikanGlobal(peta: PetaDikecualikan): void {
+  const berubah = sidik(peta) !== sidik(PETA_GLOBAL)
   PETA_GLOBAL = peta
-  VERSI_GLOBAL++
+  if (berubah) VERSI_GLOBAL++
 }
 export const petaDikecualikanGlobal = (): PetaDikecualikan => PETA_GLOBAL
 export const versiDikecualikanGlobal = (): number => VERSI_GLOBAL

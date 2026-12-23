@@ -89,7 +89,8 @@ function buatPanel(id) {
   const busbar_progress = acak() < 0.3 ? Object.fromEntries(master.slice(0, 3).map((k) => [k, pilih([0, 0, 40, 100])])) : (acak() < 0.5 ? {} : undefined)
   if (acak() < 0.1 && busbar_progress) busbar_progress['KODE-LAMA'] = 30 // key legacy di luar master
   return { id, nama: 'P' + id, tipe, checklist, busbar_progress, nameplate_progress: pilih([0, 100]), yellowmark_progress: pilih([0, 50]),
-    qc_test: acak() < 0.2 ? 'DONE' : undefined, packing: acak() < 0.2 ? 'DONE' : undefined }
+    // status QC/PACKING dibaca statusPenandaPanel dari qc_checklist._global.status & packing_done (cabang "panel tuntas tanpa busbar")
+    qc_checklist: acak() < 0.3 ? { _global: { status: pilih(['complete', 'complete', 'in_progress']) } } : undefined, packing_done: acak() < 0.25 }
 }
 function buatRaw(panel, rawId) {
   const rows = []
@@ -111,7 +112,10 @@ function buatRaw(panel, rawId) {
 const panels = [], raw = []
 for (let i = 1; i <= 600; i++) { const p = buatPanel(1000 + i); panels.push(p); raw.push(...buatRaw(p, 50000 + i * 10)) }
 // kasus pasti: panel kosong, panel tanpa tipe, panel tanpa checklist, rawData kosong
-panels.push({ id: 9001, tipe: 'FS', checklist: {} }, { id: 9002, checklist: null }, { id: 9003, tipe: 'WM_MS' })
+panels.push({ id: 9001, tipe: 'FS', checklist: {} }, { id: 9002, checklist: null }, { id: 9003, tipe: 'WM_MS' },
+  // panel tuntas (QC complete + packing) tanpa data busbar -> BUSBAR tidak berlaku; 9005 punya data busbar -> tetap berlaku
+  { id: 9004, tipe: 'FS', checklist: {}, qc_checklist: { _global: { status: 'complete' } }, packing_done: true },
+  { id: 9005, tipe: 'WM_MS', checklist: { LINE: { progress: { BUSBAR: 60 } } }, qc_checklist: { _global: { status: 'complete' } }, packing_done: true })
 const ccpMap = {}
 for (const p of panels.slice(0, 200)) for (const k of Object.keys(p.checklist || {})) if (acak() < 0.2) ccpMap[`${p.id}|${k}|BUSBAR`] = pilih(PCT)
 const woData = [{ id: 1, wo: '100', proyek: 'PRJ', target: '2026-12-30', panels }]
@@ -147,11 +151,17 @@ const kL = keluaran(L), kB = keluaran(B)
 let bedaA = 0
 for (const k of Object.keys(kL)) if (j(kL[k]) !== j(kB[k])) { bedaA++; sama(kB[k], kL[k], `A. peta kosong - ${k}`) }
 cek(bedaA === 0, `A. ${bedaA} kelompok keluaran beda`)
-if (!bedaA) lulus++
 const selisih = panels.filter((p) => j(kB[p.id].calcDetail.BUSBAR) !== j(kB[p.id].calcSummary.BUSBAR)).length
 cek(selisih > 0, 'A. fixture harus memuat selisih Detail Progress vs Summary (supaya terbukti dipertahankan)')
 console.log(`A. peta kosong: ${Object.keys(kL).length} kelompok keluaran identik lama vs baru; selisih Detail vs Summary BUSBAR tetap ada di ${selisih} panel (lama & baru sama).`)
 
+const tuntas = panels.filter((p) => !kB[p.id].applicable).length
+cek(tuntas > 0, 'A. fixture harus memuat panel tuntas (BUSBAR tidak berlaku) supaya cabang itu teruji')
+console.log('   cabang panel tuntas tanpa busbar (BUSBAR tidak berlaku) teruji di ' + tuntas + ' panel.')
+const v0 = B.versiDikecualikanGlobal(); B.setPetaDikecualikanGlobal(new Map()); B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan([]))
+cek(B.versiDikecualikanGlobal() === v0, 'versi tidak naik bila isi peta sama (tidak render ulang tiap tab aktif)')
+B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan([{ panel_id: 1, kode_komponen: 'LINE', proses: 'BUSBAR' }])); cek(B.versiDikecualikanGlobal() === v0 + 1, 'versi naik bila isi berubah')
+B.setPetaDikecualikanGlobal(new Map())
 // helper murni: referensi sama bila tanpa pengecualian
 const arr = ['LINE', 'NETRAL']
 cek(B.saringKodeDikecualikan(arr, 1, 'BUSBAR', new Map()) === arr, 'saring: peta kosong -> array yang sama')

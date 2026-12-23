@@ -20,8 +20,10 @@ type Props = {
 }
 
 export function PenyesuaianBusbarModal({ panel, konteks, pemicu, uname, onClose, onSaved }: Props) {
-  // (23 Des 2026) kode bertanda tidak dipakai/tidak diperlukan tidak ditawarkan - lib/kodeDikecualikan (tanpa tanda = sama)
-  const daftar = daftarBusbarAktif(getBusbarKomponen(panel.tipe), panel.id).filter((k: string) => komponenBusbarPunyaProgress(panel.checklist?.[k]))
+  // (23 Des 2026) kode bertanda tidak dipakai/tidak diperlukan tidak ditawarkan - lib/kodeDikecualikan (tanpa tanda = sama).
+  // Daftar DIBEKUKAN saat modal dibuka (sama dgn `pilih`): kalau peta tanda/checklist berubah selagi terbuka, kode baru tanpa
+  // entri `pilih` dulu bisa membuat pilih[k] undefined -> layar putih.
+  const [daftar] = useState<string[]>(() => daftarBusbarAktif(getBusbarKomponen(panel.tipe), panel.id).filter((k: string) => komponenBusbarPunyaProgress(panel.checklist?.[k])))
   const awal = Number(panel.jumlah_cell) > 0 ? Number(panel.jumlah_cell) : 1
   const [pilih, setPilih] = useState<Record<string, { on: boolean; lama: string; baru: string }>>(
     () => Object.fromEntries(daftar.map((k: string) => [k, { on: false, lama: String(awal), baru: String(awal) }])))

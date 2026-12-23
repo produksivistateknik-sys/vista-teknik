@@ -40,8 +40,8 @@ async function semua(tabel, kolom, saring, urut = 'id') {
   }
 }
 
-const panels = await semua('panels', 'id,nama,tipe,checklist,busbar_progress')
-const raw = await semua('raw_schedule', 'id,panel_id,proses,busbar_schedule', (q) => q.eq('proses', 'BUSBAR'))
+const panels = await semua('panels', 'id,nama,tipe,checklist,busbar_progress', (q) => q.is('deleted_at', null))
+const raw = await semua('raw_schedule', 'id,panel_id,proses,busbar_schedule', (q) => q.eq('proses', 'BUSBAR').is('deleted_at', null))
 const timer = await semua('fcs_timer_kerja', 'id,panel_id,kode_komponen,proses,tahap,pekerja_id,mulai,tanggal,selesai', (q) => q.is('selesai', null))
 let baris = [], galatView = null
 try { baris = await semua('v_komponen_dikecualikan_aktif', 'panel_id,kode_komponen,proses,status', null, 'status_id') }
