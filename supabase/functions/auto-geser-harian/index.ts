@@ -118,6 +118,12 @@ import { alasanKodeTakValid, bangunDataRelevan, type DataRelevan } from './atura
 
 // NAMEPLATE/YELLOWMARK: proses penanda whole-panel (komponen:["MARKED"], bukan kode BOM asli) - kalau gak dikecualikan, tiap malam bakal dianggap "belum 100%" terus dan digeser tanpa henti.
 const PROSES_DIKECUALIKAN = ['QC TEST', 'PACKING', 'NAMEPLATE', 'YELLOWMARK']
+// (A1.1, 23 Des 2026) CERMIN src/lib/kodeDikecualikan.ts (PROSES_BOLEH_SEMUA + kodeDikecualikan): kode '*' = SELURUH proses tidak
+// diperlukan di panel itu, hanya utk proses di bawah (sama dgn _pks_boleh_semua RPC & CHECK 20261223020000 - ubah bersamaan).
+// Kode bertanda (per kode atau lewat '*') TIDAK digeser, TIDAK dibuang, TIDAK dihitung "tertinggal" - tetap di tanggalnya sbg riwayat.
+const PROSES_BOLEH_SEMUA = ['BUSBAR', 'WIRING CONTROL', 'WIRING POWER']
+const kodeDikecualikan = (dik: Set<string>, panelId: unknown, kode: string, proses: string): boolean =>
+  dik.has(`${panelId}|${kode}|${proses}`) || (PROSES_BOLEH_SEMUA.includes(proses) && dik.has(`${panelId}|*|${proses}`))
 const PROSES_ORANG = ['WIRING CONTROL', 'WIRING POWER']
 // BUSBAR (10 Sep 2026): DIPROSES lewat blok terpisah (FASE 2-BUSBAR + FASE 3-BUSBAR di bawah) -
 // datanya di kolom raw_schedule.busbar_schedule (Record<tanggal,string[]>, flat, TANPA wp/Entry),
@@ -377,7 +383,11 @@ const buildCtx = async (supabase: any): Promise<Ctx> => {
   // = dianggap tidak ada pengecualian (perilaku lama) + console.error; cron tidak boleh berhenti krn fitur baca ini.
   const dikecualikan = new Set<string>()
   try {
-    ;(await fetchAllUrut(supabase, 'v_komponen_dikecualikan_aktif', 'panel_id,kode_komponen,proses', ['status_id'])).forEach((r: { panel_id: number; kode_komponen: string; proses: string }) => dikecualikan.add(`${r.panel_id}|${r.kode_komponen}|${r.proses}`))
+    ;(await fetchAllUrut(supabase, 'v_komponen_dikecualikan_aktif', 'panel_id,kode_komponen,proses', ['status_id'])).forEach((r: { panel_id: number; kode_komponen: string; proses: string }) => {
+      // '*' utk proses di luar PROSES_BOLEH_SEMUA diabaikan (cermin bangunPetaDikecualikan; server juga menolaknya)
+      if (r.kode_komponen === '*' && !PROSES_BOLEH_SEMUA.includes(r.proses)) return
+      dikecualikan.add(`${r.panel_id}|${r.kode_komponen}|${r.proses}`)
+    })
   } catch (err) {
     console.error('[auto-geser] gagal membaca v_komponen_dikecualikan_aktif - dianggap tidak ada pengecualian:', err)
   }
@@ -401,14 +411,15 @@ const cariTanggalTertinggal = async (supabase: any, sebelum: string, ctx: Ctx): 
       for (const [tgl, kodeList] of Object.entries(row.busbar_schedule || {}) as [string, string[]][]) {
         if (tgl >= sebelum || tanggalSet.has(tgl)) continue
         const jejak = row.busbar_jejak?.[tgl] || {}
-        if ((kodeList || []).some((k) => !jejak[k] && !ctx.dikecualikan.has(`${row.panel_id}|${k}|BUSBAR`) && busbarProgressKode(checklist[k], panel, k) < 100)) tanggalSet.add(tgl)
+        if ((kodeList || []).some((k) => !jejak[k] && !kodeDikecualikan(ctx.dikecualikan, row.panel_id, k, 'BUSBAR') && busbarProgressKode(checklist[k], panel, k) < 100)) tanggalSet.add(tgl)
       }
       continue
     }
     for (const [tgl, entries] of Object.entries(row.schedule || {}) as [string, any[]][]) {
       if (tgl >= sebelum || tanggalSet.has(tgl)) continue
       const ada = (entries || []).some((e: any) => (e.komponen || []).some((k: string) =>
-        !k.startsWith('__wiring_') && !(e.digeserKe && e.digeserKe[k]) && (checklist[k]?.progress?.[row.proses] || 0) < 100 && (Number(checklist[k]?.qty) || 0) > 0))
+        !k.startsWith('__wiring_') && !(e.digeserKe && e.digeserKe[k]) && (checklist[k]?.progress?.[row.proses] || 0) < 100 && (Number(checklist[k]?.qty) || 0) > 0
+        && !kodeDikecualikan(ctx.dikecualikan, row.panel_id, k, row.proses)))
       if (ada) tanggalSet.add(tgl)
     }
   }
@@ -525,6 +536,8 @@ const prosesSatuHari = async (supabase: any, hariSumber: string, hariTarget: str
         const cl = checklist[kode]
         const pct = cl?.progress?.[row.proses] || 0
         if (pct >= 100) return
+        // (A1.1) bertanda tidak diperlukan (per kode / '*' seluruh proses) - tidak digeser & tidak dibuang, tetap sbg riwayat
+        if (kodeDikecualikan(dikecualikan, row.panel_id, kode, row.proses)) return
         // KODE TIDAK VALID (6 Nov 2026, keputusan user; insiden FS.10 UNP RENDAM panel 527: terbawa maju sejak 14 Okt) - tidak
         // relevan / tidak ada di panel / qty 0 tidak pernah dibawa maju. Belum ada bukti kerja (progres, timer, ccp) = dibuang
         // dari tanggal ini; sudah ada = dibiarkan di tempat (tidak digeser, tidak dihapus).
@@ -894,6 +907,7 @@ const prosesSatuHari = async (supabase: any, hariSumber: string, hariTarget: str
           if (k.startsWith('__wiring_') || isJejakKode(e, k)) continue
           if ((checklist[k]?.progress?.[proses] || 0) >= 100) continue
           if ((Number(checklist[k]?.qty) || 0) <= 0) continue // qty 0 - bukan kebutuhan (1 Okt 2026)
+          if (kodeDikecualikan(dikecualikan, row.panel_id, k, proses)) continue // (A1.1) bertanda tidak diperlukan - bukan beban
           kodeLive.add(k)
         }
       }
@@ -941,7 +955,7 @@ const prosesSatuHari = async (supabase: any, hariSumber: string, hariTarget: str
     const manualPinHariSumber: Record<string, string> = row.busbar_manual_pin?.[hariSumber] || {}
     for (const kode of komponenSumber) {
       if (jejakHariSumber[kode]) continue // sudah jejak - gak dievaluasi ulang
-      if (dikecualikan.has(`${row.panel_id}|${kode}|BUSBAR`)) continue // (23 Des 2026) bertanda tidak dipakai/tidak diperlukan - tidak digeser, tetap di sini sbg riwayat
+      if (kodeDikecualikan(dikecualikan, row.panel_id, kode, 'BUSBAR')) continue // (23 Des 2026) bertanda tidak dipakai/tidak diperlukan - tidak digeser, tetap di sini sbg riwayat
       const pct = busbarProgressKode(checklist[kode], panel, kode)
       if (pct >= 100) continue
       if (!busbarMoves[row.id]) busbarMoves[row.id] = []
