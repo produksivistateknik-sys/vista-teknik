@@ -4,7 +4,9 @@
 // lalu memberi keduanya data tiruan yang SAMA:
 //   A. peta pengecualian KOSONG  -> semua angka & daftar IDENTIK lama vs baru (termasuk selisih Detail Progress vs Summary).
 //   B. peta berisi               -> kode bertanda hanya MENGURANGI daftar/penyebut; panel/proses lain tidak terpengaruh.
-//   C. pemuat (muatKodeDikecualikan): paginasi .range, potongan <= 1000 panel, gagal-aman.
+//   C. pemuat (muatKodeDikecualikan): paginasi .range, potongan <= 1000 panel, gagal-aman (muat pertama gagal = kosong,
+//      muat ulang gagal = data terakhir dipertahankan), pendengar versi.
+//   E. (A1.1) kode '*' = seluruh proses (BUSBAR/WIRING CONTROL/WIRING POWER) & BUSBAR semua kode master ditandai = tidak berlaku.
 import fs from 'node:fs'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
@@ -39,6 +41,9 @@ const EKSPOR = [
   "export { turunkanPekerjaanPanel, buatPrioritasMingguIni } from './src/lib/laporanOutstanding.ts'",
   "export { prosesBelumSelesai } from './src/lib/cekSebelumArsip.ts'",
   "export { susunPivot } from './src/lib/rawPivot.ts'",
+  "export { hitungTerpakaiHari } from './src/lib/kapasitasHari.ts'",
+  "export { kodeJadwalAktif } from './src/lib/kodeJadwalAktif.ts'",
+  "export { entriesTanpaSelesai } from './src/lib/isiSelJadwal.ts'",
 ]
 async function bundel(dir, nama, tambahan = []) {
   const keluar = path.join(CACHE, nama + '.mjs')
@@ -52,7 +57,7 @@ async function bundel(dir, nama, tambahan = []) {
 const L = await bundel(LAMA, 'lama')
 const B = await bundel(AKAR, 'baru', [
   "export * from './src/lib/kodeDikecualikan.ts'",
-  "export { bacaKomponenDikecualikan, muatKodeDikecualikanGlobal, MAKS_PANEL_PER_PANGGILAN } from './src/lib/muatKodeDikecualikan.ts'",
+  "export { bacaKomponenDikecualikan, muatKodeDikecualikanGlobal, MAKS_PANEL_PER_PANGGILAN, pemuatPernahBerhasil } from './src/lib/muatKodeDikecualikan.ts'",
   "export { progresTanpaJadwal, timerKodeTidakDiperlukan } from './src/lib/cekKesehatanBusbar.ts'",
 ])
 
@@ -106,6 +111,15 @@ function buatRaw(panel, rawId) {
   }
   if (acak() < 0.6) rows.push({ id: rawId + 1, panel_id: panel.id, proses: 'POTONG', proyek: 'PRJ', panel: panel.nama,
     schedule: { [pilih(HARI)]: [{ wp: 'WP1', komponen: ['FS.1', 'FS.2'] }] } })
+  // (A1.1) baris WIRING (kode komponen panel + bobot) supaya applicable/kapasitas/pivot WIRING teruji
+  const kodeCl = Object.keys(panel.checklist || {}).filter((k) => k !== 'MARKED')
+  for (const [n, pr] of [[3, 'WIRING CONTROL'], [4, 'WIRING POWER']]) if (kodeCl.length && acak() < 0.5) {
+    const ks = kodeCl.filter(() => acak() < 0.6)
+    const e = { wp: 'WP1', komponen: ks }
+    if (ks.length > 1 && acak() < 0.2) e.digeserKe = { [ks[0]]: '2026-12-24' }
+    rows.push({ id: rawId + n, panel_id: panel.id, proses: pr, proyek: 'PRJ', panel: panel.nama, bobot_komponen: Object.fromEntries(ks.map((k) => [k, pilih(['EASY', 'MEDIUM', 'HARD', 'VERY_HARD'])])),
+      schedule: { [pilih(HARI)]: [e], ...(acak() < 0.4 ? { [pilih(HARI)]: [{ wp: 'WP2', komponen: ks.slice(0, 1) }] } : {}) } })
+  }
   if (acak() < 0.3) rows.push({ id: rawId + 2, panel_id: panel.id, proses: 'QC TEST', proyek: 'PRJ', panel: panel.nama, schedule: { [pilih(HARI)]: [{ wp: 'QC', komponen: ['MARKED'] }] } })
   return rows
 }
@@ -133,6 +147,7 @@ function keluaran(M) {
       overallDetail: M.panelOverall(p, raw), overallSummary: M.panelOverall(p),
       overallCcp: M.panelOverallCcpAware(p, undefined, ccpMap), overallCcpDetail: M.panelOverallCcpAware(p, raw, ccpMap),
       applicable: M.isProsesApplicableForPanel(p, 'BUSBAR'),
+      applicableWiring: ['WIRING CONTROL', 'WIRING POWER', 'POTONG'].map((pr) => M.isProsesApplicableForPanel(p, pr)),
       arsip: M.prosesBelumSelesai(p, ccpMap),
       outstanding: ['V1', 'V2', 'V3'].map((v) => M.turunkanPekerjaanPanel(p, raw, HARI_INI, { varian: v })),
     }
@@ -141,6 +156,12 @@ function keluaran(M) {
   o.prioritas = M.buatPrioritasMingguIni(woData, raw, HARI_INI)
   o.woOverall = M.woOverall(woData[0]); o.woCcp = M.woOverallCcpAware(woData[0], ccpMap)
   o.pivot = M.susunPivot(raw, ctxPivot(M))
+  // (A1.1) beban kapasitas, kode jadwal aktif, isi sel
+  const ctxKap = { panelById: new Map(panels.map((p) => [p.id, p])), menitPerPcs: () => 3, wiringHariKerjaMap: {} }
+  o.kapasitas = HARI.map((h) => ['POTONG', 'WIRING CONTROL', 'WIRING POWER', 'BUSBAR'].map((pr) => M.hitungTerpakaiHari(raw, h, pr, ctxKap)))
+  o.jadwalAktif = raw.map((r) => { const cl = panels.find((p) => p.id === r.panel_id)?.checklist || {}
+    return Object.values(r.schedule || {}).flatMap((es) => (es || []).flatMap((e) => (e.komponen || []).map((k) => M.kodeJadwalAktif(e, k, cl, r.proses, r.panel_id)))) })
+  o.isiSel = raw.map((r) => { const p = panels.find((x) => x.id === r.panel_id); return Object.values(r.schedule || {}).map((es) => M.entriesTanpaSelesai(r.proses, es || [], p)) })
   return o
 }
 
@@ -198,9 +219,17 @@ const kB2 = keluaran(B)
 let bedaLain = 0
 for (const p of panels) if (p.id !== pFS.id && j(kB2[p.id]) !== j(kL[p.id])) bedaLain++
 cek(bedaLain === 0, `B. ${bedaLain} panel lain ikut berubah (harus 0)`)
-// semua kode panel ditandai -> daftar kosong (aturan "semua dikecualikan" = keputusan tahap 3, rumus tidak diubah)
+// semua kode di DAFTAR panel ditandai -> daftar kosong. (A1.1) BUSBAR tidak berlaku hanya bila semua kode MASTER jenis panel
+// ditandai (atau '*'); daftar panel yang subset master -> BUSBAR tetap berlaku (0%) - patokan bukan "daftar kosong".
 B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan(dLama.map((k) => ({ panel_id: pFS.id, kode_komponen: k, proses: 'BUSBAR' }))))
 sama(B.getPanelBusbarKomponen(pFS, raw), [], 'B. semua kode bertanda -> daftar kosong')
+const masterFS = B.getBusbarKomponen(pFS.tipe)
+cek(B.isProsesApplicableForPanel(pFS, 'BUSBAR') === (masterFS.every((k) => dLama.includes(k)) ? false : true), 'B. subset master bertanda -> BUSBAR tetap berlaku')
+B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan(masterFS.map((k) => ({ panel_id: pFS.id, kode_komponen: k, proses: 'BUSBAR' }))))
+cek(B.isProsesApplicableForPanel(pFS, 'BUSBAR') === false, 'B. semua kode MASTER bertanda -> BUSBAR tidak berlaku')
+cek(!('BUSBAR' in B.calcPanelProgress(pFS, raw)) || B.panelOverall(pFS, raw) !== undefined, 'B. calc tetap jalan')
+sama(B.panelOverall(pFS, raw), (() => { const pd = B.calcPanelProgress(pFS, raw); const ks = Object.keys(pd).filter((pr) => pr !== 'BUSBAR' && B.isProsesApplicableForPanel(pFS, pr)); return ks.length ? Math.round(ks.reduce((a, pr) => a + pd[pr], 0) / ks.length) : 0 })(),
+  'B. semua master bertanda -> overall tanpa BUSBAR')
 console.log(`B. peta berisi: panel ${pFS.id} (${pFS.tipe}) kode ${kodeX} dikurangi; ${panels.length - 1} panel lain identik.`)
 B.setPetaDikecualikanGlobal(new Map())
 
@@ -242,10 +271,20 @@ const ok1 = await B.muatKodeDikecualikanGlobal(dbTiruan({ galat: { message: 'rel
 const ok2 = await B.muatKodeDikecualikanGlobal(dbTiruan({ total: 1500, galatHalaman: 1 }))
 console.error = errAsli
 cek(ok1 === false && ok2 === false, 'C. gagal -> false'); cek(tercatat === 2, `C. galat dicatat (${tercatat}x)`)
-cek(B.petaDikecualikanGlobal().size === 0, 'C. gagal -> peta kosong (tidak ada pengecualian, bukan data setengah)')
+cek(B.pemuatPernahBerhasil() === false, 'C. belum pernah berhasil')
+cek(B.petaDikecualikanGlobal().size === 0, 'C. muat PERTAMA gagal -> peta kosong (tidak ada pengecualian, bukan data setengah)')
 sama(B.getPanelBusbarKomponen(pFS, raw), dLama, 'C. gagal -> daftar = perilaku lama')
+let dengar = 0; const lepas = B.dengarDikecualikan(() => { dengar++ })
 const ok3 = await B.muatKodeDikecualikanGlobal(dbTiruan({ total: 3 }))
-cek(ok3 === true && B.petaDikecualikanGlobal().size > 0, 'C. sukses -> peta terpasang')
+cek(ok3 === true && B.petaDikecualikanGlobal().size > 0 && B.pemuatPernahBerhasil(), 'C. sukses -> peta terpasang')
+cek(dengar === 1, `C. pendengar dipanggil sekali saat versi berubah (${dengar}x)`)
+const petaSukses = B.petaDikecualikanGlobal(), vSukses = B.versiDikecualikanGlobal()
+console.error = () => { tercatat++ }
+const ok4 = await B.muatKodeDikecualikanGlobal(dbTiruan({ total: 1500, galatHalaman: 1 }))
+console.error = errAsli
+cek(ok4 === false && B.petaDikecualikanGlobal() === petaSukses && B.versiDikecualikanGlobal() === vSukses, 'C. muat ULANG gagal -> data terakhir dipertahankan, versi tetap')
+cek(dengar === 1, 'C. muat ulang gagal -> pendengar tidak dipanggil')
+lepas(); B.setPetaDikecualikanGlobal(new Map()); cek(dengar === 1, 'C. pendengar dilepas -> tidak dipanggil lagi')
 B.setPetaDikecualikanGlobal(new Map())
 
 // ── D. cek kesehatan (lib/cekKesehatanBusbar) ──
@@ -283,6 +322,61 @@ B.setPetaDikecualikanGlobal(new Map())
   sama(B.timerKodeTidakDiperlukan(timerD, []), [], 'D2. tanpa tanda -> kosong')
   sama(B.timerKodeTidakDiperlukan([], tandaD), [], 'D2. tanpa timer -> kosong')
   console.log(`D. cek kesehatan: contoh PP-ESC + ${total} panel tiruan cocok dgn (daftar Summary - jadwal); timer tidak_diperlukan terdeteksi.`)
+}
+
+// ── E. (A1.1) '*' = seluruh proses ──
+{
+  // panel FS dgn BUSBAR berlaku; diberi komponen FS.4 (relevan WIRING CONTROL+POWER lewat KOMPONEN_PROSES_MAP) + baris WP/WC
+  const pE = panels.find((p) => p.tipe === 'FS' && raw.some((r) => r.panel_id === p.id && r.proses === 'BUSBAR') && L.isProsesApplicableForPanel(p, 'BUSBAR'))
+  pE.checklist['FS.4'] = { qty: 1, progress: { 'WIRING POWER': 40, 'WIRING CONTROL': 20, POTONG: 100 } }
+  for (const [n, pr] of [[7, 'WIRING POWER'], [8, 'WIRING CONTROL']]) raw.push({ id: 990000 + n, panel_id: pE.id, proses: pr, proyek: 'PRJ', panel: pE.nama,
+    bobot_komponen: { 'FS.4': 'HARD' }, schedule: { '2026-12-22': [{ wp: 'WP1', komponen: ['FS.4'] }], '2026-12-24': [{ wp: 'WP1', komponen: ['FS.4'] }] } })
+  cek(L.isProsesApplicableForPanel(pE, 'WIRING POWER') && L.isProsesApplicableForPanel(pE, 'WIRING CONTROL'), 'E. fixture: WP & WC berlaku di versi lama')
+  cek(!!pE, 'E. fixture: panel FS dgn BUSBAR & WIRING POWER berlaku')
+  const kosong = keluaran(B)
+  B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan([
+    { panel_id: pE.id, kode_komponen: '*', proses: 'BUSBAR' }, { panel_id: pE.id, kode_komponen: '*', proses: 'WIRING POWER' },
+    { panel_id: pE.id, kode_komponen: '*', proses: 'POTONG' },  // '*' utk proses di luar daftar -> DIABAIKAN
+  ]))
+  cek(B.prosesDikecualikan(pE.id, 'BUSBAR') && B.prosesDikecualikan(pE.id, 'WIRING POWER'), 'E. prosesDikecualikan BUSBAR & WP')
+  cek(!B.prosesDikecualikan(pE.id, 'POTONG') && !B.prosesDikecualikan(pE.id, 'WIRING CONTROL'), "E. '*' POTONG diabaikan; WC tidak terpengaruh")
+  cek(B.isProsesApplicableForPanel(pE, 'BUSBAR') === false && B.isProsesApplicableForPanel(pE, 'WIRING POWER') === false, 'E. BUSBAR & WP tidak berlaku')
+  sama([B.isProsesApplicableForPanel(pE, 'WIRING CONTROL'), B.isProsesApplicableForPanel(pE, 'POTONG')], [L.isProsesApplicableForPanel(pE, 'WIRING CONTROL'), L.isProsesApplicableForPanel(pE, 'POTONG')], 'E. WC & POTONG tetap')
+  sama(B.getPanelBusbarKomponen(pE, raw), [], "E. '*' BUSBAR -> daftar kosong")
+  sama(B.saringKodeDikecualikan(['A', 'B'], pE.id, 'WIRING POWER'), [], "E. saring '*' -> []")
+  const ab = ['A', 'B']; cek(B.saringKodeDikecualikan(ab, pE.id, 'WIRING CONTROL') === ab, 'E. proses tanpa tanda -> array yang sama')
+  cek(B.kodeDikecualikan(pE.id, 'WIRING POWER', 'APA.SAJA') && !B.kodeDikecualikan(pE.id, 'POTONG', 'APA.SAJA'), "E. kodeDikecualikan lewat '*'")
+  const pd = B.calcPanelProgress(pE, raw)
+  const ks = Object.keys(pd).filter((pr) => B.isProsesApplicableForPanel(pE, pr))
+  cek(!ks.includes('BUSBAR') && !ks.includes('WIRING POWER'), 'E. overall tidak memakai BUSBAR/WP')
+  sama(B.panelOverall(pE, raw), ks.length ? Math.round(ks.reduce((a, pr) => a + pd[pr], 0) / ks.length) : 0, 'E. overall = rata2 proses berlaku tersisa')
+  // kapasitas: WP panel pE tidak dihitung; proses/panel lain sama
+  const ctxKap = { panelById: new Map(panels.map((p) => [p.id, p])), menitPerPcs: () => 3, wiringHariKerjaMap: {} }
+  const rawTanpaWP = raw.filter((r) => !(r.panel_id === pE.id && (r.proses === 'WIRING POWER')))
+  for (const h of HARI) {
+    sama(B.hitungTerpakaiHari(raw, h, 'WIRING POWER', ctxKap), L.hitungTerpakaiHari(rawTanpaWP, h, 'WIRING POWER', ctxKap), `E. ${h} kapasitas WP = tanpa baris WP panel bertanda`)
+    sama(B.hitungTerpakaiHari(raw, h, 'WIRING CONTROL', ctxKap), L.hitungTerpakaiHari(raw, h, 'WIRING CONTROL', ctxKap), `E. ${h} kapasitas WC tetap`)
+  }
+  for (const r of raw.filter((r) => r.panel_id === pE.id && r.proses === 'WIRING POWER'))
+    for (const es of Object.values(r.schedule)) for (const e of es) for (const k of e.komponen) cek(!B.kodeJadwalAktif(e, k, pE.checklist, r.proses, pE.id), 'E. kodeJadwalAktif false utk WP bertanda')
+  // pivot: grid tetap menampilkan kode bertanda (abu-abu), ringkasan beban tidak menghitungnya
+  const pvL = L.susunPivot(raw.filter((r) => r.panel_id === pE.id), ctxPivot(L)), pvB = B.susunPivot(raw.filter((r) => r.panel_id === pE.id), ctxPivot(B))
+  const chips = (pv) => j(pv).match(/"tidakDiperlukan":true/g)?.length || 0
+  cek(chips(pvB) > 0 && chips(pvL) === 0, `E. pivot: chip bertanda tampil dgn flag tidakDiperlukan (${chips(pvB)})`)
+  const nKomp = (pv) => (j(pv).match(/"kode":/g) || []).length
+  sama(nKomp(pvB), nKomp(pvL), 'E. pivot: jumlah baris/komponen grid sama (kode bertanda tetap tampil)')
+  // panel lain identik dgn keluaran peta kosong
+  const kE = keluaran(B); let bedaE = 0
+  for (const p of panels) if (p.id !== pE.id && j(kE[p.id]) !== j(kosong[p.id])) bedaE++
+  cek(bedaE === 0, `E. ${bedaE} panel lain ikut berubah (harus 0)`)
+  // '*' menang atas tanda per kode; batal '*' -> per kode berlaku lagi
+  const m1 = B.getBusbarKomponen(pE.tipe)[0]
+  B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan([{ panel_id: pE.id, kode_komponen: '*', proses: 'BUSBAR' }, { panel_id: pE.id, kode_komponen: m1, proses: 'BUSBAR' }]))
+  sama(B.getPanelBusbarKomponen(pE, raw), [], "E. '*' + per kode -> '*' menang")
+  B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan([{ panel_id: pE.id, kode_komponen: m1, proses: 'BUSBAR' }]))
+  sama(B.getPanelBusbarKomponen(pE, raw), L.getPanelBusbarKomponen(pE, raw).filter((k) => k !== m1), "E. tanpa '*' -> hanya per kode")
+  B.setPetaDikecualikanGlobal(new Map())
+  console.log(`E. '*': panel ${pE.id} BUSBAR+WP tidak berlaku, kapasitas/kodeJadwalAktif/pivot benar, ${panels.length - 1} panel lain identik.`)
 }
 
 console.log(`\n${lulus} lulus, ${gagal} gagal`)
