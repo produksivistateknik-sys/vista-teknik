@@ -39,6 +39,17 @@ where tgrelid = 'public.pekerja'::regclass and not tgisinternal;
 select p.oid::regprocedure as fungsi, p.prosecdef, has_function_privilege('anon', p.oid, 'EXECUTE') as anon_exec
 from pg_proc p where p.prorettype = (select reltype from pg_class where oid = 'public.pekerja'::regclass);
 
+-- (0e2) Fungsi SECURITY DEFINER yang menyebut pekerja dengan pola lebar (bisa mengembalikan baris utuh). Tinjau manual:
+--       baris dengan anon_exec = true yang benar-benar mengembalikan kolom password = laporkan sebelum migrasi.
+select p.oid::regprocedure as fungsi, has_function_privilege('anon', p.oid, 'EXECUTE') as anon_exec,
+       p.prosrc ~* 'password' as sebut_password, p.prosrc ~* 'select\s+\*' as select_bintang,
+       p.prosrc ~* '(to_jsonb|row_to_json)\(' as jadi_json, p.prosrc ~* '\.\*' as titik_bintang
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.prosecdef and p.prosrc ~* '\mpekerja\M'
+  and p.prosrc ~* '(password|select\s+\*|to_jsonb\(|row_to_json\(|\.\*)'
+order by 2 desc, 1;
+select extname from pg_extension where extname = 'pg_graphql';
+
 -- (0f) Realtime pekerja, pemilik tabel, status RLS & kebijakan.
 select pubname, tablename from pg_publication_tables where tablename = 'pekerja';
 select pg_get_userbyid(relowner) as pemilik, relrowsecurity from pg_class where oid = 'public.pekerja'::regclass;

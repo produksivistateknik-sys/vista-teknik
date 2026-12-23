@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { activityLogService } from '../services/activityLogService'
 import { Card } from './ui/Primitives'
+import { KOLOM_PEKERJA } from '../lib/kolomAkun'
 
 export function RecycleBinTab({user}:any){
   const [items,setItems]=useState<any[]>([]);
@@ -12,9 +13,11 @@ export function RecycleBinTab({user}:any){
     const load=async()=>{
       setLoading(true);
       const cats=["work_orders","mesin","pekerja","raw_schedule","renhar","kendala"];
-      const results=await Promise.all(cats.map((t:string)=>supabase.from(t as any).select("*").not("deleted_at","is",null).order("deleted_at",{ascending:false})));
+      // Keamanan S1b: pekerja memakai kolom eksplisit tanpa password (lib/kolomAkun) - select("*") akan ditolak setelah
+      // SELECT kolom password dicabut dari anon, dan kategori Pekerja hilang diam-diam dari Recycle Bin.
+      const results=await Promise.all(cats.map((t:string)=>supabase.from(t as any).select(t==="pekerja"?KOLOM_PEKERJA:"*").not("deleted_at","is",null).order("deleted_at",{ascending:false})));
       const all:any[]=[];
-      results.forEach(({data}:any,i:number)=>{(data??[]).forEach((row:any)=>all.push({...row,_cat:cats[i]}));});
+      results.forEach(({data,error}:any,i:number)=>{if(error)console.error("[RecycleBinTab] gagal memuat "+cats[i]+":",error);(data??[]).forEach((row:any)=>all.push({...row,_cat:cats[i]}));});
       all.sort((a:any,b:any)=>new Date(b.deleted_at).getTime()-new Date(a.deleted_at).getTime());
       setItems(all);setLoading(false);
     };load();

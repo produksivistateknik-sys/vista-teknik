@@ -13,8 +13,9 @@
 -- pra-cek blok 0 di supabase/verifikasi/20261223010000_keamanan_s1b_pekerja_password_verifikasi.sql sudah dibaca.
 --
 -- Dampak yang diketahui:
---  - select('*') / embed pekerja(*) ke pekerja akan DITOLAK. Kode kedua repo hanya memakai kolom eksplisit dan
---    embed pekerja(nama) (ManajemenWO, TimerAktifTab) - tetap jalan.
+--  - select('*') / embed pekerja(*) ke pekerja akan DITOLAK. Pembaca pekerja di kedua repo memakai kolom eksplisit
+--    (termasuk RecycleBinTab - dulu select('*') dgn nama tabel dinamis, diperbaiki di cabang keamanan-s1b) dan embed
+--    pekerja(nama) / pekerja:pekerja_id(nama) - tetap jalan.
 --  - Realtime postgres_changes pekerja (vista-teknik usePekerja): perilaku setelah hak per-kolom BELUM pasti (tetap
 --    jalan tanpa kolom password, atau berhenti). Simpan dari aplikasi ini sudah memuat ulang daftar sendiri.
 --  - Kolom baru di pekerja kelak TIDAK otomatis terbaca anon -> perlu GRANT eksplisit (dan tambah ke daftar putih).
@@ -67,6 +68,18 @@ begin
      and p.prosrc ~* '\mpekerja\M' and p.prosrc ~* 'password';
   if v_daftar is not null then
     raise exception 'Fungsi SECURITY INVOKER menyebut pekerja + password (bisa rusak untuk anon): %', v_daftar;
+  end if;
+  -- Fungsi SECURITY DEFINER yang bisa dipanggil anon/authenticated dan mengembalikan baris utuh pekerja atau menyebut
+  -- pekerja + password: tetap membocorkan password walau S1b jalan -> tolak. (Pola lebar select * / to_jsonb / .*
+  -- ditampilkan di verifikasi 0e2 untuk ditinjau manual, tidak memblokir.)
+  select string_agg(p.oid::regprocedure::text, ', ') into v_daftar
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.prosecdef
+     and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+     and (p.prorettype = (select reltype from pg_class where oid = 'public.pekerja'::regclass)
+          or (p.prosrc ~* '\mpekerja\M' and p.prosrc ~* 'password'));
+  if v_daftar is not null then
+    raise exception 'Fungsi SECURITY DEFINER (bisa dipanggil anon) mengembalikan baris pekerja / menyebut pekerja + password: % - tinjau dulu.', v_daftar;
   end if;
 end $$;
 
@@ -139,8 +152,9 @@ begin
      or has_column_privilege('authenticated', 'public.pekerja', 'password', 'SELECT') then
     raise exception 'Kolom pekerja.password masih terbaca anon/authenticated (grantor lain / pemilik bukan postgres?). Dibatalkan.';
   end if;
-  if not has_column_privilege('anon', 'public.pekerja', 'nama', 'SELECT')
-     or not has_column_privilege('anon', 'public.pekerja', 'deleted_at', 'SELECT') then
+  if exists (select 1 from keamanan_cadangan.hak_s1b s where s.bagian = 'select_tabel_dicabut'
+              and (not has_column_privilege(s.peran, 'public.pekerja', 'nama', 'SELECT')
+                   or not has_column_privilege(s.peran, 'public.pekerja', 'deleted_at', 'SELECT'))) then
     raise exception 'Kolom nama/deleted_at pekerja tidak terbaca anon - login operator akan rusak. Dibatalkan.';
   end if;
   select count(*) into v_beda from (
