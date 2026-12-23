@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Modal } from './ui/Primitives'
 import { getBusbarKomponen } from '../lib/panelHelpers'
+import { daftarBusbarAktif } from '../lib/kodeDikecualikan'
 import { sesuaikanBusbarKeJumlahBaru, komponenBusbarPunyaProgress } from '../lib/progressQtyHelpers'
 import { simpanPenyesuaianBusbar } from '../services/busbarPenyesuaianService'
 
@@ -19,7 +20,8 @@ type Props = {
 }
 
 export function PenyesuaianBusbarModal({ panel, konteks, pemicu, uname, onClose, onSaved }: Props) {
-  const daftar = getBusbarKomponen(panel.tipe).filter((k: string) => komponenBusbarPunyaProgress(panel.checklist?.[k]))
+  // (23 Des 2026) kode bertanda tidak dipakai/tidak diperlukan tidak ditawarkan - lib/kodeDikecualikan (tanpa tanda = sama)
+  const daftar = daftarBusbarAktif(getBusbarKomponen(panel.tipe), panel.id).filter((k: string) => komponenBusbarPunyaProgress(panel.checklist?.[k]))
   const awal = Number(panel.jumlah_cell) > 0 ? Number(panel.jumlah_cell) : 1
   const [pilih, setPilih] = useState<Record<string, { on: boolean; lama: string; baru: string }>>(
     () => Object.fromEntries(daftar.map((k: string) => [k, { on: false, lama: String(awal), baru: String(awal) }])))

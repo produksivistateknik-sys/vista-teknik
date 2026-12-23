@@ -18,6 +18,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { fetchAllPaged, UKURAN_POTONGAN_ID } from './fetchAllPaged'
 import { selesaiTepatTanggal } from './kodeJadwalAktif'
+import { daftarBusbarAktif } from './kodeDikecualikan'
 import { buildPanelTypesFromBom, getBusbarProgress, getEffCfgGlobal, getRelevantProsesForKode, isProsesApplicableForPanel, prosesBerlakuUntukTipe, statusPenandaPanel } from './panelHelpers'
 import { muatProsesRelevanGlobal } from './prosesRelevan'
 import { GLOBAL_PROSES_RELEVAN_TERMUAT, GLOBAL_LIVE_PANEL_TYPES, setGlobalLivePanelTypes } from './globalState'
@@ -178,7 +179,8 @@ export function turunkanPekerjaanPanel(panel: any, rawRows: any[], hariIni: stri
       // aturan SAMA dgn overall (panelHelpers isProsesApplicableForPanel): panel tuntas tanpa komponen busbar -> bukan pekerjaan
       if (!isProsesApplicableForPanel(panel, 'BUSBAR')) continue
       const semua = new Set<string>(), due = new Set<string>()
-      prow.forEach((r) => Object.entries(r.busbar_schedule || {}).forEach(([t, ks]: [string, any]) => (ks || []).forEach((k: string) => { semua.add(k); if (t <= hariIni) due.add(k) })))
+      // (23 Des 2026) kode bertanda tidak dipakai/tidak diperlukan tidak dihitung - lib/kodeDikecualikan (tanpa tanda = sama)
+      prow.forEach((r) => Object.entries(r.busbar_schedule || {}).forEach(([t, ks]: [string, any]) => daftarBusbarAktif(ks || [], panel?.id).forEach((k: string) => { semua.add(k); if (t <= hariIni) due.add(k) })))
       const units: Unit[] = [...due].map((k) => {
         const pct = getBusbarProgress(panel, k)
         return { label: k, status: pct >= 100 ? (selesaiTepatTanggal(cl[k], 'BUSBAR', hariIni) ? 'selesaiHariIni' : 'basi') : statusPct(pct) }
@@ -411,7 +413,8 @@ export function buatPrioritasMingguIni(woAktif: any[], raw: any[], hariIni: stri
     if (!p || aktif.has(id) || !prosesBerlakuUntukTipe(p.tipe, r.proses)) return
     const cl = p.checklist || {}
     if (r.proses === 'BUSBAR') {
-      if (Object.entries(r.busbar_schedule || {}).some(([t, ks]: [string, any]) => dalam(t) && (ks || []).some((k: string) => getBusbarProgress(p, k) < 100))) aktif.add(id)
+      // (23 Des 2026) kode bertanda tidak dipakai/tidak diperlukan tidak dihitung - lib/kodeDikecualikan (tanpa tanda = sama)
+      if (Object.entries(r.busbar_schedule || {}).some(([t, ks]: [string, any]) => dalam(t) && daftarBusbarAktif(ks || [], id).some((k: string) => getBusbarProgress(p, k) < 100))) aktif.add(id)
       return
     }
     const ada = Object.entries(r.schedule || {}).some(([t, es]: [string, any]) => dalam(t) && (es || []).some((e: any) => {

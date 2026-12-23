@@ -10,6 +10,7 @@
 //   baru; tiap kode asli (bukan token __wiring_) di-stamp manualPin[kode]=waktu sekarang (supaya
 //   auto-geser-harian tidak menggeser ulang, lihat isManualPinKode Edge Function).
 // Proyeksi WIRING (token __wiring_) ikut apa adanya seperti dulu.
+import { daftarBusbarAktif } from './kodeDikecualikan'
 
 export type EntriJadwal = { wp: string; komponen: string[]; digeserKe?: Record<string, string>; manualPin?: Record<string, string>; [k: string]: any }
 export type Jadwal = Record<string, EntriJadwal[]>
@@ -208,9 +209,11 @@ export function tanggalNyataDariJejak(schedule: Jadwal, tanggal: string, wp: str
 
 // Kode BUSBAR di sel yang boleh ikut pindah: belum jejak di tanggal itu & progress BUSBAR < 100 (sama
 // persis aturan drag 1 sel BUSBAR). `checklist` = panels.checklist panel tsb.
+// (23 Des 2026, tahap 2 / A1) kode bertanda tidak dipakai/tidak diperlukan TIDAK ikut dipindah - tetap di sel asal sebagai riwayat
+// (lib/kodeDikecualikan; tanpa tanda = sama persis).
 export function kodeBusbarBisaDipindah(row: any, checklist: any, tanggal: string): string[] {
   const jejakHariIni: Record<string, string> = row?.busbar_jejak?.[tanggal] || {}
-  return ((row?.busbar_schedule?.[tanggal] || []) as string[]).filter((k) => !jejakHariIni[k] && ((checklist?.[k]?.progress?.BUSBAR) || 0) < 100)
+  return daftarBusbarAktif((row?.busbar_schedule?.[tanggal] || []) as string[], row?.panel_id ?? row?.panelId).filter((k) => !jejakHariIni[k] && ((checklist?.[k]?.progress?.BUSBAR) || 0) < 100)
 }
 
 // ── Pindah BANYAK sel sekaligus (offset hari sama) ───────────────────────────────────────────────

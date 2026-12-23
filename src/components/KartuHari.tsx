@@ -6,6 +6,7 @@ import { PROSES_COLOR, WP_COLOR, PRIORITAS_COLOR } from '../constants/panelTypes
 import { fmtDateFull } from '../lib/dateHelpers'
 import { Card, Badge } from './ui/Primitives'
 import { statusDariPersen } from '../lib/statusProgres'
+import { daftarBusbarAktif } from '../lib/kodeDikecualikan'
 
 // Status komponen / tugas (WP di 1 sel) di 1 proses dari panels.checklist.progress - dipakai grid tampilan lama & kartu hari.
 export const statusKomponen=(woData:any,panelId,proses,kode)=>{
@@ -55,7 +56,8 @@ export function useKartuHari({rawData,woData,getEffCfg}:{rawData:any[];woData:an
       });
       // Busbar dari busbar_schedule
       if(r.proses==="BUSBAR"){
-        const busbarItems=r.busbar_schedule?.[selDate]||[];
+        // (23 Des 2026) kode bertanda tidak dipakai/tidak diperlukan tidak jadi tugas - lib/kodeDikecualikan (tanpa tanda = sama)
+        const busbarItems=daftarBusbarAktif(r.busbar_schedule?.[selDate]||[],r.panel_id||r.panelId);
         if(busbarItems.length>0){
           tasks.push({rawId:r.id,woId:r.wo_id||r.woId,panelId:r.panel_id||r.panelId,
             proyek:r.proyek,panel:r.panel,proses:r.proses,prioritas:r.prioritas,

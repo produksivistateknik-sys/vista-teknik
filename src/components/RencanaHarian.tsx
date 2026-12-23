@@ -19,6 +19,7 @@ import { useJejakPengerjaan } from '../hooks/useJejakPengerjaan'
 import { kunciJejak, susunJejak, menitGabungan, labelLama } from '../lib/jejakPengerjaan'
 import { JejakPengerjaanSel } from './JejakPengerjaanSel'
 import { ATRIBUT_MOBILE as M } from '../styles/responsif'
+import { daftarBusbarAktif } from '../lib/kodeDikecualikan'
 
 // MODE MOBILE (12 Nov 2026, T3): SEMUA aturan diawali html[data-mobile="1"] -> desktop tidak berubah. Hanya tata letak:
 // navigasi minggu & tombol 44px, baris chip proses/status digeser (pengisi 18% agar chip terakhir keluar dari area pudar),
@@ -660,7 +661,8 @@ export function RencanaHarian({rawData,woData,renhar,setRenhar,pekerja,createRen
       });
       // Tambah busbar tasks dari busbar_schedule
       if(row.proses==="BUSBAR"){
-        const busbarItems=row.busbar_schedule?.[selDate]||[];
+        // (23 Des 2026) kode bertanda tidak dipakai/tidak diperlukan tidak jadi tugas - lib/kodeDikecualikan (tanpa tanda = sama)
+        const busbarItems=daftarBusbarAktif(row.busbar_schedule?.[selDate]||[],row.panel_id||row.panelId);
         if(busbarItems.length>0){
           // Cek apakah sudah ada dari renhar (hindari duplikat)
           const alreadyInSchedule=entries.some(e=>e.wp==="BUSBAR");

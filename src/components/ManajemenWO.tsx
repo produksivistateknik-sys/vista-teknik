@@ -11,6 +11,7 @@ import { initChecklist, checklistEntryPunyaKerja, isKomponenRelevant, getRelevan
 import { sesuaikanProgressKeQtyBaru } from '../lib/progressQtyHelpers'
 import { sinkronCcpSetelahUbahQty } from '../lib/componentProcessProgress'
 import { getBusbarKomponen } from '../lib/panelHelpers'
+import { daftarBusbarAktif } from '../lib/kodeDikecualikan'
 import { cekSebelumArsip, ringkasTimer, pisahProsesBelum, type CekPanelArsip } from '../lib/cekSebelumArsip'
 import { komponenBusbarPunyaProgress } from '../lib/progressQtyHelpers'
 import { PenyesuaianBusbarModal } from './PenyesuaianBusbarModal'
@@ -187,7 +188,8 @@ export function ManajemenWO({woDilihat,bukaWo,woData,setWoData,createWO,updateWO
   // Penyesuaian Busbar (2 Okt 2026, KHUSUS Admin - WoDigitalTab/Engineering sengaja tidak) - antrian
   // panel yang perlu ditanya setelah simpan qty (Edit Qty / Edit WO), atau dari tombol "Sesuaikan Busbar".
   const [busbarAntrian,setBusbarAntrian]=useState<{panelId:number;pemicu:string|null}[]>([]);
-  const panelPunyaBusbar=(p:any)=>!!p&&getBusbarKomponen(p.tipe).some((k:string)=>komponenBusbarPunyaProgress(p.checklist?.[k]));
+  // (23 Des 2026) kode bertanda tidak dipakai/tidak diperlukan tidak ikut ditanya - lib/kodeDikecualikan (tanpa tanda = sama)
+  const panelPunyaBusbar=(p:any)=>!!p&&daftarBusbarAktif(getBusbarKomponen(p.tipe),p.id).some((k:string)=>komponenBusbarPunyaProgress(p.checklist?.[k]));
   const tanyaBusbar=(panelId:number,pemicu:string|null)=>{
     const p=woData.flatMap((w:any)=>w.panels||[]).find((x:any)=>Number(x.id)===Number(panelId));
     if(panelPunyaBusbar(p))setBusbarAntrian(a=>a.some(x=>x.panelId===Number(panelId))?a:[...a,{panelId:Number(panelId),pemicu}]);
