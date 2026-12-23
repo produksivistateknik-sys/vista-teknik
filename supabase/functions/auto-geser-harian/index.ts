@@ -258,6 +258,8 @@ type Ctx = {
   hariKerjaMap: Record<string, string[]>
   relevan: DataRelevan
   buktiKerja: Set<string>
+  // (23 Des 2026, tahap 2 / A1 BUSBAR) `${panel_id}|${kode}|${proses}` bertanda tidak dipakai/tidak diperlukan (v_komponen_dikecualikan_aktif)
+  dikecualikan: Set<string>
 }
 
 const fetchAll = async (supabase: any, table: string, select: string) => {
@@ -369,7 +371,18 @@ const buildCtx = async (supabase: any): Promise<Ctx> => {
   ;(await fetchAllUrut(supabase, 'fcs_timer_kerja', 'panel_id,kode_komponen,proses', ['id'])).forEach((t: any) => buktiKerja.add(`${t.panel_id}|${t.kode_komponen}|${t.proses}`))
   ;(await fetchAllUrut(supabase, 'component_process_progress', 'panel_id,kode_komponen,proses,progress_pct', ['id'])).forEach((c: any) => { if (Number(c.progress_pct) > 0) buktiKerja.add(`${c.panel_id}|${c.kode_komponen}|${c.proses}`) })
 
-  return { panelMap, woTargetOfPanel, getCap, getMenitPcs, hariKerjaMap, relevan, buktiKerja }
+  // KOMPONEN DIKECUALIKAN (23 Des 2026, tahap 2 / A1 BUSBAR "tidak diperlukan") - CERMIN aturan src/lib/kodeDikecualikan.ts (Edge
+  // Function tidak bisa import src/, jaga tetap sama): kode bertanda TIDAK digeser & tidak dihitung "tertinggal" - tetap di tanggal
+  // asalnya sebagai riwayat (tanpa jejak baru). Tanpa baris = dipakai. GAGAL-AMAN: view gagal dibaca (mis. belum dibuat / rollback)
+  // = dianggap tidak ada pengecualian (perilaku lama) + console.error; cron tidak boleh berhenti krn fitur baca ini.
+  const dikecualikan = new Set<string>()
+  try {
+    ;(await fetchAllUrut(supabase, 'v_komponen_dikecualikan_aktif', 'panel_id,kode_komponen,proses', ['status_id'])).forEach((r: any) => dikecualikan.add(`${r.panel_id}|${r.kode_komponen}|${r.proses}`))
+  } catch (err) {
+    console.error('[auto-geser] gagal membaca v_komponen_dikecualikan_aktif - dianggap tidak ada pengecualian:', err)
+  }
+
+  return { panelMap, woTargetOfPanel, getCap, getMenitPcs, hariKerjaMap, relevan, buktiKerja, dikecualikan }
 }
 
 // Tanggal < `sebelum` yang masih punya kode AKTIF belum-100% (kriteria SAMA PERSIS kandidat Fase 1:
@@ -388,7 +401,7 @@ const cariTanggalTertinggal = async (supabase: any, sebelum: string, ctx: Ctx): 
       for (const [tgl, kodeList] of Object.entries(row.busbar_schedule || {}) as [string, string[]][]) {
         if (tgl >= sebelum || tanggalSet.has(tgl)) continue
         const jejak = row.busbar_jejak?.[tgl] || {}
-        if ((kodeList || []).some((k) => !jejak[k] && busbarProgressKode(checklist[k], panel, k) < 100)) tanggalSet.add(tgl)
+        if ((kodeList || []).some((k) => !jejak[k] && !ctx.dikecualikan.has(`${row.panel_id}|${k}|BUSBAR`) && busbarProgressKode(checklist[k], panel, k) < 100)) tanggalSet.add(tgl)
       }
       continue
     }
@@ -406,7 +419,7 @@ const cariTanggalTertinggal = async (supabase: any, sebelum: string, ctx: Ctx): 
 // Dipanggil sekali per pasangan (hariSumber,hariTarget) - baik dari loop catch-up multi-hari
 // maupun dari mode debug/backfill satu-hari-spesifik.
 const prosesSatuHari = async (supabase: any, hariSumber: string, hariTarget: string, dryRun: boolean, ctx: Ctx) => {
-  const { panelMap, woTargetOfPanel, getCap, getMenitPcs, hariKerjaMap, relevan, buktiKerja } = ctx
+  const { panelMap, woTargetOfPanel, getCap, getMenitPcs, hariKerjaMap, relevan, buktiKerja, dikecualikan } = ctx
   const kodeTakValid: { panelId: number; panel: string; kode: string; proses: string; tanggal: string; wp: string; alasan: string; tindakan: 'dibuang' | 'ditahan' }[] = []
   const rawRows = await fetchAll(supabase, 'raw_schedule', '*')
   const rowById: Record<number, any> = {}
@@ -928,6 +941,7 @@ const prosesSatuHari = async (supabase: any, hariSumber: string, hariTarget: str
     const manualPinHariSumber: Record<string, string> = row.busbar_manual_pin?.[hariSumber] || {}
     for (const kode of komponenSumber) {
       if (jejakHariSumber[kode]) continue // sudah jejak - gak dievaluasi ulang
+      if (dikecualikan.has(`${row.panel_id}|${kode}|BUSBAR`)) continue // (23 Des 2026) bertanda tidak dipakai/tidak diperlukan - tidak digeser, tetap di sini sbg riwayat
       const pct = busbarProgressKode(checklist[kode], panel, kode)
       if (pct >= 100) continue
       if (!busbarMoves[row.id]) busbarMoves[row.id] = []
