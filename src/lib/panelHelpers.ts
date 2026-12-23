@@ -1,5 +1,6 @@
 import { PANEL_TYPES, ALL_PROSES, BUSBAR_KOMPONEN, KOMPONEN_PROSES_MAP, DIVISI_PROSES_MAP } from '../constants/panelTypes'
 import { GLOBAL_PROSES_RELEVAN_SET, GLOBAL_PROSES_RELEVAN_HAS_MAPPING, GLOBAL_LIVE_PANEL_TYPES } from './globalState'
+import { daftarBusbarAktif } from './kodeDikecualikan'
 
 export const getBusbarKomponen=(tipe:string):string[]=>{
   return BUSBAR_KOMPONEN[tipe]||BUSBAR_KOMPONEN["FS"];
@@ -70,7 +71,9 @@ export function getPanelBusbarKomponen(panel:any, rawData?:any[]):string[]{
   const fromChecklist=master.filter((k:string)=>komponenBusbarPunyaData(panel?.checklist?.[k]));
   const legacyMap=panel?.busbar_progress||{};
   const fromLegacy=Object.keys(legacyMap).filter((k:string)=>Number(legacyMap[k])>0);
-  return [...new Set([...scheduled,...fromChecklist,...fromLegacy])];
+  // (23 Des 2026, tahap 2 / A1) kode bertanda tidak dipakai/tidak diperlukan (panel_komponen_status) DIKURANGI dari daftar -
+  // lib/kodeDikecualikan. Tanpa tanda = daftar identik dgn sebelumnya (array yang sama).
+  return daftarBusbarAktif([...new Set([...scheduled,...fromChecklist,...fromLegacy])],panel?.id);
 }
 
 // Label tahap kerja busbar (ditulis Vista Pekerja ke checklist[kode].busbarTahap). BUKAN semua

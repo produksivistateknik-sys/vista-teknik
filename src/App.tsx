@@ -41,6 +41,8 @@ import {
   markRenharDirty, markRawDirty,
 } from './lib/globalState'
 import { muatProsesRelevanGlobal } from './lib/prosesRelevan'
+import { muatKodeDikecualikanGlobal } from './lib/muatKodeDikecualikan'
+import { versiDikecualikanGlobal } from './lib/kodeDikecualikan'
 import { muatAturanUrutan } from './lib/urutanProses'
 import { fetchAllPaged } from './lib/fetchAllPaged'
 import { GCss } from './styles/globalCss'
@@ -465,6 +467,17 @@ useEffect(()=>{
     .on("postgres_changes",{event:"*",schema:"public",table:"bom_proses_relevan"},fetchProsesRelevan)
     .subscribe();
   return()=>{supabase.removeChannel(ch);};
+},[]);
+// (23 Des 2026, tahap 2 / A1 BUSBAR) komponen dikecualikan per panel (v_komponen_dikecualikan_aktif) -> peta global yang dibaca
+// getPanelBusbarKomponen dkk (lib/kodeDikecualikan). Gagal = dianggap tidak ada pengecualian + console.error (gagal-aman).
+// Dimuat saat buka & saat tab kembali aktif; versi dinaikkan supaya App merender ulang. Tabel belum masuk publikasi realtime.
+const [,setVersiDikecualikan]=useState(0);
+useEffect(()=>{
+  const muat=()=>{void muatKodeDikecualikanGlobal().then(()=>setVersiDikecualikan(versiDikecualikanGlobal()));};
+  muat();
+  const saatTampil=()=>{if(document.visibilityState==="visible")muat();};
+  document.addEventListener("visibilitychange",saatTampil);
+  return()=>{document.removeEventListener("visibilitychange",saatTampil);};
 },[]);
 const getEffCfg=(tipe:string)=>(livePanelTypes?.[tipe]?.wps?.length>0)?livePanelTypes[tipe]:(PANEL_TYPES as any)[tipe];
 const { data: pekerjaList, loading: pekerjaLoading, create: createPekerja, update: updatePekerja, remove: removePekerja, refetch: refetchPekerja } = usePekerja()

@@ -1,0 +1,46 @@
+// PEMUAT KOMPONEN DIKECUALIKAN (23 Des 2026, tahap 2 / A1 BUSBAR) - baca view v_komponen_dikecualikan_aktif (SELECT saja).
+// Aturan (CLAUDE.md A.1/A.2): paginasi .range() 1000 baris dgn urutan tetap; daftar panel dipecah maks 1000 per panggilan;
+// GAGAL-AMAN: query gagal = dianggap TIDAK ADA pengecualian (semua kode dipakai, sama dgn perilaku sebelum fitur ini) + catat galat.
+// Logika saring murni: lib/kodeDikecualikan.ts.
+import { supabase as supabaseAsli } from './supabase'
+import { bangunPetaDikecualikan, setPetaDikecualikanGlobal, type BarisDikecualikan } from './kodeDikecualikan'
+
+const VIEW = 'v_komponen_dikecualikan_aktif'
+const HALAMAN = 1000
+export const MAKS_PANEL_PER_PANGGILAN = 1000
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// panelIds tidak diberikan = semua baris aktif (tabel jarang terisi). Diberikan = hanya panel itu, dipecah per 1000.
+export async function bacaKomponenDikecualikan(db: any = supabaseAsli, panelIds?: (number | string)[]): Promise<BarisDikecualikan[]> {
+  let potongan: (number[] | null)[] = [null]
+  if (panelIds !== undefined) {
+    const unik = [...new Set(panelIds.map(Number).filter((n) => Number.isFinite(n)))]
+    if (unik.length === 0) return []
+    potongan = []
+    for (let i = 0; i < unik.length; i += MAKS_PANEL_PER_PANGGILAN) potongan.push(unik.slice(i, i + MAKS_PANEL_PER_PANGGILAN))
+  }
+  const semua: BarisDikecualikan[] = []
+  for (const ids of potongan) {
+    for (let dari = 0; ; dari += HALAMAN) {
+      let q = db.from(VIEW).select('panel_id,kode_komponen,proses,status')
+      if (ids) q = q.in('panel_id', ids)
+      const { data, error } = await q.order('status_id').range(dari, dari + HALAMAN - 1)
+      if (error) throw new Error(`${VIEW} (baris ${dari}+): ${error.message || error}`)
+      semua.push(...(data || []))
+      if (!data || data.length < HALAMAN) break
+    }
+  }
+  return semua
+}
+
+// Muat & pasang ke peta global (dipakai getPanelBusbarKomponen dkk). true = berhasil; false = gagal -> peta dikosongkan.
+export async function muatKodeDikecualikanGlobal(db: any = supabaseAsli): Promise<boolean> {
+  try {
+    setPetaDikecualikanGlobal(bangunPetaDikecualikan(await bacaKomponenDikecualikan(db)))
+    return true
+  } catch (err) {
+    console.error('[Komponen dikecualikan] gagal memuat - dianggap TIDAK ADA pengecualian (semua kode dipakai):', err)
+    setPetaDikecualikanGlobal(new Map())
+    return false
+  }
+}
