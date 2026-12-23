@@ -5,6 +5,7 @@ import { woOverall, panelOverall, calcPanelProgress } from '../lib/panelHelpers'
 import { isDelayed, isUrgent } from '../lib/dateHelpers'
 import { ALL_PROSES, DIVISI_CONFIG } from '../constants/panelTypes'
 import { MasterUserTab } from './MasterUserTab'
+import { KOLOM_ADMIN } from '../lib/kolomAkun'
 import { MasterPekerja } from './MasterPekerja'
 import { InventarisWrapper } from './InventarisWrapper'
 import { EVENT_BUKA_SESI_PRODUKSI_STOK, adaPermintaanBukaSesi } from '../lib/navProduksiStok'
@@ -25,25 +26,26 @@ export function SystemTab({user,activityLog,activityLogSiap,muatActivityLog,peke
   const [admins,setAdmins]=useState([]);
   const [loading,setLoading]=useState(true);
 
+  // Muat ulang daftar admin TANPA kolom password (Keamanan S1, lib/kolomAkun). Dipakai realtime DAN
+  // dipanggil MasterUserTab setelah tiap perubahan: setelah SELECT tabel admins dicabut dari anon
+  // (hanya SELECT per-kolom), realtime tabel ini bisa berhenti mengirim - daftar tetap benar lewat
+  // muat ulang ini. Gagal muat = daftar lama dipertahankan (bukan dikosongkan).
+  const muatAdmins=async()=>{
+    const{data,error}=await supabase.from("admins").select(KOLOM_ADMIN).order("created_at",{ascending:true});
+    if(error){console.error("[SystemTab] gagal memuat admins:",error);return;}
+    setAdmins((data??[]) as never[]);
+  };
   useEffect(()=>{
     const fetchAll=async()=>{
       setLoading(true);
       // (T4 Inventaris 30 Okt 2026) Master Mesin & data mesin/maintenance_log lama tidak dimuat lagi - pengganti: menu Inventaris & Maintenance
-      const{data:ad,error}=await supabase.from("admins").select("*").order("created_at",{ascending:true});
-      if(error)console.error("[SystemTab] gagal memuat admins:",error);
-      setAdmins(ad??[]);
+      await muatAdmins();
       setLoading(false);
     };
     fetchAll();
-    // mesin diedit lewat MasterMesinTab (subtab lain di SystemTab ini, atau bahkan dari
-    // MaintenancePageTab) - refetch silent (gak toggle `loading` full-tab) biar admin yang lagi
-    // buka subtab LAIN (mis. Kapasitas) gak kesenggol spinner cuma gara-gara mesin diedit.
-    const fetchAdmins=async()=>{
-      const{data}=await supabase.from("admins").select("*").order("created_at",{ascending:true});
-      setAdmins(data??[]);
-    };
+    // refetch silent (gak toggle `loading` full-tab) tiap ada perubahan tabel admins.
     const ch=supabase.channel("realtime-maintenance-log")
-      .on("postgres_changes",{event:"*",schema:"public",table:"admins"},fetchAdmins)
+      .on("postgres_changes",{event:"*",schema:"public",table:"admins"},()=>{muatAdmins();})
       .subscribe();
     return()=>{supabase.removeChannel(ch);};
   },[]);
@@ -156,7 +158,7 @@ export function SystemTab({user,activityLog,activityLogSiap,muatActivityLog,peke
         <div style={{textAlign:"center",padding:"40px",color:"#94a3b8"}}>Memuat data...</div>
       ):(
         <>
-          {subTab==="masteruser"&&<MasterUserTab admins={admins} setAdmins={setAdmins} user={user} pekerja={pekerja}/>}
+          {subTab==="masteruser"&&<MasterUserTab admins={admins} setAdmins={setAdmins} muatUlangAdmins={muatAdmins} user={user} pekerja={pekerja}/>}
 
           {subTab==="pekerja"&&<MasterPekerja pekerja={pekerja} setPekerja={setPekerja} createPekerja={createPekerja} updatePekerja={updatePekerja} removePekerja={removePekerja} logActivity={logActivity} log={null} user={user}/>}
           {subTab==="stok"&&<InventarisWrapper user={user} activityLog={activityLog}/>}
