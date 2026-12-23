@@ -7,7 +7,11 @@ import { SubBagianPasswordCard } from './SubBagianPasswordCard'
 
 const ROLE_LABEL: Record<string,string> = { admin: "Admin", engineering: "Engineering", hrga: "HRGA" };
 
-export function MasterUserTab({ admins, setAdmins, user, pekerja }){
+// Keamanan S1: tidak ada lagi insert/update(...).select() tanpa daftar kolom (akan meminta kolom password yang
+// dicabut dari anon). Setelah tiap perubahan daftar dimuat ulang lewat muatUlangAdmins (SystemTab), karena realtime
+// tabel admins bisa berhenti setelah SELECT tabel dicabut.
+export function MasterUserTab({ admins, setAdmins, muatUlangAdmins, user, pekerja }){
+  const muatUlang = () => { void muatUlangAdmins?.() };
   const [form, setForm] = useState({ nama: "", username: "", password: "", divisi: "admin", is_active: true });
   const [editId, setEditId] = useState(null);
   const [delId, setDelId] = useState(null);
@@ -18,23 +22,26 @@ export function MasterUserTab({ admins, setAdmins, user, pekerja }){
   const save = async () => {
     if (!form.nama.trim() || !form.username.trim()) return;
     if (editId) {
-      const { data, error } = await supabase
+      // tanpa .select(): data balikan (RETURNING) tidak dipakai lagi - daftar dimuat ulang dari server.
+      const { error } = await supabase
         .from("admins")
         .update({ nama: form.nama, username: form.username, divisi: form.divisi, is_active: form.is_active })
-        .eq("id", editId).select().single();
+        .eq("id", editId);
+      if (error) console.error("[MasterUserTab] gagal menyimpan admin:", error);
       if (!error) {
-        setAdmins(prev => prev.map(a => a.id === editId ? data : a));
+        setAdmins(prev => prev.map(a => a.id === editId ? { ...a, nama: form.nama, username: form.username, divisi: form.divisi, is_active: form.is_active } : a));
+        muatUlang();
         setEditId(null);
         setForm({ nama: "", username: "", password: "", divisi: "admin", is_active: true });
       }
     } else {
       if (!form.password.trim()) return;
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from("admins")
-        .insert({ nama: form.nama, username: form.username, password: form.password, divisi: form.divisi, is_active: form.is_active })
-        .select().single();
+        .insert({ nama: form.nama, username: form.username, password: form.password, divisi: form.divisi, is_active: form.is_active });
+      if (error) console.error("[MasterUserTab] gagal menambah admin:", error);
       if (!error) {
-        setAdmins(prev => [...prev, data]);
+        muatUlang();
         setForm({ nama: "", username: "", password: "", divisi: "admin", is_active: true });
       }
     }
@@ -49,12 +56,14 @@ export function MasterUserTab({ admins, setAdmins, user, pekerja }){
       const target=admins.find((a:any)=>a.id===resetId);
       await activityLogService.insert({user_name:uname,action:"RESET PASSWORD ADMIN",description:"Reset password admin: "+(target?.nama||"-"),module:"auth",halaman:"System"});
       setResetId(null); setNewPwd("");
+      muatUlang();
     }
   };
 
   const toggleActive = async (id, val) => {
     await supabase.from("admins").update({ is_active: val }).eq("id", id);
     setAdmins(prev => prev.map(a => a.id === id ? { ...a, is_active: val } : a));
+    muatUlang();
     const sess=JSON.parse(localStorage.getItem("vista_admin_session")||"{}");
     const uname=user?.name||user?.nama||sess?.nama||"Admin";
     const target=admins.find((a:any)=>a.id===id);
@@ -66,6 +75,7 @@ export function MasterUserTab({ admins, setAdmins, user, pekerja }){
     await supabase.from("admins").delete().eq("id", delId);
     setAdmins(prev => prev.filter(a => a.id !== delId));
     setDelId(null);
+    muatUlang();
     const sess=JSON.parse(localStorage.getItem("vista_admin_session")||"{}");
     const uname=user?.name||user?.nama||sess?.nama||"Admin";
     await activityLogService.insert({user_name:uname,action:"HAPUS ADMIN",description:"Hapus admin: "+(target?.nama||"-")+" ("+target?.username+")",module:"auth",halaman:"System"});
@@ -143,7 +153,7 @@ export function MasterUserTab({ admins, setAdmins, user, pekerja }){
                     <td style={{ ...td, fontFamily: "monospace", color: "#475569" }}>{a.username}</td>
                     <td style={td}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ fontFamily: "monospace", fontSize: 12, color: "#94a3b8", letterSpacing: 2 }}>{showPwd[a.id] ? a.password : "••••••••"}</span>
+                        <span style={{ fontFamily: "monospace", fontSize: 12, color: "#94a3b8", letterSpacing: 2 }}>{showPwd[a.id] ? (a.password ?? "ter-hash") : "••••••••"}</span>
                         <button onClick={() => setShowPwd(prev => ({ ...prev, [a.id]: !prev[a.id] }))} style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", fontSize: 13, padding: 0 }}>{showPwd[a.id] ? "hide" : "show"}</button>
                       </div>
                     </td>
@@ -164,7 +174,7 @@ export function MasterUserTab({ admins, setAdmins, user, pekerja }){
                     <td style={{ ...td, fontSize: 11, color: "#94a3b8" }}>{fmtTime(a.created_at)}</td>
                     <td style={{ ...td, textAlign: "center" as const }}>
                       <div style={{ display: "flex", gap: 5, justifyContent: "center" }}>
-                        <button onClick={() => { setEditId(a.id); setForm({ nama: a.nama, username: a.username, password: a.password, divisi: a.divisi || "admin", is_active: a.is_active }); }} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#475569" }}>Edit</button>
+                        <button onClick={() => { setEditId(a.id); setForm({ nama: a.nama, username: a.username, password: a.password ?? "", divisi: a.divisi || "admin", is_active: a.is_active }); }} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#475569" }}>Edit</button>
                         <button onClick={() => { setResetId(a.id); setNewPwd(""); }} style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#92400e" }}>Reset Pwd</button>
                         {!isSelf && (<button onClick={() => setDelId(a.id)} style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#dc2626" }}>Hapus</button>)}
                       </div>

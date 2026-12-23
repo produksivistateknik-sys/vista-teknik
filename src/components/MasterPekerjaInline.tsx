@@ -4,6 +4,7 @@ import { activityLogService } from '../services/activityLogService'
 import { DIVISI_CONFIG, OPERATOR_ROLES } from '../constants/panelTypes'
 import { Card, Lbl, Sel, Btn, Inp, Modal } from './ui/Primitives'
 import { PipelineStatusFilterTabs } from './ui/PipelineStatusFilter'
+import { KOLOM_OPERATOR } from '../lib/kolomAkun'
 
 export function MasterPekerjaInline({pekerja,user}:any){
   const [ops, setOps] = useState<any[]>([]);
@@ -17,24 +18,30 @@ export function MasterPekerjaInline({pekerja,user}:any){
   const [filterDiv, setFilterDiv] = useState("ALL");
   const [search, setSearch] = useState("");
 
+  // Muat diam (tanpa spinner; pola 4 Sep 2026 RiwayatGudangTab.tsx) - dipakai listener realtime di
+  // bawah (tanpa filter) biar tabel gak "berkedip" tiap ada perubahan user pekerja dari mana pun.
+  // Keamanan S1: kolom eksplisit TANPA password (lib/kolomAkun); juga dipanggil setelah tiap perubahan
+  // karena realtime operator_users bisa berhenti setelah SELECT tabel dicabut dari anon.
+  const ambilOperator = () => supabase
+    .from("operator_users")
+    .select(KOLOM_OPERATOR)
+    .order("divisi", { ascending: true })
+    .order("nama", { ascending: true });
+  const terapkanOperator = ({ data, error }: { data: unknown[] | null; error: unknown }) => {
+    if (!error) setOps(data ?? []);
+    else console.error("[MasterPekerjaInline] gagal memuat operator_users:", error);
+  };
+  const muatUlang = () => { void ambilOperator().then(terapkanOperator) };
+
   useEffect(() => {
-    // silent (4 Sep 2026, fix pola sama RiwayatGudangTab.tsx) - dipakai listener realtime di
-    // bawah (tanpa filter) biar tabel gak "berkedip" tiap ada perubahan user pekerja dari mana pun.
-    const load = async (silent = false) => {
-      if (!silent) setLoading(true);
-      const { data, error } = await supabase
-        .from("operator_users")
-        .select("*")
-        .order("divisi", { ascending: true })
-        .order("nama", { ascending: true });
-      if (!error) setOps(data ?? []);
-      if (!silent) setLoading(false);
-    };
-    load();
+    // muat awal: loading sudah true dari useState; diturunkan setelah data tiba
+    void ambilOperator().then(r => { terapkanOperator(r); setLoading(false); });
     const ch = supabase.channel("realtime-operator-users-masterpekerja")
-      .on("postgres_changes", { event: "*", schema: "public", table: "operator_users" }, () => load(true))
+      .on("postgres_changes", { event: "*", schema: "public", table: "operator_users" }, () => muatUlang())
       .subscribe();
     return () => { supabase.removeChannel(ch) };
+  // muatUlang hanya memakai setter state (stabil) - cukup dipasang sekali
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const opDiv = Object.entries(DIVISI_CONFIG)
@@ -47,23 +54,26 @@ export function MasterPekerjaInline({pekerja,user}:any){
   const save = async () => {
     if (!form.nama.trim() || !form.username.trim()) return;
     if (editId) {
-      const { data, error } = await supabase
+      // tanpa .select(): data balikan (RETURNING) tidak dipakai lagi - daftar dimuat ulang dari server.
+      const { error } = await supabase
         .from("operator_users")
         .update({ nama: form.nama, username: form.username, divisi: form.divisi, is_active: form.is_active })
-        .eq("id", editId).select().single();
+        .eq("id", editId);
+      if (error) console.error("[MasterPekerjaInline] gagal menyimpan user pekerja:", error);
       if (!error) {
-        setOps(p => p.map((o: any) => o.id === editId ? data : o));
+        setOps(p => p.map((o: any) => o.id === editId ? { ...o, nama: form.nama, username: form.username, divisi: form.divisi, is_active: form.is_active } : o));
+        muatUlang();
         setEditId(null);
         setForm({ nama: "", username: "", password: "1234", divisi: "mekanik", is_active: true });
       }
     } else {
       if (!form.password.trim()) return;
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from("operator_users")
-        .insert({ nama: form.nama, username: form.username, password: form.password, divisi: form.divisi, is_active: form.is_active })
-        .select().single();
+        .insert({ nama: form.nama, username: form.username, password: form.password, divisi: form.divisi, is_active: form.is_active });
+      if (error) console.error("[MasterPekerjaInline] gagal menambah user pekerja:", error);
       if (!error) {
-        setOps(p => [...p, data]);
+        muatUlang();
         setForm({ nama: "", username: "", password: "1234", divisi: "mekanik", is_active: true });
       }
     }
@@ -78,12 +88,14 @@ export function MasterPekerjaInline({pekerja,user}:any){
       const target=ops.find((o:any)=>o.id===resetId);
       await activityLogService.insert({user_name:uname,action:"RESET PASSWORD PEKERJA",description:"Reset password pekerja: "+(target?.nama||"-"),module:"pekerja",halaman:"System"});
       setResetId(null); setNewPwd("");
+      muatUlang();
     }
   };
 
   const toggleActive = async (id: any, val: boolean) => {
     await supabase.from("operator_users").update({ is_active: val }).eq("id", id);
     setOps(p => p.map((o: any) => o.id === id ? { ...o, is_active: val } : o));
+    muatUlang();
     const sess=JSON.parse(localStorage.getItem("vista_admin_session")||"{}");
     const uname=user?.name||user?.nama||sess?.nama||"Admin";
     const target=ops.find((o:any)=>o.id===id);
@@ -95,6 +107,7 @@ export function MasterPekerjaInline({pekerja,user}:any){
     await supabase.from("operator_users").delete().eq("id", delId);
     setOps(p => p.filter((o: any) => o.id !== delId));
     setDelId(null);
+    muatUlang();
     const sess=JSON.parse(localStorage.getItem("vista_admin_session")||"{}");
     const uname=user?.name||user?.nama||sess?.nama||"Admin";
     await activityLogService.insert({user_name:uname,action:"HAPUS USER PEKERJA",description:"Hapus user pekerja: "+(target?.nama||"-")+" ("+target?.username+")",module:"pekerja",halaman:"System"});
@@ -193,7 +206,7 @@ export function MasterPekerjaInline({pekerja,user}:any){
                     <td style={{ ...td, fontFamily: "monospace", color: "#475569" }}>{o.username}</td>
                     <td style={td}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ fontFamily: "monospace", color: "#94a3b8", letterSpacing: 2, fontSize: 12 }}>{showPwd[o.id] ? o.password : "••••••••"}</span>
+                        <span style={{ fontFamily: "monospace", color: "#94a3b8", letterSpacing: 2, fontSize: 12 }}>{showPwd[o.id] ? (o.password ?? "ter-hash") : "••••••••"}</span>
                         <button onClick={() => setShowPwd((p: any) => ({ ...p, [o.id]: !p[o.id] }))} style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", fontSize: 13, padding: 0 }}>{showPwd[o.id] ? "hide" : "show"}</button>
                       </div>
                     </td>
@@ -208,7 +221,7 @@ export function MasterPekerjaInline({pekerja,user}:any){
                     <td style={{ ...td, fontSize: 11, color: "#94a3b8" }}>{fmtTime(o.created_at)}</td>
                     <td style={{ ...td, textAlign: "center" as const }}>
                       <div style={{ display: "flex", gap: 5, justifyContent: "center" }}>
-                        <button onClick={() => { setEditId(o.id); setForm({ nama: o.nama, username: o.username, password: o.password, divisi: o.divisi, is_active: o.is_active }); }} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#475569" }}>Edit</button>
+                        <button onClick={() => { setEditId(o.id); setForm({ nama: o.nama, username: o.username, password: o.password ?? "", divisi: o.divisi, is_active: o.is_active }); }} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#475569" }}>Edit</button>
                         <button onClick={() => { setResetId(o.id); setNewPwd(""); }} style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#92400e" }}>Reset Pwd</button>
                         <button onClick={() => setDelId(o.id)} style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#dc2626" }}>Hapus</button>
                       </div>
