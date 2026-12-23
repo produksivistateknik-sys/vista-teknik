@@ -15,10 +15,24 @@ where table_schema = 'public' and table_name = 'fcs_timer_kerja' and column_name
 select tgrelid::regclass as tabel, tgname, pg_get_triggerdef(oid) as definisi from pg_trigger
 where not tgisinternal and tgrelid in ('public.fcs_timer_kerja'::regclass, 'public.activity_log'::regclass);
 
--- (1) Fungsi ada, SECURITY DEFINER, search_path=public, hak EXECUTE.
---     Harapan: 10 baris. 4 RPC (tandai/batalkan/atur/konfirmasi): anon_exec = true, public_exec = false.
---     6 helper (_pks_*): anon_exec = false, auth_exec = false, public_exec = false.
---     prosecdef = true HANYA untuk 4 RPC; 6 helper = false (SECURITY INVOKER, berjalan sbg pemilik karena dipanggil RPC definer).
+-- (0b) PRA-CEK '*' (23 Des 2026, peninjau data-migrasi P1/P3). Baca saja.
+--   - ejaan proses di timer/checkpoint harus persis 'BUSBAR' / 'WIRING CONTROL' / 'WIRING POWER'
+select 'timer' as sumber, proses, count(*) from public.fcs_timer_kerja where proses ilike '%wiring%' or proses ilike '%busbar%' group by 2
+union all
+select 'checkpoint', proses, count(*) from public.progress_checkpoint_log where proses ilike '%wiring%' or proses ilike '%busbar%' group by 2;
+--   - besaran dampak '*': timer jalan per panel x proses (basi = tanggal sebelum hari ini WIB -> ditutup dgn durasi 0)
+select panel_id, proses, count(*) as jalan,
+       count(*) filter (where tanggal::date < (now() at time zone 'Asia/Jakarta')::date) as basi, count(distinct pekerja_id) as pekerja
+from public.fcs_timer_kerja where selesai is null and proses in ('BUSBAR', 'WIRING CONTROL', 'WIRING POWER')
+group by 1, 2 order by jalan desc limit 20;
+--   - jumlah key checklist terbesar (biaya loop _pks_jejak('*') WIRING)
+select max((select count(*) from jsonb_object_keys(checklist::jsonb))) as key_maks
+from public.panels where deleted_at is null and jsonb_typeof(checklist::jsonb) = 'object';
+
+-- (1) Fungsi ada, SECURITY DEFINER, search_path=pg_catalog, public, hak EXECUTE.
+--     Harapan: 11 baris. 4 RPC (tandai/batalkan/atur/konfirmasi): anon_exec = true, public_exec = false.
+--     7 helper (_pks_*): anon_exec = false, auth_exec = false, public_exec = false.
+--     prosecdef = true HANYA untuk 4 RPC; 7 helper = false (SECURITY INVOKER, berjalan sbg pemilik karena dipanggil RPC definer).
 --     proconfig = {search_path=pg_catalog, public} untuk semua.
 select p.oid::regprocedure as fungsi, p.prosecdef, p.proconfig,
        has_function_privilege('anon', p.oid, 'EXECUTE')          as anon_exec,
@@ -28,7 +42,7 @@ select p.oid::regprocedure as fungsi, p.prosecdef, p.proconfig,
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
   and p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar', 'konfirmasi_daftar_busbar',
-                    '_pks_aktor', '_pks_kode_resmi', '_pks_cek', '_pks_jejak', '_pks_kunci', '_pks_tutup_timer')
+                    '_pks_aktor', '_pks_kode_resmi', '_pks_boleh_semua', '_pks_cek', '_pks_jejak', '_pks_kunci', '_pks_tutup_timer')
 order by p.proname;
 
 -- (2) Prasyarat yang dipakai RPC ada. Harapan: semua terisi / true.
@@ -46,10 +60,19 @@ select count(*) as admin_aktif from public.admins where coalesce(is_active, true
 -- (4) Fungsi baca kode resmi (immutable, tanpa tulis). Harapan: 9 kode.
 --     (fungsi ini dicabut dari anon - jalankan sebagai pemilik di SQL Editor)
 select public._pks_kode_resmi('BUSBAR') as kode_resmi;
+-- (4b) '*' = seluruh proses (23 Des 2026). Harapan: {} , {} lalu true, true, true, false, false, false.
+select public._pks_kode_resmi('WIRING CONTROL') as wc_per_kode, public._pks_kode_resmi('WIRING POWER') as wp_per_kode;
+select public._pks_boleh_semua('BUSBAR') as busbar, public._pks_boleh_semua('WIRING CONTROL') as wc,
+       public._pks_boleh_semua('WIRING POWER') as wp, public._pks_boleh_semua('PASANG KOMPONEN') as pasang,
+       public._pks_boleh_semua('QC TEST') as qc, public._pks_boleh_semua(null) as kosong;
 
 -- (5) Pratinjau jejak kasus nyata TANPA menulis (fungsi stable). Harapan: LINE di 634/635 ada_jejak = true.
 select x.panel_id, x.kode, public._pks_jejak(x.panel_id, x.kode, 'BUSBAR') as jejak
 from (values (634::bigint, 'LINE'), (635::bigint, 'LINE')) x(panel_id, kode);
+-- (5b) Pratinjau jejak SELURUH PROSES ('*') tanpa menulis. Harapan: seluruh_proses = true; utk BUSBAR 634 kode_berjejak memuat
+--      LINE; WIRING = gabungan semua kode checklist panel (isi tergantung data).
+select x.panel_id, x.proses, public._pks_jejak(x.panel_id, '*', x.proses) as jejak
+from (values (634::bigint, 'BUSBAR'), (634::bigint, 'WIRING CONTROL'), (634::bigint, 'WIRING POWER')) x(panel_id, proses);
 
 -- (6) Belum ada baris & belum ada log aksi baru. Harapan: 0, 0, 0.
 select (select count(*) from public.panel_komponen_status) as status_semua,

@@ -4,6 +4,12 @@
 --   (tandai_komponen_tidak_diperlukan / batalkan_tanda_komponen) + konfirmasi_daftar_busbar - semua tulis HANYA di sini.
 -- Aturan (keputusan user 21 Des 2026):
 --  - Tahap 1 hanya proses 'BUSBAR' dan 9 kode resmi (BUSBAR_KOMPONEN gabungan, constants/panelTypes.ts:195).
+--  - (23 Des 2026, A1.1 keputusan user) kode_komponen = '*' berarti SELURUH PROSES itu tidak diperlukan di panel ini.
+--    '*' hanya untuk BUSBAR, WIRING CONTROL, WIRING POWER (_pks_boleh_semua; SAMA dgn CHECK 20261223020000).
+--    WIRING belum bisa per kode (hanya '*'). PASANG KOMPONEN / QC TEST / PACKING = tahap berikutnya.
+--    '*' MENANG: tanda per kode yang masih aktif tetap tersimpan (riwayat) tetapi tertutup '*'; tanda per kode baru saat
+--    '*' aktif = tidak ada perubahan ('tercakup_seluruh_proses'). Membatalkan '*' membuat tanda per kode berlaku lagi.
+--    atur_daftar_busbar & konfirmasi_daftar_busbar tetap HANYA kode BUSBAR resmi ('*' ditolak di sana).
 --  - "Ada jejak kerja" = progres checklist (history/progressByDate/progress/busbarTahap > 0, sama dgn
 --    komponenBusbarPunyaData) ATAU legacy busbar_progress > 0 ATAU pernah ada timer ATAU ada progress_checkpoint_log.
 --    Ada jejak -> status 'tidak_diperlukan'; tanpa jejak -> 'tidak_dipakai'.
@@ -42,23 +48,38 @@ begin
   if coalesce(btrim(nama), '') = '' then nama := username; end if;
 end $$;
 
--- Daftar kode resmi per proses. Tahap 1: hanya BUSBAR. Diperluas di sini (satu tempat) untuk proses lain kelak.
+-- Daftar kode resmi (per kode, TANPA '*') per proses. Diperluas di sini (satu tempat) untuk proses lain kelak.
+-- WIRING CONTROL/POWER: daftar kosong = belum bisa ditandai per kode, hanya seluruh proses ('*').
 create or replace function public._pks_kode_resmi(p_proses text) returns text[]
 language plpgsql immutable set search_path = pg_catalog, public as $$
 begin
   if p_proses = 'BUSBAR' then
     return array['H-BUS','LINE','INCOMING','OUTGOING','NETRAL','GROUND','COUPLER','BUSDUCT','COUPLE-AN'];
   end if;
-  raise exception 'Proses % belum didukung (tahap 1 hanya BUSBAR).', coalesce(p_proses, '(kosong)') using errcode = '22023';
+  if p_proses in ('WIRING CONTROL', 'WIRING POWER') then return '{}'::text[]; end if;
+  raise exception 'Proses % belum didukung (tahap ini: BUSBAR, WIRING CONTROL, WIRING POWER).', coalesce(p_proses, '(kosong)') using errcode = '22023';
 end $$;
+
+-- Proses yang boleh ditandai SELURUHNYA (kode '*'). WAJIB sama dgn CHECK panel_komponen_status_semua_proses
+-- (migrations/20261223020000_komponen_status_cek_semua.sql) dan PROSES_BOLEH_SEMUA di src/lib/kodeDikecualikan.ts.
+create or replace function public._pks_boleh_semua(p_proses text) returns boolean
+language sql immutable set search_path = pg_catalog, public as $$
+  select coalesce(p_proses in ('BUSBAR', 'WIRING CONTROL', 'WIRING POWER'), false);
+$$;
 
 -- Validasi panel + kode. p_boleh_arsip: batal tanda boleh untuk panel yang sudah diarsip (id sama di panels_archived).
 create or replace function public._pks_cek(p_panel_id bigint, p_kode text, p_proses text, p_boleh_arsip boolean default false,
   out panel_nama text, out proyek text, out wo_number text)
 language plpgsql stable security invoker set search_path = pg_catalog, public as $$
 begin
-  if p_kode is null or not (p_kode = any(public._pks_kode_resmi(p_proses))) then
-    raise exception 'Kode % bukan kode % resmi.', coalesce(p_kode, '(kosong)'), p_proses using errcode = '22023';
+  if p_kode = '*' then
+    if not public._pks_boleh_semua(p_proses) then
+      raise exception 'Proses % tidak bisa ditandai seluruhnya (tahap ini: BUSBAR, WIRING CONTROL, WIRING POWER).', coalesce(p_proses, '(kosong)') using errcode = '22023';
+    end if;
+  elsif p_kode is null or not (p_kode = any(public._pks_kode_resmi(p_proses))) then
+    raise exception 'Kode % bukan kode % resmi%.', coalesce(p_kode, '(kosong)'), p_proses,
+      case when cardinality(public._pks_kode_resmi(p_proses)) = 0 then ' (proses ini hanya bisa ditandai seluruhnya)' else '' end
+      using errcode = '22023';
   end if;
   select btrim(p.nama), w.proyek, w.wo into panel_nama, proyek, wo_number
     from public.panels p left join public.work_orders w on w.id = p.wo_id
@@ -70,33 +91,57 @@ begin
   if panel_nama is null then raise exception 'Panel % tidak ada / sudah dihapus / sudah diarsip.', p_panel_id using errcode = '22023'; end if;
 end $$;
 
--- Jejak kerja satu panel x kode x proses (BUSBAR). Dipakai menentukan status & disimpan sebagai bukti.
+-- Jejak kerja satu panel x kode x proses. Dipakai menentukan status & disimpan sebagai bukti.
+-- p_kode = '*' (seluruh proses): jejak digabung atas kode-kode proses itu - BUSBAR: 9 kode resmi; WIRING: semua kode
+--   checklist panel. progres/progres_legacy/tahap_maks = MAKSIMUM antar kode; kode_berjejak = kode yang punya jejak
+--   progres; timer & checkpoint = kode apa pun utk proses itu. Untuk satu kode hasilnya sama dgn draf 21 Des
+--   (busbarTahap & legacy busbar_progress hanya dibaca utk BUSBAR - tahap 1 memang hanya BUSBAR).
 create or replace function public._pks_jejak(p_panel_id bigint, p_kode text, p_proses text) returns jsonb
 language plpgsql stable security invoker set search_path = pg_catalog, public as $$
 declare
-  v_cl jsonb; v_legacy jsonb; v_hist jsonb; v_bydate jsonb; v_bt jsonb;
-  v_prog numeric := 0; v_leg numeric := 0; v_tahap numeric := 0; v_punya boolean := false;
-  v_timer boolean := false; v_jalan boolean := false; v_cp boolean := false;
+  v_checklist jsonb; v_legacy jsonb; v_kodes text[]; k text; v_cl jsonb; v_hist jsonb; v_bydate jsonb; v_bt jsonb;
+  v_p numeric; v_t numeric; v_l numeric;
+  v_prog numeric := 0; v_leg numeric := 0; v_tahap numeric := 0; v_punya boolean := false; v_berjejak text[] := '{}';
+  v_timer boolean := false; v_jalan boolean := false; v_cp boolean := false; v_semua boolean := coalesce(p_kode = '*', false);
 begin
-  select p.checklist::jsonb -> p_kode, p.busbar_progress::jsonb into v_cl, v_legacy from public.panels p where p.id = p_panel_id;
-  if jsonb_typeof(v_cl) = 'object' then
-    v_hist   := case when jsonb_typeof(v_cl->'history'->p_proses) = 'array' then v_cl->'history'->p_proses else '[]'::jsonb end;
-    v_bydate := case when jsonb_typeof(v_cl->'progressByDate'->p_proses) = 'object' then v_cl->'progressByDate'->p_proses else '{}'::jsonb end;
-    v_bt     := case when jsonb_typeof(v_cl->'busbarTahap') = 'object' then v_cl->'busbarTahap' else '{}'::jsonb end;
-    v_prog   := public._angka_progres(v_cl->'progress'->>p_proses);
-    v_punya  := jsonb_array_length(v_hist) > 0 or v_bydate <> '{}'::jsonb or v_prog > 0;
-    select coalesce(max(public._angka_progres(t.value->>'progress')), 0) into v_tahap
-      from jsonb_each(v_bt) t where jsonb_typeof(t.value) = 'object';
-  end if;
-  if jsonb_typeof(v_legacy) = 'object' then v_leg := public._angka_progres(v_legacy->>p_kode); end if;
+  if p_kode is null or p_proses is null then raise exception 'Kode/proses kosong.' using errcode = '22023'; end if;
+  select p.checklist::jsonb, p.busbar_progress::jsonb into v_checklist, v_legacy from public.panels p where p.id = p_panel_id;
+  if not v_semua then v_kodes := array[p_kode];
+  elsif p_proses = 'BUSBAR' then v_kodes := public._pks_kode_resmi('BUSBAR');
+  elsif jsonb_typeof(v_checklist) = 'object' then
+    select coalesce(array_agg(x order by x), '{}') into v_kodes from jsonb_object_keys(v_checklist) x;
+  else v_kodes := '{}'; end if;
+
+  foreach k in array v_kodes loop
+    v_p := 0; v_t := 0; v_l := 0;
+    v_cl := case when jsonb_typeof(v_checklist) = 'object' then v_checklist -> k end;
+    if jsonb_typeof(v_cl) = 'object' then
+      v_hist   := case when jsonb_typeof(v_cl->'history'->p_proses) = 'array' then v_cl->'history'->p_proses else '[]'::jsonb end;
+      v_bydate := case when jsonb_typeof(v_cl->'progressByDate'->p_proses) = 'object' then v_cl->'progressByDate'->p_proses else '{}'::jsonb end;
+      v_p      := public._angka_progres(v_cl->'progress'->>p_proses);
+      if jsonb_array_length(v_hist) > 0 or v_bydate <> '{}'::jsonb or v_p > 0 then v_punya := true; v_berjejak := v_berjejak || k; end if;
+      if p_proses = 'BUSBAR' then
+        v_bt := case when jsonb_typeof(v_cl->'busbarTahap') = 'object' then v_cl->'busbarTahap' else '{}'::jsonb end;
+        select coalesce(max(public._angka_progres(t.value->>'progress')), 0) into v_t
+          from jsonb_each(v_bt) t where jsonb_typeof(t.value) = 'object';
+      end if;
+    end if;
+    if p_proses = 'BUSBAR' and jsonb_typeof(v_legacy) = 'object' then v_l := public._angka_progres(v_legacy->>k); end if;
+    if (v_t > 0 or v_l > 0) and not (k = any(v_berjejak)) then v_berjejak := v_berjejak || k; end if;
+    v_prog := greatest(v_prog, v_p); v_tahap := greatest(v_tahap, v_t); v_leg := greatest(v_leg, v_l);
+  end loop;
+
   -- exists (bukan count): cukup tahu ada/tidak; lihat pra-cek indeks di verifikasi.
-  v_timer := exists (select 1 from public.fcs_timer_kerja t where t.panel_id = p_panel_id and t.kode_komponen = p_kode and t.proses = p_proses);
-  v_jalan := v_timer and exists (select 1 from public.fcs_timer_kerja t where t.panel_id = p_panel_id and t.kode_komponen = p_kode
-                                   and t.proses = p_proses and t.selesai is null);
-  v_cp := exists (select 1 from public.progress_checkpoint_log l where l.panel_id = p_panel_id and l.kode_komponen = p_kode and l.proses = p_proses);
+  v_timer := exists (select 1 from public.fcs_timer_kerja t where t.panel_id = p_panel_id and t.proses = p_proses
+                       and (v_semua or t.kode_komponen = p_kode));
+  v_jalan := v_timer and exists (select 1 from public.fcs_timer_kerja t where t.panel_id = p_panel_id and t.proses = p_proses
+                                   and (v_semua or t.kode_komponen = p_kode) and t.selesai is null);
+  v_cp := exists (select 1 from public.progress_checkpoint_log l where l.panel_id = p_panel_id and l.proses = p_proses
+                    and (v_semua or l.kode_komponen = p_kode));
   return jsonb_build_object(
     'progres', v_prog, 'progres_legacy', v_leg, 'tahap_maks', v_tahap, 'punya_data', v_punya,
     'ada_timer', v_timer, 'ada_timer_jalan', v_jalan, 'ada_checkpoint', v_cp,
+    'seluruh_proses', v_semua, 'kode_berjejak', to_jsonb(v_berjejak),
     'ada_jejak', (v_punya or v_leg > 0 or v_tahap > 0 or v_timer or v_cp));
 end $$;
 
@@ -108,6 +153,7 @@ language sql volatile set search_path = pg_catalog, public as $$
 $$;
 
 -- Tutup timer yang masih jalan (tidak menghapus baris). Aturan = vista-pekerja tutupTimerKomponenSelesai.
+-- p_kode = '*': semua timer proses itu di panel ini (kode apa pun).
 create or replace function public._pks_tutup_timer(p_panel_id bigint, p_kode text, p_proses text) returns bigint[]
 language plpgsql volatile security invoker set search_path = pg_catalog, public as $$
 declare v_hari date := (now() at time zone 'Asia/Jakarta')::date; v_ids bigint[];
@@ -115,7 +161,7 @@ begin
   with t as (
     update public.fcs_timer_kerja k
        set selesai = case when k.tanggal::date < v_hari then k.mulai else now() end
-     where k.panel_id = p_panel_id and k.kode_komponen = p_kode and k.proses = p_proses and k.selesai is null
+     where k.panel_id = p_panel_id and (p_kode = '*' or k.kode_komponen = p_kode) and k.proses = p_proses and k.selesai is null
     returning k.id)
   select coalesce(array_agg(id order by id), '{}') into v_ids from t;
   return v_ids;
@@ -125,21 +171,30 @@ end $$;
 create or replace function public.tandai_komponen_tidak_diperlukan(p_aktor jsonb, p_panel_id bigint, p_kode text, p_proses text,
   p_alasan text, p_catatan text default null)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
-declare a record; c record; v_j jsonb; v_timer bigint[]; v_ada record; v_status text; v_id bigint;
+declare a record; c record; v_j jsonb; v_timer bigint[]; v_ada record; v_status text; v_id bigint; v_obj text;
 begin
   select * into a from public._pks_aktor(p_aktor);
   if coalesce(length(btrim(p_alasan)), 0) not between 5 and 500 then raise exception 'Alasan wajib 5-500 huruf.' using errcode = '22023'; end if;
   if length(coalesce(p_catatan, '')) > 2000 then raise exception 'Catatan maksimal 2000 huruf.' using errcode = '22023'; end if;
   select * into c from public._pks_cek(p_panel_id, p_kode, p_proses, false);
   perform public._pks_kunci(p_panel_id, '*', p_proses);
-  v_j := public._pks_jejak(p_panel_id, p_kode, p_proses);
+  v_obj := case when p_kode = '*' then 'seluruh proses ' || p_proses else p_kode || ' ' || p_proses end;
 
   select s.id, s.status into v_ada from public.panel_komponen_status s
    where s.panel_id = p_panel_id and s.kode_komponen = p_kode and s.proses = p_proses and s.dibatalkan_waktu is null for update;
   if found then                     -- idempoten: tanda aktif tetap, tidak ditimpa, timer TIDAK ditutup lagi (peninjau keamanan T3)
     return jsonb_build_object('hasil', 'sudah_ditandai', 'id', v_ada.id, 'status', v_ada.status, 'timer_dihentikan', '[]'::jsonb);
   end if;
+  -- '*' MENANG: seluruh proses sudah ditandai -> tanda per kode tidak mengubah apa pun (timer juga tidak disentuh).
+  if p_kode <> '*' then
+    select s.id, s.status into v_ada from public.panel_komponen_status s
+     where s.panel_id = p_panel_id and s.kode_komponen = '*' and s.proses = p_proses and s.dibatalkan_waktu is null;
+    if found then
+      return jsonb_build_object('hasil', 'tercakup_seluruh_proses', 'id', v_ada.id, 'status', v_ada.status, 'timer_dihentikan', '[]'::jsonb);
+    end if;
+  end if;
 
+  v_j := public._pks_jejak(p_panel_id, p_kode, p_proses);
   v_timer := public._pks_tutup_timer(p_panel_id, p_kode, p_proses); -- hanya saat tanda BARU dibuat
 
   v_status := case when (v_j->>'ada_jejak')::boolean then 'tidak_diperlukan' else 'tidak_dipakai' end;
@@ -151,8 +206,9 @@ begin
 
   insert into public.activity_log (user_name, action, description, module, halaman, panel, proyek, wo_number)
   values (a.nama, case when v_status = 'tidak_diperlukan' then 'KOMPONEN TIDAK DIPERLUKAN' else 'KOMPONEN TIDAK DIPAKAI' end,
-          format('%s %s %s ditandai %s (progres %s%%, pernah ada timer %s, timer dihentikan %s). Alasan: %s',
-                 c.panel_nama, p_kode, p_proses, v_status, v_j->>'progres', v_j->>'ada_timer', cardinality(v_timer), btrim(p_alasan)),
+          format('%s %s ditandai %s (progres%s %s%%, pernah ada timer %s, timer dihentikan %s). Alasan: %s',
+                 c.panel_nama, v_obj, v_status, case when p_kode = '*' then ' tertinggi' else '' end, v_j->>'progres',
+                 v_j->>'ada_timer', cardinality(v_timer), btrim(p_alasan)),
           'wo', 'Detail Progres', c.panel_nama, c.proyek, c.wo_number);
   return jsonb_build_object('hasil', 'ditandai', 'id', v_id, 'status', v_status, 'jejak', v_j, 'timer_dihentikan', to_jsonb(v_timer));
 end $$;
@@ -173,8 +229,12 @@ begin
      set dibatalkan_waktu = now(), dibatalkan_oleh = a.nama, dibatalkan_username = a.username, alasan_batal = btrim(p_alasan)
    where id = v_ada.id;
   insert into public.activity_log (user_name, action, description, module, halaman, panel, proyek, wo_number)
-  values (a.nama, 'BATAL TANDA KOMPONEN', format('Tanda %s %s %s %s dibatalkan - kode kembali dihitung. Alasan: %s',
-          v_ada.status, c.panel_nama, p_kode, p_proses, btrim(p_alasan)), 'wo', 'Detail Progres', c.panel_nama, c.proyek, c.wo_number);
+  values (a.nama, 'BATAL TANDA KOMPONEN', case when p_kode = '*'
+            then format('Tanda %s %s seluruh proses %s dibatalkan - proses kembali dihitung (tanda per kode yang masih aktif berlaku lagi). Alasan: %s',
+                        v_ada.status, c.panel_nama, p_proses, btrim(p_alasan))
+            else format('Tanda %s %s %s %s dibatalkan - kode kembali dihitung. Alasan: %s',
+                        v_ada.status, c.panel_nama, p_kode, p_proses, btrim(p_alasan)) end,
+          'wo', 'Detail Progres', c.panel_nama, c.proyek, c.wo_number);
   return jsonb_build_object('hasil', 'dibatalkan', 'id', v_ada.id, 'status', v_ada.status);
 end $$;
 
@@ -205,7 +265,7 @@ begin
     v_panel := null; v_dicabut := '{}'; v_dipasang := '{}'; v_tetap := '{}'; v_tolak := '[]'::jsonb; v_jejak := '{}'::jsonb;
     begin                                                            -- subtransaksi = atomik per panel
       if jsonb_typeof(it) <> 'object' or coalesce(it->>'panel_id', '') !~ '^[0-9]+$' then
-        raise exception 'Butir daftar tanpa panel_id angka: %', it::text using errcode = '22023'; end if;
+        raise exception 'Butir daftar tanpa panel_id angka: %', left(it::text, 200) using errcode = '22023'; end if;
       v_panel := (it->>'panel_id')::bigint;
       if (it ? 'cabut' and jsonb_typeof(it->'cabut') <> 'array') or (it ? 'pasang' and jsonb_typeof(it->'pasang') <> 'array') then
         raise exception 'cabut/pasang harus array kode.' using errcode = '22023'; end if;
@@ -217,8 +277,17 @@ begin
       select * into c from public._pks_cek(v_panel, 'LINE', 'BUSBAR', false); -- cek panel saja; kode diperiksa per butir di bawah
       perform public._pks_kunci(v_panel, '*', 'BUSBAR');               -- satu kunci per panel
 
-      -- 1) periksa semua kode dulu (urut, kunci dipegang sampai akhir transaksi)
-      foreach k in array v_cabut || v_pasang loop
+      -- 0) seluruh proses BUSBAR sudah ditandai ('*' menang) -> matriks per kode tidak berarti; panel ini ditolak utuh.
+      --    Butir tanpa perubahan (cabut & pasang kosong) tidak ditolak (peninjau S1).
+      if cardinality(v_cabut || v_pasang) > 0
+         and exists (select 1 from public.panel_komponen_status s where s.panel_id = v_panel and s.proses = 'BUSBAR'
+                   and s.kode_komponen = '*' and s.dibatalkan_waktu is null) then
+        v_tolak := v_tolak || jsonb_build_object('kode', '*', 'alasan',
+          'seluruh proses BUSBAR panel ini ditandai tidak diperlukan - batalkan tanda seluruh proses dulu di Detail Progress');
+      end if;
+
+      -- 1) periksa semua kode dulu (urut, kunci dipegang sampai akhir transaksi). '*' bukan kode resmi -> ditolak di sini.
+      foreach k in array (case when jsonb_array_length(v_tolak) = 0 then v_cabut || v_pasang else '{}'::text[] end) loop
         if k is null or not (k = any(v_resmi)) then v_tolak := v_tolak || jsonb_build_object('kode', k, 'alasan', 'kode kosong / bukan kode BUSBAR resmi'); continue; end if;
         select s.id, s.status into v_ada from public.panel_komponen_status s
          where s.panel_id = v_panel and s.kode_komponen = k and s.proses = 'BUSBAR' and s.dibatalkan_waktu is null;
@@ -272,26 +341,31 @@ end $$;
 -- ── RPC 4: konfirmasi daftar per panel x proses ────────────────────────────────────────────────────
 create or replace function public.konfirmasi_daftar_busbar(p_aktor jsonb, p_panel_id bigint, p_proses text default 'BUSBAR')
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
-declare a record; c record; v_waktu timestamptz; v_n int;
+declare a record; c record; v_waktu timestamptz; v_n int; v_semua boolean;
 begin
   select * into a from public._pks_aktor(p_aktor);
+  -- (23 Des 2026) konfirmasi daftar = daftar kode BUSBAR saja; WIRING hanya punya tanda seluruh proses ('*').
+  if p_proses is distinct from 'BUSBAR' then raise exception 'Konfirmasi daftar hanya untuk BUSBAR.' using errcode = '22023'; end if;
   select * into c from public._pks_cek(p_panel_id, (public._pks_kode_resmi(p_proses))[1], p_proses, false);
   insert into public.panel_daftar_konfirmasi (panel_id, proses, dikonfirmasi_oleh, dikonfirmasi_username, dikonfirmasi_waktu)
   values (p_panel_id, p_proses, a.nama, a.username, now())
   on conflict (panel_id, proses) do update set dikonfirmasi_oleh = excluded.dikonfirmasi_oleh,
       dikonfirmasi_username = excluded.dikonfirmasi_username, dikonfirmasi_waktu = excluded.dikonfirmasi_waktu
   returning dikonfirmasi_waktu into v_waktu;
-  select count(*) into v_n from public.panel_komponen_status
-   where panel_id = p_panel_id and proses = p_proses and dibatalkan_waktu is null;
+  -- '*' bukan "kode" - dihitung terpisah (peninjau S2).
+  select count(*) filter (where kode_komponen <> '*'), coalesce(bool_or(kode_komponen = '*'), false) into v_n, v_semua
+    from public.panel_komponen_status where panel_id = p_panel_id and proses = p_proses and dibatalkan_waktu is null;
   insert into public.activity_log (user_name, action, description, module, halaman, panel, proyek, wo_number)
-  values (a.nama, 'KONFIRMASI DAFTAR BUSBAR', format('Daftar %s %s dikonfirmasi (%s kode dikecualikan).', p_proses, c.panel_nama, v_n),
+  values (a.nama, 'KONFIRMASI DAFTAR BUSBAR', format('Daftar %s %s dikonfirmasi (%s kode dikecualikan%s).', p_proses, c.panel_nama, v_n,
+          case when v_semua then '; seluruh proses ditandai tidak diperlukan' else '' end),
           'wo', 'Manajemen WO', c.panel_nama, c.proyek, c.wo_number);
-  return jsonb_build_object('panel_id', p_panel_id, 'proses', p_proses, 'dikonfirmasi_waktu', v_waktu, 'jumlah_dikecualikan', v_n);
+  return jsonb_build_object('panel_id', p_panel_id, 'proses', p_proses, 'dikonfirmasi_waktu', v_waktu, 'jumlah_dikecualikan', v_n,
+                            'seluruh_proses', v_semua);
 end $$;
 
 -- ── hak akses ───────────────────────────────────────────────────────────────────────────────────────
 -- helper internal: tidak bisa dipanggil klien
-revoke all on function public._pks_aktor(jsonb), public._pks_kode_resmi(text), public._pks_cek(bigint, text, text, boolean),
+revoke all on function public._pks_aktor(jsonb), public._pks_kode_resmi(text), public._pks_boleh_semua(text), public._pks_cek(bigint, text, text, boolean),
   public._pks_jejak(bigint, text, text), public._pks_kunci(bigint, text, text), public._pks_tutup_timer(bigint, text, text)
   from public, anon, authenticated;
 -- RPC yang dipanggil aplikasi admin (anon key): revoke public + grant anon, authenticated (pola repo)
@@ -299,5 +373,29 @@ revoke all on function public.tandai_komponen_tidak_diperlukan(jsonb, bigint, te
   public.atur_daftar_busbar(jsonb, jsonb, text), public.konfirmasi_daftar_busbar(jsonb, bigint, text) from public;
 grant execute on function public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text), public.batalkan_tanda_komponen(jsonb, bigint, text, text, text),
   public.atur_daftar_busbar(jsonb, jsonb, text), public.konfirmasi_daftar_busbar(jsonb, bigint, text) to anon, authenticated;
+
+-- ── pasca-cek dalam transaksi yang sama (peninjau S5): gagal -> seluruh berkas batal ─────────────────
+do $$
+declare v_n int; v_salah text;
+begin
+  select count(*) into v_n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar',
+         'konfirmasi_daftar_busbar', '_pks_aktor', '_pks_kode_resmi', '_pks_boleh_semua', '_pks_cek', '_pks_jejak', '_pks_kunci', '_pks_tutup_timer');
+  if v_n <> 11 then raise exception 'Pasca-cek: % fungsi (harus 11) - ada overload/nama ganda, transaksi dibatalkan.', v_n; end if;
+  select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname like '\_pks\_%'
+     and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'));
+  if v_salah is not null then raise exception 'Pasca-cek: helper bisa dipanggil klien: %', v_salah; end if;
+  -- (peninjau keamanan S-4) helper tetap INVOKER & semua fungsi memakai search_path pg_catalog, public
+  select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and (p.proname like '\_pks\_%' or p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen',
+         'atur_daftar_busbar', 'konfirmasi_daftar_busbar'))
+     and ((p.proname like '\_pks\_%' and p.prosecdef) or not coalesce(p.proconfig @> array['search_path=pg_catalog, public'], false));
+  if v_salah is not null then raise exception 'Pasca-cek: helper DEFINER / search_path salah: %', v_salah; end if;
+  select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar', 'konfirmasi_daftar_busbar')
+     and (not p.prosecdef or not has_function_privilege('anon', p.oid, 'EXECUTE'));
+  if v_salah is not null then raise exception 'Pasca-cek: RPC bukan SECURITY DEFINER / tanpa EXECUTE anon: %', v_salah; end if;
+end $$;
 
 commit;

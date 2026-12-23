@@ -74,3 +74,22 @@ Pengaman yang ada: anon hanya SELECT (tanpa kolom `*_username`), helper tidak bi
 12. Arsip (bila diputuskan memindahkan baris): tabel `_archived` + `arsip_panel()/unarsip_panel()` dari definisi
     asli + `ARSIP-SCHEMA-SYNC.md`.
 13. Token sesi admin untuk semua RPC admin (`_pks_aktor`, `catatan_aktor`, dll. masih percaya username).
+
+## A1.1 — kode `'*'` = seluruh proses (23 Des 2026, DRAF)
+
+Keputusan user (investigasi 23 Des, `verifikasi/20261223_investigasi_proses_tidak_diperlukan.sql`):
+- `kode_komponen = '*'` = SELURUH PROSES tidak diperlukan di panel ini. Hanya **BUSBAR, WIRING CONTROL, WIRING POWER**
+  (`_pks_boleh_semua` di RPC = CHECK `panel_komponen_status_semua_proses` = `PROSES_BOLEH_SEMUA` di `src/lib/kodeDikecualikan.ts`;
+  ubah ketiganya bersamaan). WIRING belum bisa per kode (`_pks_kode_resmi` WIRING = `{}`).
+- `'*'` **menang**: tanda per kode yang masih aktif tetap tersimpan (riwayat) tetapi tertutup; tanda per kode baru saat `'*'` aktif
+  = `tercakup_seluruh_proses` (tanpa tulis, timer tidak disentuh). Batal `'*'` → tanda per kode berlaku lagi.
+- `atur_daftar_busbar` / `konfirmasi_daftar_busbar` tetap hanya kode BUSBAR resmi (`'*'` ditolak; panel dgn `'*'` aktif ditolak utuh).
+- `_pks_jejak('*')` menggabungkan jejak (BUSBAR: 9 kode resmi; WIRING: semua kode checklist) + timer/checkpoint kode apa pun;
+  `_pks_tutup_timer('*')` menutup semua timer proses itu.
+- Sisi baca: BUSBAR **tidak berlaku** (bukan 0%) bila ada `'*'` ATAU seluruh kode master jenis panelnya ditandai — BUKAN patokan
+  "daftar kosong" (panel tanpa data busbar juga kosong). `isProsesApplicableForPanel` menolak proses yang dikecualikan.
+- Berkas: RPC `20261221020000` diubah (belum pernah dijalankan); CHECK terpisah `migrations/20261223020000_komponen_status_cek_semua.sql`
+  (+ rollback, verifikasi). Tabel kosong → ALTER aman.
+
+**Tahap berikutnya (belum):** `'*'` untuk PASANG KOMPONEN / QC TEST / PACKING; WIRING per kode; sisi tulis A3 (FCS generator,
+renhar, ModalJadwalSel, tempel); Rilis B vista-pekerja (kunci Mulai & kartu); deploy auto-geser & pengingat wiring.
