@@ -23,19 +23,19 @@ export const pekerjaService = {
   async create(payload: any, user_name = 'Admin') {
     const { updated_by, ...safe } = payload
     const uname = updated_by || user_name
-    const { data, error } = await supabase.from('pekerja').insert(safe).select(KOLOM_PEKERJA).single()
+    // Keamanan S1b: tanpa .select() (data balikan/RETURNING tidak dipakai pemanggil) - tidak bergantung pada
+    // perilaku PostgREST terhadap hak SELECT per-kolom. Pemanggil (usePekerja) memuat ulang daftar.
+    const { error } = await supabase.from('pekerja').insert(safe)
     if (error) throw new Error(error.message)
     await logActivity(uname, 'TAMBAH PEKERJA', `Tambah pekerja ${safe.nama} (${safe.divisi})`)
-    return data
   },
 
   async update(id: number, payload: any, user_name = 'Admin') {
     const { updated_by, ...safe } = payload
     const uname = updated_by || user_name
-    const { data, error } = await supabase.from('pekerja').update(safe).eq('id', id).select(KOLOM_PEKERJA).single()
+    const { error } = await supabase.from('pekerja').update(safe).eq('id', id)
     if (error) throw new Error(error.message)
     await logActivity(uname, 'EDIT PEKERJA', `Edit pekerja ${safe.nama} (${safe.divisi})`)
-    return data
   },
 
   async remove(id: number, user_name = 'Admin') {

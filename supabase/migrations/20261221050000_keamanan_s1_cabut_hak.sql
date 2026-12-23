@@ -109,7 +109,7 @@ select c.oid as rel, r.rolname, x.privilege_type, x.is_grantable
    and not (c.oid in ('public.admins'::regclass, 'public.operator_users'::regclass) and x.privilege_type = 'SELECT');
 
 -- Cadangan (schema terpisah; tidak diekspos PostgREST; tanpa hak anon/authenticated).
-create schema keamanan_cadangan;
+create schema if not exists keamanan_cadangan;   -- dipakai bersama S1b (hak_s1b)
 revoke all on schema keamanan_cadangan from public;
 create table keamanan_cadangan.hak_s1 (
   id          bigint generated always as identity primary key,
