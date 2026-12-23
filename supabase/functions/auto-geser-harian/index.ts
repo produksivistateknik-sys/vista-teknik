@@ -377,7 +377,7 @@ const buildCtx = async (supabase: any): Promise<Ctx> => {
   // = dianggap tidak ada pengecualian (perilaku lama) + console.error; cron tidak boleh berhenti krn fitur baca ini.
   const dikecualikan = new Set<string>()
   try {
-    ;(await fetchAllUrut(supabase, 'v_komponen_dikecualikan_aktif', 'panel_id,kode_komponen,proses', ['status_id'])).forEach((r: any) => dikecualikan.add(`${r.panel_id}|${r.kode_komponen}|${r.proses}`))
+    ;(await fetchAllUrut(supabase, 'v_komponen_dikecualikan_aktif', 'panel_id,kode_komponen,proses', ['status_id'])).forEach((r: { panel_id: number; kode_komponen: string; proses: string }) => dikecualikan.add(`${r.panel_id}|${r.kode_komponen}|${r.proses}`))
   } catch (err) {
     console.error('[auto-geser] gagal membaca v_komponen_dikecualikan_aktif - dianggap tidak ada pengecualian:', err)
   }
