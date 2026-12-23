@@ -1,6 +1,8 @@
 -- ROLLBACK 20261223030000_pengingat_wiring_tidak_diperlukan.sql (DRAF - belum dijalankan).
 -- Mengembalikan wiring_pengingat_pindai & view wiring_pengingat_v PERSIS seperti 20261106040000_pengingat_wiring_rakit.sql
 -- (disalin baris demi baris). Tabel wiring_pengingat & datanya TIDAK disentuh; pengingat panel bertanda '*' tampil lagi.
+-- PERHATIAN (efek tunda): panel yang masih bertanda '*' WIRING akan dicatat pemindai pada menit berikutnya -> kartu pengingat bisa
+-- muncul serentak di HP operator Wiring. Cek dulu verifikasi blok (1) dan umumkan bila jumlahnya banyak.
 
 begin;
 set local lock_timeout = '5s';
@@ -57,8 +59,13 @@ where not g.baseline
                    when 'masuk_rakit' then public._angka_progres(p.checklist->g.kode_komponen->'progress'->>'RAKIT') > 0
                    else public._angka_progres(p.checklist->g.kode_komponen->'progress'->>'PAINTING') > 0 end;
 
--- Harapan: definisi tidak lagi menyebut panel_komponen_status (false, false).
-select pg_get_functiondef('public.wiring_pengingat_pindai(boolean)'::regprocedure) ilike '%panel_komponen_status%' as fungsi_masih_baru,
-       pg_get_viewdef('public.wiring_pengingat_v'::regclass) ilike '%panel_komponen_status%' as view_masih_baru;
+-- pasca-cek (peninjau S4): batal utuh bila definisi masih menyebut panel_komponen_status
+do $ begin
+  if pg_get_functiondef('public.wiring_pengingat_pindai(boolean)'::regprocedure) ilike '%panel_komponen_status%'
+     or pg_get_viewdef('public.wiring_pengingat_v'::regclass) ilike '%panel_komponen_status%' then
+    raise exception 'Rollback gagal: definisi masih versi A1.1 - batal.';
+  end if;
+  raise notice 'Rollback OK: fungsi & view kembali ke 20261106040000.';
+end $;
 
 commit;

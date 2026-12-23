@@ -10,16 +10,33 @@
 --   (pengingat yang sudah tercatat sebelum panel ditandai ikut tersembunyi; baris TIDAK dihapus - batal tanda = tampil lagi).
 --   Selebihnya disalin APA ADANYA (aturan komponen, jenis, kembar, baseline, on conflict).
 -- Tanpa baris tanda = hasil identik dgn versi lama (pra/pasca-cek di bawah membandingkan jumlah baris view).
+-- Efek tunda (peninjau P3): selama '*' aktif pemindai TIDAK mencatat pengingat. Saat tanda dibatalkan (atau berkas ini di-rollback)
+--   cron menit berikutnya mencatat pengingat panel itu sekaligus -> kartu bisa muncul serentak di HP operator Wiring. Disengaja
+--   ("batal = tampil lagi"); umumkan dulu bila membatalkan banyak tanda. Realtime HP hanya mendengar tabel wiring_pengingat: kartu
+--   yang sudah tampil baru hilang setelah HP memuat ulang daftar.
 -- Rollback : supabase/rollback/20261223030000_pengingat_wiring_tidak_diperlukan_rollback.sql
 -- Verifikasi: supabase/verifikasi/20261223030000_pengingat_wiring_tidak_diperlukan_verifikasi.sql
 
-begin;
+-- repeatable read (peninjau S1): hitungan pra & pasca memakai snapshot yang sama -> cron/simpan progres di tengah tidak membatalkan palsu
+begin isolation level repeatable read;
 set local lock_timeout = '5s';
 
 do $$ begin
   if to_regclass('public.panel_komponen_status') is null or to_regclass('public.wiring_pengingat') is null
      or to_regprocedure('public.wiring_pengingat_pindai(boolean)') is null then
     raise exception 'Prasyarat belum ada (panel_komponen_status / wiring_pengingat / wiring_pengingat_pindai).';
+  end if;
+  -- (peninjau S2) urutan: RPC '*' (20261221020000) & CHECK (20261223020000) sudah dijalankan
+  if to_regprocedure('public._pks_boleh_semua(text)') is null
+     or not exists (select 1 from pg_constraint where conname = 'panel_komponen_status_semua_proses') then
+    raise exception 'Jalankan dulu 20261223020000 (CHECK) lalu 20261221020000 (RPC *).';
+  end if;
+  -- (peninjau P1) definisi live harus = 20261106040000 (belum pernah diubah lewat SQL Editor, berkas ini belum pernah dijalankan)
+  if pg_get_viewdef('public.wiring_pengingat_v'::regclass) ilike '%panel_komponen_status%'
+     or pg_get_viewdef('public.wiring_pengingat_v'::regclass) not ilike '%masuk_rakit%'
+     or pg_get_functiondef('public.wiring_pengingat_pindai(boolean)'::regprocedure) ilike '%panel_komponen_status%'
+     or pg_get_functiondef('public.wiring_pengingat_pindai(boolean)'::regprocedure) not ilike '%masuk_rakit%' then
+    raise exception 'Definisi live bukan 20261106040000 / berkas ini sudah pernah dijalankan - tinjau dulu (verifikasi blok 0).';
   end if;
 end $$;
 
@@ -103,6 +120,12 @@ begin
     raise exception 'Tanpa tanda * WIRING, view berubah (% -> %) - batal.', v_sebelum, v_sesudah;
   end if;
   if v_sesudah > v_sebelum then raise exception 'View bertambah (% -> %) padahal klausa hanya menyaring - batal.', v_sebelum, v_sesudah; end if;
+  -- (peninjau S5) definisi baru benar terpasang & tetap DEFINER
+  if pg_get_functiondef('public.wiring_pengingat_pindai(boolean)'::regprocedure) not ilike '%panel_komponen_status%'
+     or pg_get_viewdef('public.wiring_pengingat_v'::regclass) not ilike '%panel_komponen_status%'
+     or not (select prosecdef from pg_proc where oid = 'public.wiring_pengingat_pindai(boolean)'::regprocedure) then
+    raise exception 'Pasca-cek: definisi baru tidak terpasang / bukan SECURITY DEFINER - batal.';
+  end if;
   raise notice 'Pengingat tampil: % -> % (tanda * WIRING aktif: %).', v_sebelum, v_sesudah, v_tanda;
 end $$;
 
