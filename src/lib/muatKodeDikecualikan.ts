@@ -33,14 +33,24 @@ export async function bacaKomponenDikecualikan(db: any = supabaseAsli, panelIds?
   return semua
 }
 
-// Muat & pasang ke peta global (dipakai getPanelBusbarKomponen dkk). true = berhasil; false = gagal -> peta dikosongkan.
+// Muat & pasang ke peta global (dipakai getPanelBusbarKomponen dkk). true = berhasil; false = gagal.
+// (A1.1, 23 Des 2026) Gagal saat MUAT ULANG -> data terakhir yang berhasil TETAP dipakai (tidak berkedip jadi "semua dipakai").
+// Gagal saat muat PERTAMA (belum pernah berhasil) -> peta dikosongkan = tidak ada pengecualian (perilaku sebelum fitur ini).
+// Pesan ke pengguna (toast) urusan pemanggil - lihat pemuatPernahBerhasil().
+let PERNAH_BERHASIL = false
+export const pemuatPernahBerhasil = (): boolean => PERNAH_BERHASIL
 export async function muatKodeDikecualikanGlobal(db: any = supabaseAsli): Promise<boolean> {
   try {
     setPetaDikecualikanGlobal(bangunPetaDikecualikan(await bacaKomponenDikecualikan(db)))
+    PERNAH_BERHASIL = true
     return true
   } catch (err) {
-    console.error('[Komponen dikecualikan] gagal memuat - dianggap TIDAK ADA pengecualian (semua kode dipakai):', err)
-    setPetaDikecualikanGlobal(new Map())
+    if (PERNAH_BERHASIL) {
+      console.error('[Komponen dikecualikan] gagal memuat ulang - data terakhir yang berhasil tetap dipakai:', err)
+    } else {
+      console.error('[Komponen dikecualikan] gagal memuat - dianggap TIDAK ADA pengecualian (semua kode dipakai):', err)
+      setPetaDikecualikanGlobal(new Map())
+    }
     return false
   }
 }

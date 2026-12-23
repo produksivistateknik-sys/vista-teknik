@@ -1,6 +1,6 @@
 import { PANEL_TYPES, ALL_PROSES, BUSBAR_KOMPONEN, KOMPONEN_PROSES_MAP, DIVISI_PROSES_MAP } from '../constants/panelTypes'
 import { GLOBAL_PROSES_RELEVAN_SET, GLOBAL_PROSES_RELEVAN_HAS_MAPPING, GLOBAL_LIVE_PANEL_TYPES } from './globalState'
-import { daftarBusbarAktif } from './kodeDikecualikan'
+import { daftarBusbarAktif, prosesDikecualikan, busbarSemuaDitandai } from './kodeDikecualikan'
 
 export const getBusbarKomponen=(tipe:string):string[]=>{
   return BUSBAR_KOMPONEN[tipe]||BUSBAR_KOMPONEN["FS"];
@@ -63,7 +63,14 @@ export function getBusbarProgress(panel:any, komponen:string):number{
 // (tanpa pernah dikerjakan) nyangkut selamanya sbg baris "TO DO" hantu di Task Monitoring/
 // Detail Progres DAN narik rata-rata % BUSBAR panel (mis. 57% padahal semua yg dibutuhkan 100%).
 // Sekarang legacy WAJIB >0, sama syaratnya dgn checklist (komponenBusbarPunyaData).
-export function getPanelBusbarKomponen(panel:any, rawData?:any[]):string[]{
+export function getPanelBusbarKomponen(...arg:Parameters<typeof getPanelBusbarKomponenMentah>):string[]{
+  // (23 Des 2026, tahap 2 / A1) kode bertanda tidak dipakai/tidak diperlukan (panel_komponen_status) DIKURANGI dari daftar -
+  // lib/kodeDikecualikan ('*' = seluruh BUSBAR -> []). Tanpa tanda = daftar identik dgn sebelumnya (array yang sama).
+  return daftarBusbarAktif(getPanelBusbarKomponenMentah(...arg),arg[0]?.id);
+}
+// Daftar yang SAMA tanpa saringan tanda (A1.1) - HANYA utk tampilan yang menampilkan kode bertanda sebagai abu-abu
+// "tidak diperlukan" (pivot Raw Schedule). Perhitungan progres/beban WAJIB memakai getPanelBusbarKomponen.
+export function getPanelBusbarKomponenMentah(panel:any, rawData?:any[]):string[]{
   const master=getBusbarKomponen(panel?.tipe);
   const scheduled=(rawData||[])
     .filter((r:any)=>r.proses==="BUSBAR"&&Number(r.panel_id||r.panelId)===Number(panel?.id))
@@ -71,9 +78,7 @@ export function getPanelBusbarKomponen(panel:any, rawData?:any[]):string[]{
   const fromChecklist=master.filter((k:string)=>komponenBusbarPunyaData(panel?.checklist?.[k]));
   const legacyMap=panel?.busbar_progress||{};
   const fromLegacy=Object.keys(legacyMap).filter((k:string)=>Number(legacyMap[k])>0);
-  // (23 Des 2026, tahap 2 / A1) kode bertanda tidak dipakai/tidak diperlukan (panel_komponen_status) DIKURANGI dari daftar -
-  // lib/kodeDikecualikan. Tanpa tanda = daftar identik dgn sebelumnya (array yang sama).
-  return daftarBusbarAktif([...new Set([...scheduled,...fromChecklist,...fromLegacy])],panel?.id);
+  return [...new Set([...scheduled,...fromChecklist,...fromLegacy])];
 }
 
 // Label tahap kerja busbar (ditulis Vista Pekerja ke checklist[kode].busbarTahap). BUKAN semua
@@ -591,6 +596,12 @@ export function calcPanelProgress(panel, rawData?:any[]): Record<string, number>
 // menghitungnya sebagai 0%.
 export function isProsesApplicableForPanel(panel:any, proses:string):boolean{
   if(!prosesBerlakuUntukTipe(panel?.tipe,proses))return false; // (17 Okt 2026) jenis BUSBAR: tanpa QC/PACKING
+  // (A1.1, 23 Des 2026) proses bertanda "tidak diperlukan" SELURUHNYA (kode '*', panel_komponen_status) -> tidak berlaku (bukan 0%).
+  // BUSBAR juga tidak berlaku bila SETIAP kode master jenis panelnya bertanda (BUKAN "daftar kosong" - panel tanpa data busbar
+  // tetap dihitung seperti sebelumnya). Tanpa tanda = perilaku lama persis. Semua pemakai progres (overall, Summary N/A,
+  // cek-sebelum-arsip, snapshot arsip, laporan Outstanding BUSBAR) ikut lewat fungsi ini.
+  if(prosesDikecualikan(panel?.id,proses))return false;
+  if(proses==="BUSBAR"&&busbarSemuaDitandai(panel?.id,getBusbarKomponen(panel?.tipe)))return false;
   // BUSBAR whole-panel, selalu applicable - KECUALI (23 Okt 2026, Opsi 1 keputusan user, kasus #549 FINNS RESORT FUSE BOX
   // 90% padahal semua tuntas): panel SUDAH TUNTAS (QC TEST & PACKING DONE) dan TIDAK punya komponen busbar sama sekali
   // (tanpa data progres/legacy - getPanelBusbarKomponen tanpa rawData, supaya hasil sama di semua halaman) -> BUSBAR 0%

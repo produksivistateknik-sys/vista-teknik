@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { woOverallCcpAware, panelOverallCcpAware, calcPanelProgressCcpAware, isProsesApplicableForPanel, statusPenandaPanel, prosesBerlakuUntukTipe } from '../lib/panelHelpers'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 import { useCcpMap } from '../lib/componentProcessProgress'
 import { isDelayed, isUrgent, daysUntil } from '../lib/dateHelpers'
 import { PROSES_COLOR, ALL_PROSES } from '../constants/panelTypes'
@@ -47,7 +48,9 @@ export function SummaryProgress({woData}:{woData:any[]}){
   // PERFORMA (4 Okt 2026): dulu woOverallCcpAware dipanggil 5x per WO + calc/panelOverall per panel
   // di SETIAP render (termasuk tiap ketik di kotak cari). Sekarang dihitung sekali per perubahan
   // data/ccp - fungsi yang dipanggil SAMA (panelHelpers.ts), hasil identik.
+  const versiDikecualikan=useVersiDikecualikan(); // (A1.1)
   const hitungan=useMemo(()=>{
+    void versiDikecualikan; // pemicu hitung ulang (A1.1) - tanda dibaca lewat peta global di panelHelpers
     const woPct=new Map<any,number>();
     const panelProg=new Map<any,{pd:Record<string,number>,ppct:number}[]>();
     woData.forEach((w:any)=>{
@@ -55,7 +58,7 @@ export function SummaryProgress({woData}:{woData:any[]}){
       panelProg.set(w.id,(w.panels||[]).map((p:any)=>({pd:calcPanelProgressCcpAware(p,undefined,ccpMap),ppct:panelOverallCcpAware(p,undefined,ccpMap)})));
     });
     return{woPct,panelProg};
-  },[woData,ccpMap]);
+  },[woData,ccpMap,versiDikecualikan]); // versiDikecualikan (A1.1): tanda "tidak diperlukan" berubah -> hitung ulang
   const pctWo=(w:any)=>hitungan.woPct.get(w.id)??woOverallCcpAware(w,ccpMap);
 
   // Urut berdasar target tanggal terdekat (7 Sep 2026) - dulu gak ada sort sama sekali, urutan

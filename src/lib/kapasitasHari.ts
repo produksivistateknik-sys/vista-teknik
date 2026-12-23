@@ -4,6 +4,7 @@
 // tanpa request & tanpa state React.
 import { PROSES_ORANG_RAW_GLOBAL } from '../constants/panelTypes'
 import { kebutuhanOrangWiring } from './panelHelpers'
+import { kodeDikecualikan } from './kodeDikecualikan'
 import { hariKeNFromMap, hitungProyeksiWiring } from '../services/fcsService'
 import { supabase as supabaseAsli } from './supabase'
 import { fetchAllPaged } from './fetchAllPaged'
@@ -31,7 +32,8 @@ export type KonteksTerpakai = {
 
 // PEMAKAIAN KAPASITAS 1 hari x 1 proses - rumus kartu Capacity Utilization. `rows` = baris raw_schedule
 // (bisa versi "setelah dipindah"). Proses jam = qty x menit/pcs, WIRING = kebutuhan orang (+ kartu
-// jadwal lanjutan wiringForwardMap), jejak digeserKe tidak dihitung.
+// jadwal lanjutan wiringForwardMap), jejak digeserKe tidak dihitung. (A1.1) Kode bertanda "tidak diperlukan" (termasuk
+// seluruh proses '*', lib/kodeDikecualikan) juga tidak dihitung; tanpa tanda = rumus lama persis.
 export function hitungTerpakaiHari(rows: any[], d: string, pr: string, ctx: KonteksTerpakai): number {
   const isOrangPr = PROSES_ORANG_RAW_GLOBAL.includes(pr)
   let terpakaiPr = 0
@@ -51,6 +53,7 @@ export function hitungTerpakaiHari(rows: any[], d: string, pr: string, ctx: Kont
         (e.komponen || []).forEach((kode: string) => {
           if (kode.startsWith('__wiring_')) return
           if (e.digeserKe?.[kode]) return
+          if (kodeDikecualikan(panelId, pr, kode)) return // (A1.1) bertanda tidak diperlukan / seluruh proses - bukan beban
           const bobot = r.bobot_komponen?.[kode]
           const hariKeN = hariKeNFromMap(ctx.wiringHariKerjaMap, panelId, kode, pr, d)
           terpakaiPr += kebutuhanOrangWiring(bobot, hariKeN)
@@ -60,6 +63,7 @@ export function hitungTerpakaiHari(rows: any[], d: string, pr: string, ctx: Kont
           // Jejak (digeserKe) itu histori read-only - JANGAN dihitung kapasitas (sama rule dgn
           // checkKapasitasDanKomponenSwapV2/auto-geser-harian).
           if (e.digeserKe?.[kode]) return
+          if (kodeDikecualikan(panelId, pr, kode)) return // (A1.1) bertanda tidak diperlukan / seluruh proses - bukan beban
           const qty = panelData.checklist?.[kode]?.qty || 0
           const menitPcs = ctx.menitPerPcs(panelData.tipe, pr, kode)
           terpakaiPr += qty * menitPcs
@@ -77,6 +81,7 @@ export function hitungTerpakaiHari(rows: any[], d: string, pr: string, ctx: Kont
           (e.komponen || []).forEach((kode: string) => {
             if (kode.startsWith('__wiring_')) return
             if (e.digeserKe?.[kode]) return
+            if (kodeDikecualikan(panelId, pr, kode)) return // (A1.1) sama dgn di atas
             if (kodeRealHariIni.has(kode)) return
             const progress = panelData?.checklist?.[kode]?.progress?.[pr] || 0
             if (progress >= 100) return

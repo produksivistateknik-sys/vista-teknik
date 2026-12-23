@@ -41,7 +41,7 @@ import {
   markRenharDirty, markRawDirty,
 } from './lib/globalState'
 import { muatProsesRelevanGlobal } from './lib/prosesRelevan'
-import { muatKodeDikecualikanGlobal } from './lib/muatKodeDikecualikan'
+import { muatKodeDikecualikanGlobal, pemuatPernahBerhasil } from './lib/muatKodeDikecualikan'
 import { versiDikecualikanGlobal } from './lib/kodeDikecualikan'
 import { muatAturanUrutan } from './lib/urutanProses'
 import { fetchAllPaged } from './lib/fetchAllPaged'
@@ -469,15 +469,30 @@ useEffect(()=>{
   return()=>{supabase.removeChannel(ch);};
 },[]);
 // (23 Des 2026, tahap 2 / A1 BUSBAR) komponen dikecualikan per panel (v_komponen_dikecualikan_aktif) -> peta global yang dibaca
-// getPanelBusbarKomponen dkk (lib/kodeDikecualikan). Gagal = dianggap tidak ada pengecualian + console.error (gagal-aman).
-// Dimuat saat buka & saat tab kembali aktif; versi dinaikkan supaya App merender ulang. Tabel belum masuk publikasi realtime.
+// getPanelBusbarKomponen dkk (lib/kodeDikecualikan). Dimuat saat buka & saat tab kembali aktif; versi dinaikkan supaya App
+// merender ulang (halaman lain lewat hooks/useVersiDikecualikan). Tabel belum masuk publikasi realtime.
+// (A1.1) Gagal: muat pertama -> tidak ada pengecualian; muat ulang -> data terakhir yang berhasil tetap dipakai. Keduanya diberi
+// toast SEKALI sampai ada muat yang berhasil lagi (tab bolak-balik tidak memunculkan toast berulang).
 const [,setVersiDikecualikan]=useState(0);
+const [toastDikecualikan,setToastDikecualikan]=useState<string|null>(null);
+const toastDikecualikanRef=useRef<{sudah:boolean;timer:ReturnType<typeof setTimeout>|null}>({sudah:false,timer:null});
 useEffect(()=>{
-  const muat=()=>{void muatKodeDikecualikanGlobal().then(()=>setVersiDikecualikan(versiDikecualikanGlobal()));};
+  const ref=toastDikecualikanRef.current;
+  const muat=()=>{void muatKodeDikecualikanGlobal().then((ok)=>{
+    setVersiDikecualikan(versiDikecualikanGlobal());
+    if(ok){ref.sudah=false;return;}
+    if(ref.sudah)return;
+    ref.sudah=true;
+    setToastDikecualikan(pemuatPernahBerhasil()
+      ?"Gagal memuat ulang tanda \"tidak diperlukan\" - memakai data terakhir yang berhasil dimuat."
+      :"Gagal memuat tanda \"tidak diperlukan\" - semua komponen dihitung dipakai. Coba muat ulang halaman.");
+    if(ref.timer)clearTimeout(ref.timer);
+    ref.timer=setTimeout(()=>setToastDikecualikan(null),6000);
+  });};
   muat();
   const saatTampil=()=>{if(document.visibilityState==="visible")muat();};
   document.addEventListener("visibilitychange",saatTampil);
-  return()=>{document.removeEventListener("visibilitychange",saatTampil);};
+  return()=>{document.removeEventListener("visibilitychange",saatTampil);if(ref.timer)clearTimeout(ref.timer);};
 },[]);
 const getEffCfg=(tipe:string)=>(livePanelTypes?.[tipe]?.wps?.length>0)?livePanelTypes[tipe]:(PANEL_TYPES as any)[tipe];
 const { data: pekerjaList, loading: pekerjaLoading, create: createPekerja, update: updatePekerja, remove: removePekerja, refetch: refetchPekerja } = usePekerja()
@@ -882,6 +897,13 @@ const rawDataWoAktif=useMemo(()=>{
       {/* Toast sesi Produksi Stok baru (2 Okt 2026) - KHUSUS divisi admin (yg bisa buka Database >
           Stok), "Lihat" -> tab Database > Stok > Produksi Stok, panel sesi aktif di-scroll ke layar. */}
       {user?.divisi==="admin"&&<SesiProduksiStokToast onLihat={()=>{setTab("masteruser");mintaBukaSesiProduksiStok();}}/>}
+      {toastDikecualikan&&(
+        <div role="status" aria-live="polite" style={{position:"fixed",bottom:24,left:"50%",transform:"translateX(-50%)",zIndex:9999,
+          background:"#1e293b",color:"#fff",padding:"10px 20px",borderRadius:10,fontSize:13,fontWeight:600,maxWidth:"calc(100% - 32px)",
+          boxShadow:"0 8px 24px #00000040",pointerEvents:"none"}}>
+          {toastDikecualikan}
+        </div>
+      )}
       {ctxMenu&&(
         <div
           onClick={(e:any)=>e.stopPropagation()}

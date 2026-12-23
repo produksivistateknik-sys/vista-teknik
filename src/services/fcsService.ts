@@ -259,7 +259,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
           // slot" di tanggal ini) dan JELAS gak ditawarkan sebagai kandidat swap (gak boleh ikut
           // proses geser/cascading lagi). Sama untuk kode yang sudah 100% (21 Okt 2026 - dulu ikut
           // ditawarkan & dihitung beban; sekarang aturan bersama kodeJadwalAktif, sama dgn kuota orang).
-          if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan)) continue
+          if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan, row.panel_id)) continue
           const qty = panel.checklist?.[kode]?.qty || 0
           const pt = ptMap[`${panel.tipe}|${kode}`]
           const menitPcs = pt ? Number(pt.menit_per_pcs) : 0
@@ -333,7 +333,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
       for (const entry of entries) {
         for (const kode of (entry.komponen || [])) {
           // Jejak (digeserKe) itu histori read-only & kode 100% sudah selesai - gak dihitung kapasitas.
-          if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan)) continue
+          if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan, row.panel_id)) continue
           const qty = panel.checklist?.[kode]?.qty || 0
           const menitPcs = ptMap[`${panel.tipe}|${kode}`] || 0
           total += qty * menitPcs
@@ -402,7 +402,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
         const { data: panelPengaman, error: panelPengamanErr } = await supabase.from('panels').select('checklist').eq('id', row.panel_id).maybeSingle()
         if (panelPengamanErr) throw new Error('Gagal membaca checklist panel: ' + panelPengamanErr.message)
         const komponenList = komponenDipilih.filter((k) => ((row.schedule as any)?.[tanggalAsal] || [])
-          .some((e: any) => e.wp === k.wp && (e.komponen || []).includes(k.kode_komponen) && kodeJadwalAktif(e, k.kode_komponen, panelPengaman?.checklist, row.proses)))
+          .some((e: any) => e.wp === k.wp && (e.komponen || []).includes(k.kode_komponen) && kodeJadwalAktif(e, k.kode_komponen, panelPengaman?.checklist, row.proses, row.panel_id)))
         if (komponenList.length === 0) continue
 
         // REVISI (10 Agu 2026): jejak (digeserKe) cuma ditinggalkan kalau BENERAN ADA pengerjaan
@@ -540,7 +540,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
         for (const kode of (entry.komponen || [])) {
           // Token lama __wiring_ (bukan komponen asli), jejak (digeserKe - histori read-only) dan
           // komponen yang sudah 100% TIDAK memakai kuota orang & tidak ditawarkan buat swap.
-          if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan)) continue
+          if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan, row.panel_id)) continue
           const progress = panel.checklist?.[kode]?.progress?.[jenisPekerjaan] || 0
           const bobot = (row as any).bobot_komponen?.[kode]
           const hariKeN = hariKeNFromMap(hariKerjaMap, row.panel_id, kode, jenisPekerjaan, tanggal)
@@ -601,7 +601,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
       for (const entry of entries) {
         for (const kode of (entry.komponen || [])) {
           // Token __wiring_, jejak (digeserKe) & kode 100% - gak dihitung kuota.
-          if (!kodeJadwalAktif(entry, kode, checklistMap[row.panel_id], jenisPekerjaan)) continue
+          if (!kodeJadwalAktif(entry, kode, checklistMap[row.panel_id], jenisPekerjaan, row.panel_id)) continue
           const bobot = (row as any).bobot_komponen?.[kode]
           const hariKeN = hariKeNFromMap(hariKerjaMap, row.panel_id, kode, jenisPekerjaan, tanggal)
           total += kebutuhanOrangWiring(bobot, hariKeN)
@@ -670,7 +670,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
         const { data: panelPengaman, error: panelPengamanErr } = await supabase.from('panels').select('checklist').eq('id', row.panel_id).maybeSingle()
         if (panelPengamanErr) throw new Error('Gagal membaca checklist panel: ' + panelPengamanErr.message)
         const komponenList = komponenDipilih.filter((k) => ((row.schedule as any)?.[tanggalAsal] || [])
-          .some((e: any) => e.wp === k.wp && (e.komponen || []).includes(k.kode_komponen) && kodeJadwalAktif(e, k.kode_komponen, panelPengaman?.checklist, row.proses)))
+          .some((e: any) => e.wp === k.wp && (e.komponen || []).includes(k.kode_komponen) && kodeJadwalAktif(e, k.kode_komponen, panelPengaman?.checklist, row.proses, row.panel_id)))
         if (komponenList.length === 0) continue
 
         // REVISI (10 Agu 2026): jejak (digeserKe) cuma ditinggalkan kalau BENERAN ADA pengerjaan
@@ -846,7 +846,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
             for (const kode of (entry.komponen || [])) {
               // Token __wiring_, jejak (digeserKe - histori read-only) & kode 100% - gak dihitung beban
               // dan gak boleh ikut digeser lewat rebalance ini (aturan bersama kodeJadwalAktif).
-              if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan)) continue
+              if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan, row.panel_id)) continue
               const bobot = (row as any).bobot_komponen?.[kode]
               const hariKeN = hariKeNFromMap(hariKerjaMap, row.panel_id, kode, jenisPekerjaan, tanggal)
               const orang = kebutuhanOrangWiring(bobot, hariKeN)
@@ -862,7 +862,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
               // Jejak (digeserKe) & kode yang sudah 100% gak dihitung beban dan gak boleh ikut digeser.
               // INSIDEN 21 Okt 2026: cabang ini dulu TIDAK cek 100% (cuma cabang WIRING) -> komponen
               // selesai 20 Okt dipindah ke 21/22 Okt & terbit ulang di HP operator (SISWOYO 547 FS.13).
-              if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan)) continue
+              if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan, row.panel_id)) continue
               const qty = panel.checklist?.[kode]?.qty || 0
               const pt = ptMap[panel.tipe + '|' + kode]
               const menitPcs = pt ? Number(pt.menit_per_pcs) : 0
@@ -905,7 +905,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
             if (isOrang) {
               for (const kode of (entry.komponen || [])) {
                 // Token __wiring_, jejak (digeserKe) & kode 100% - gak dihitung beban.
-                if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan)) continue
+                if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan, row.panel_id)) continue
                 const bobot = (row as any).bobot_komponen?.[kode]
                 const hariKeN = hariKeNFromMap(hariKerjaMap, row.panel_id, kode, jenisPekerjaan, tgl)
                 total += kebutuhanOrangWiring(bobot, hariKeN)
@@ -913,7 +913,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
             } else {
               for (const kode of (entry.komponen || [])) {
                 // Jejak (digeserKe) & kode 100% - gak dihitung beban.
-                if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan)) continue
+                if (!kodeJadwalAktif(entry, kode, panel.checklist, jenisPekerjaan, row.panel_id)) continue
                 const qty = panel.checklist?.[kode]?.qty || 0
                 const pt = ptMap[panel.tipe + '|' + kode]
                 total += qty * (pt ? Number(pt.menit_per_pcs) : 0)

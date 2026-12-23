@@ -19,8 +19,12 @@
 //   lanjutan utk kode yang sama).
 // - Ringkasan header WP per tanggal: per proses = jumlah komponen WP itu yang terjadwal (jejak digeserKe
 //   TIDAK dihitung); selesai = semua komponen itu progress proses tsb >= 100.
+// - (A1.1, 23 Des 2026, keputusan user) kode bertanda "tidak diperlukan" (lib/kodeDikecualikan, termasuk '*' seluruh proses):
+//   grid TETAP menampilkannya (chip/baris diberi tidakDiperlukan -> abu-abu), tetapi TIDAK dihitung di ringkasan header (beban)
+//   dan tidak diberi kebutuhan orang / chip lanjutan WIRING. Tanpa tanda = keluaran identik (properti tidak ditambahkan).
 import { ALL_PROSES } from '../constants/panelTypes'
-import { kebutuhanOrangWiring, getProgressAsOfDate, getPanelBusbarKomponen, getBusbarKomponen, statusPenandaPanel } from './panelHelpers'
+import { kebutuhanOrangWiring, getProgressAsOfDate, getPanelBusbarKomponenMentah, getBusbarKomponen, statusPenandaPanel } from './panelHelpers'
+import { kodeDikecualikan } from './kodeDikecualikan'
 import { hariKeNFromMap } from '../services/fcsService'
 import { PROSES_ORANG_RAW, jadwalLanjutanWiring } from './isiSelJadwal'
 import { kodePorsiLebih, type PorsiLebih } from './porsiJadwal'
@@ -40,8 +44,9 @@ export type ChipProses = {
   progres?: number // % progres proses ini (BUSBAR: per tanggal) - status ✓/● lewat lib/statusProgres
   porsi?: { q: number; qty: number } // entri memecah qty (qtyPerKomponen) - porsi hari ini dari qty panel
   lebih?: PorsiLebih // (13 Nov 2026) kode ini DOBEL di baris prosesnya: total porsi aktif > qty (lib/porsiJadwal)
+  tidakDiperlukan?: boolean // (A1.1) kode/proses bertanda tidak diperlukan - tampil abu-abu, tidak dihitung beban
 }
-export type BarisKomponen = { kode: string; nama: string; sel: Record<string, ChipProses[]> }
+export type BarisKomponen = { kode: string; nama: string; sel: Record<string, ChipProses[]>; tidakDiperlukan?: boolean } // tidakDiperlukan: baris BUSBAR bertanda
 // orang: WIRING - jumlah kebutuhan orang (👥) semua chip komponen hari itu = yang tampil di baris komponen (keputusan user 30 Okt)
 export type RingkasanProses = { proses: string; n: number; selesai: boolean; orang?: number }
 export type GrupKomponen = {
@@ -78,7 +83,7 @@ function ringkas(komponen: BarisKomponen[]): Record<string, RingkasanProses[]> {
   for (const k of komponen) {
     for (const [d, chips] of Object.entries(k.sel)) {
       for (const c of chips) {
-        if (c.jejakKe) continue
+        if (c.jejakKe || c.tidakDiperlukan) continue
         const m = (perTgl[d] = perTgl[d] || new Map())
         const x = m.get(c.proses) || { kode: new Set<string>(), selesai: true }
         if (!x.kode.has(k.kode)) { x.kode.add(k.kode); if (!c.selesai) x.selesai = false }
@@ -128,6 +133,7 @@ export function susunPivot(rows: any[], ctx: KonteksPivot): BlokPanel[] {
         for (const e of ents || []) {
           for (const kode of e.komponen || []) {
             if (kode.startsWith('__wiring_')) continue
+            const tdk = kodeDikecualikan(pid, r.proses, kode)
             if (!wpKode.has(kode)) wpKode.set(kode, e.wp)
             realHari.add(kode + '|' + d)
             const pct = cl[kode]?.progress?.[r.proses] || 0, q = e.qtyPerKomponen?.[kode], qty = Number(cl[kode]?.qty) || 0
@@ -137,7 +143,8 @@ export function susunPivot(rows: any[], ctx: KonteksPivot): BlokPanel[] {
             else if (lebihBaris.has(kode)) c.lebih = lebihBaris.get(kode)
             if (e.manualPin?.[kode]) c.pin = true
             if (e.carriedOverFrom) c.dariTanggal = e.carriedOverFrom
-            if (isOrang && !c.jejakKe) c.orang = kebutuhanOrangWiring(r.bobot_komponen?.[kode], hariKeNFromMap(ctx.wiringHariKerjaMap, r.panel_id || r.panelId, kode, r.proses, d))
+            if (tdk) c.tidakDiperlukan = true
+            else if (isOrang && !c.jejakKe) c.orang = kebutuhanOrangWiring(r.bobot_komponen?.[kode], hariKeNFromMap(ctx.wiringHariKerjaMap, r.panel_id || r.panelId, kode, r.proses, d))
             tambahChip(kode, d, c)
           }
         }
@@ -146,6 +153,7 @@ export function susunPivot(rows: any[], ctx: KonteksPivot): BlokPanel[] {
         for (const [d, list] of Object.entries(jadwalLanjutanWiring(r, panelData, ctx.wiringHariKerjaMap))) {
           for (const p of list) {
             if (realHari.has(p.kode + '|' + d)) continue
+            if (kodeDikecualikan(pid, r.proses, p.kode)) continue // (A1.1) bukan pekerjaan -> tanpa proyeksi lanjutan
             tambahChip(p.kode, d, { proses: r.proses, rawId: r.id, wp: p.wp, selesai: false, lanjutan: true, orang: p.orang, progres: cl[p.kode]?.progress?.[r.proses] || 0 })
           }
         }
@@ -178,11 +186,13 @@ export function susunPivot(rows: any[], ctx: KonteksPivot): BlokPanel[] {
     // ── BUSBAR ──
     const rowBB = rs.find(r => r.proses === 'BUSBAR')
     if (rowBB) {
-      const daftar = getPanelBusbarKomponen(panelData || { tipe, checklist: cl, id: pid }, [rowBB])
+      // (A1.1) daftar MENTAH (termasuk kode bertanda) supaya tetap tampil abu-abu; ringkasan melewati yang bertanda.
+      const daftar = getPanelBusbarKomponenMentah(panelData || { tipe, checklist: cl, id: pid }, [rowBB])
       const master = getBusbarKomponen(tipe)
       const idx = (k: string) => { const i = master.indexOf(k); return i < 0 ? 999 : i }
       const kodeBB = [...daftar].sort((a, b) => idx(a) - idx(b) || a.localeCompare(b))
       const komponen: BarisKomponen[] = kodeBB.map(kode => {
+        const tdk = kodeDikecualikan(pid, 'BUSBAR', kode)
         const sel: Record<string, ChipProses[]> = {}
         for (const [d, list] of Object.entries(rowBB.busbar_schedule || {}) as [string, string[]][]) {
           if (!(list || []).includes(kode)) continue
@@ -190,9 +200,10 @@ export function susunPivot(rows: any[], ctx: KonteksPivot): BlokPanel[] {
           const c: ChipProses = { proses: 'BUSBAR', rawId: rowBB.id, wp: 'BUSBAR', selesai: pctBB >= 100, progres: pctBB }
           const jejak = rowBB.busbar_jejak?.[d]?.[kode]; if (jejak) c.jejakKe = jejak
           if (rowBB.busbar_manual_pin?.[d]?.[kode]) c.pin = true
+          if (tdk) c.tidakDiperlukan = true
           sel[d] = [c]
         }
-        return { kode, nama: kode, sel }
+        return tdk ? { kode, nama: kode, sel, tidakDiperlukan: true } : { kode, nama: kode, sel }
       })
       if (komponen.length) grup.push({ key: 'BUSBAR', jenis: 'busbar', komponen, ringkasan: ringkas(komponen) })
     }

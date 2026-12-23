@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { PANEL_TYPES, PROSES_COLOR, WP_COLOR, ALL_PROSES } from '../constants/panelTypes'
 import { getBestProgress, isKomponenRelevant, getPanelBusbarKomponen, getBusbarProgress, calcPanelProgressCcpAware, panelOverallCcpAware, getCcpAwareValue, statusPenandaPanel, prosesBerlakuUntukTipe } from '../lib/panelHelpers'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 import { useCcpMap } from '../lib/componentProcessProgress'
 import { ringkasPerTanggal, formatOperator, fmtTanggalPendek } from '../lib/operatorProgres'
 import { BUSBAR_TAHAP_LABEL } from '../lib/panelHelpers'
@@ -144,14 +145,15 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
   // PERFORMA (4 Okt 2026): dulu dihitung ulang tiap render, plus panelOverallCcpAware dipanggil 5x
   // per panel (filter/avg/selesai/terlambat/kartu). Sekarang sekali per perubahan data/ccp - fungsi
   // yang dipanggil SAMA (panelHelpers.ts), hasil identik.
-  const allPanels=useMemo(()=>woData.flatMap(wo=>(wo.panels||[]).map((p:any)=>({
+  const versiDikecualikan=useVersiDikecualikan(); // (A1.1)
+  const allPanels=useMemo(()=>(void versiDikecualikan,woData).flatMap(wo=>(wo.panels||[]).map((p:any)=>({
     ...p,
     wo:wo.wo,
     woId:wo.id,
     proyek:wo.proyek,
     target:wo.target,
     pd:calcPanelProgressCcpAware(p,rawData,ccpMap),
-  }))),[woData,rawData,ccpMap]);
+  }))),[woData,rawData,ccpMap,versiDikecualikan]); // versiDikecualikan (A1.1): tanda "tidak diperlukan" berubah -> hitung ulang
   const overallMap=useMemo(()=>{
     const m=new Map<any,number>();
     allPanels.forEach((p:any)=>m.set(p,panelOverallCcpAware(p,rawData,ccpMap)));

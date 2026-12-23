@@ -34,6 +34,7 @@ import { fetchPanelOrderMap } from '../lib/rawPanelOrder'
 import { supabase } from '../lib/supabase'
 import { statusDariPersen } from '../lib/statusProgres'
 import { susunPivot, type BlokPanel, type GrupKomponen, type BarisKomponen, type Penanda, type ChipProses, type RingkasanProses } from '../lib/rawPivot'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 
 // Lebar maksimum popup pilih proses (11 Nov 2026, temuan ui-reviewer): label "progres x/qty · porsi sel N · edit" lebih
 // panjang - dulu hanya minWidth 230 + left <= lebar layar - 250, popup lebih lebar bisa menjorok keluar layar di tepi kanan.
@@ -121,6 +122,7 @@ const lebarChipKomp = (u: ReturnType<typeof buatPengukur>, c: ChipProses, progre
   return 2 + CHIP.padX * 2 + u(c.proses, .2)
     + (c.porsi ? CHIP.gapDalam + u(teksPorsi(c), .2) : 0)
     + (c.lebih ? CHIP.gapDalam + u('⧉', .2) : 0)
+    + (c.tidakDiperlukan ? CHIP.gapDalam + u('tidak diperlukan', .2) : 0)
     + (c.orang != null && !jejak ? CHIP.gapDalam + u('👥' + Number(c.orang.toFixed(1)), .2) : 0)
     + (c.selesai && !jejak ? CHIP.gapDalam + u('✓', .2) : progres ? CHIP.gapDalam + u('●', .2) : 0) + (jejak ? CHIP.gapDalam + u('➡️', .2) : 0) + 2
 }
@@ -176,6 +178,7 @@ function Chip({ c, kode, checklist, op, peringatan, pilih, progres }: { c: ChipP
   const opBusbar = c.proses === 'BUSBAR' && op ? formatBusbarTahapOperator(checklist?.[kode], op.timers, op.nama) : undefined
   const judul = [
     `${c.proses} · ${kode}`,
+    c.tidakDiperlukan ? 'Tidak diperlukan di panel ini - tidak dihitung beban/kapasitas' : null,
     c.selesai ? 'Selesai (100%)' : progres ? `Berprogres ${Math.round(c.progres || 0)}%${op?.timers.some(t => !t.selesai) ? ' · sedang dikerjakan (timer berjalan)' : ''}` : null,
     c.porsi ? `Porsi hari ini ${c.porsi.q} dari ${c.porsi.qty} (qty dipecah ke beberapa hari)` : null,
     c.jejakKe ? `Sudah digeser ke ${fmtTglPendek(c.jejakKe)} (histori)` : null,
@@ -189,17 +192,20 @@ function Chip({ c, kode, checklist, op, peringatan, pilih, progres }: { c: ChipP
     c.lebih ? '⧉ ' + teksPorsiLebih(c.lebih) : null,
   ].filter(Boolean).join('\n')
   const jejak = !!c.jejakKe
+  // (A1.1) kode/proses bertanda "tidak diperlukan": abu-abu bergaris putus (token tema), tetap tampil sebagai histori.
+  const tdk = !!c.tidakDiperlukan
   return (
     <span title={judul} {...pilih?.ev} style={{
       display: 'inline-flex', alignItems: 'center', gap: CHIP.gapDalam, maxWidth: '100%', boxSizing: 'border-box',
       fontSize: CHIP.font, fontWeight: 800, letterSpacing: .2, lineHeight: 1.15, padding: `2px ${CHIP.padX}px`, borderRadius: 4,
-      background: jejak ? 'transparent' : warna, color: jejak ? warna : '#fff',
-      border: jejak ? `1px dashed ${warna}` : `1px solid ${warna}`, opacity: c.selesai && !jejak ? (c.lebih ? .85 : .55) : 1,
+      background: tdk ? 'var(--bg-tertiary)' : jejak ? 'transparent' : warna, color: tdk ? 'var(--text-secondary)' : jejak ? warna : '#fff',
+      border: tdk ? '1px dashed var(--text-muted)' : jejak ? `1px dashed ${warna}` : `1px solid ${warna}`, opacity: c.selesai && !jejak && !tdk ? (c.lebih ? .85 : .55) : 1,
       ...(peringatan?.length ? { outline: '2px solid #dc2626', outlineOffset: 1 } : c.lebih ? { outline: '2px dotted #dc2626', outlineOffset: 1 } : {}),
       ...gayaPilih(pilih),
     }}>
       {!!peringatan?.length && <span>⚠</span>}
       <span>{c.proses}</span>
+      {tdk && <span style={{ fontWeight: 700 }}>tidak diperlukan</span>}
       {c.porsi && <span style={{ fontWeight: 700, opacity: .9 }}>{teksPorsi(c)}</span>}
       {c.lebih && <span role="img" aria-label={labelAriaPorsiLebih(c.lebih)}>⧉</span>}
       {c.orang != null && !jejak && <span style={{ fontWeight: 700, opacity: .9 }}>👥{Number(c.orang.toFixed(1))}</span>}
@@ -320,10 +326,12 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
   const lolosPanel = useCallback((r: any) => (!panelTampil || panelTampil(Number(r.panel_id || r.panelId))) && (filterProyek.length === 0 || filterProyek.includes(r.proyek)) && (filterPanel.length === 0 || filterPanel.includes(r.panel)), [filterProyek, filterPanel, panelTampil])
 
   // ── susunan accordion (dari data yang sudah dimuat) ──
+  const versiDikecualikan = useVersiDikecualikan() // (A1.1) juga memicu render ulang kartu kapasitas (hitungTerpakaiHari)
   const blokSemua = useMemo(() => {
+    void versiDikecualikan // pemicu susun ulang (A1.1) - tanda dibaca lewat peta global (lib/kodeDikecualikan)
     const rows = rawData.filter(lolosPanel).sort((a: any, b: any) => bandingkanBarisRaw(a, b, orderMap, ALL_PROSES))
     return susunPivot(rows, { panelById, cfgTipe, wiringHariKerjaMap })
-  }, [rawData, lolosPanel, orderMap, panelById, cfgTipe, wiringHariKerjaMap])
+  }, [rawData, lolosPanel, orderMap, panelById, cfgTipe, wiringHariKerjaMap, versiDikecualikan]) // versiDikecualikan (A1.1): tanda berubah -> susun ulang
   // Filter proses: chip proses lain disembunyikan; komponen/grup tanpa chip tersisa disembunyikan.
   const blokTampil = useMemo(() => {
     if (filterProses.length === 0) return blokSemua

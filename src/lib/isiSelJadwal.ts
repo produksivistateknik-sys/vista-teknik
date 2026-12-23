@@ -16,7 +16,7 @@ export function entriesTanpaSelesai(proses: string, entries: any[], panelData: a
   if (!panelData) return entries
   return entries.map((e: any) => {
     const kodeAsli = (e.komponen || []).filter((k: string) => !k.startsWith('__wiring_'))
-    const kodeBelumSelesai = kodeAsli.filter((kode: string) => kodeJadwalAktif(e, kode, panelData.checklist, proses))
+    const kodeBelumSelesai = kodeAsli.filter((kode: string) => kodeJadwalAktif(e, kode, panelData.checklist, proses, panelData.id))
     if (kodeBelumSelesai.length === 0) return null
     const markerTokens = (e.komponen || []).filter((k: string) => k.startsWith('__wiring_'))
     return { ...e, komponen: [...markerTokens, ...kodeBelumSelesai] }

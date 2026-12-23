@@ -7,6 +7,7 @@ import { fmtDateFull } from '../lib/dateHelpers'
 import { Card, Badge } from './ui/Primitives'
 import { statusDariPersen } from '../lib/statusProgres'
 import { daftarBusbarAktif } from '../lib/kodeDikecualikan'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 
 // Status komponen / tugas (WP di 1 sel) di 1 proses dari panels.checklist.progress - dipakai grid tampilan lama & kartu hari.
 export const statusKomponen=(woData:any,panelId,proses,kode)=>{
@@ -43,6 +44,7 @@ export function useKartuHari({rawData,woData,getEffCfg}:{rawData:any[];woData:an
   const getKomponenStatus=(panelId,proses,kode)=>statusKomponen(woData,panelId,proses,kode);
   const getTaskStatus=(row,date,wp,komponen)=>statusTugas(woData,row,date,wp,komponen);
   const PROSES_MARKER_ONLY=["QC TEST","PACKING"];
+  const versiDikecualikan=useVersiDikecualikan(); // (A1.1)
   const dateTasks=useMemo(()=>{
     if(!selDate)return[];
     const tasks:any[]=[];
@@ -66,7 +68,7 @@ export function useKartuHari({rawData,woData,getEffCfg}:{rawData:any[];woData:an
       }
     });
     return tasks;
-  },[rawData,selDate]);
+  },[rawData,selDate,versiDikecualikan]); // versiDikecualikan (A1.1): tanda berubah -> hitung ulang
   const elemen=(
     <>
       {selDate&&(

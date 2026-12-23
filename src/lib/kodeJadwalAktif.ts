@@ -1,9 +1,13 @@
+import { kodeDikecualikan } from './kodeDikecualikan'
+
 // SATU aturan (CLAUDE.md B.1) "kode ini masih pekerjaan aktif di entri jadwal Raw Schedule" - dipakai
 // semua jalur yang menghitung beban / menawarkan / memindah kode jadwal (drag & multi-pindah lewat
 // entriesTanpaSelesai, rebalance Atur Kapasitas, swap kapasitas/kuota). Tidak aktif kalau:
 // - token __wiring_ (metadata bobot lama, bukan komponen asli),
 // - jejak (entry.digeserKe[kode] - histori read-only, lokasi live-nya sudah di tanggal lain),
-// - progress proses itu sudah 100%.
+// - progress proses itu sudah 100%,
+// - (A1.1, 23 Des 2026) kode/proses bertanda "tidak diperlukan" (lib/kodeDikecualikan, termasuk '*' seluruh proses) -
+//   HANYA bila pemanggil memberi `panelId` (parameter ke-5). Tanpa panelId / tanpa tanda = perilaku lama persis.
 // INSIDEN 21 Okt 2026 (SISWOYO, panel 547 FS.13 STEL): rebalance cabang proses jam dulu TIDAK cek 100%
 // -> komponen yang selesai 20 Okt dipindah ke 21/22 Okt -> terbit ulang di renhar & HP operator.
 // Edge Function auto-geser-harian (Deno, tidak bisa import src/) memakai aturan yang SAMA - kalau
@@ -35,8 +39,9 @@ export function selesaiTepatTanggal(cl: any, proses: string, tanggal: string): b
   return hist.some((h) => h?.tanggal === tanggal && Number(h?.pct) >= 100)
 }
 
-export function kodeJadwalAktif(entry: any, kode: string, checklist: any, proses: string): boolean {
+export function kodeJadwalAktif(entry: any, kode: string, checklist: any, proses: string, panelId?: unknown): boolean {
   if (!kode || kode.startsWith('__wiring_')) return false
   if (entry?.digeserKe?.[kode]) return false
+  if (panelId != null && kodeDikecualikan(panelId, proses, kode)) return false
   return (Number(checklist?.[kode]?.progress?.[proses]) || 0) < 100
 }

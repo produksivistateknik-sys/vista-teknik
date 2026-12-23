@@ -18,7 +18,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { fetchAllPaged, UKURAN_POTONGAN_ID } from './fetchAllPaged'
 import { selesaiTepatTanggal } from './kodeJadwalAktif'
-import { daftarBusbarAktif } from './kodeDikecualikan'
+import { daftarBusbarAktif, kodeDikecualikan, prosesDikecualikan } from './kodeDikecualikan'
 import { buildPanelTypesFromBom, getBusbarProgress, getEffCfgGlobal, getRelevantProsesForKode, isProsesApplicableForPanel, prosesBerlakuUntukTipe, statusPenandaPanel } from './panelHelpers'
 import { muatProsesRelevanGlobal } from './prosesRelevan'
 import { GLOBAL_PROSES_RELEVAN_TERMUAT, GLOBAL_LIVE_PANEL_TYPES, setGlobalLivePanelTypes } from './globalState'
@@ -169,10 +169,12 @@ export function turunkanPekerjaanPanel(panel: any, rawRows: any[], hariIni: stri
   const isMainK = (k: string) => opsi.penandaMain?.get(`${panel?.tipe}|${k}`) ?? true
   const ikutLaporan = (k: string, pr: string) => pr === 'WIRING CONTROL' || pr === 'WIRING POWER' || isMainK(k)
   let adaKomponenBelum = false // utk gerbang QC di V2/V3: masih ada pekerjaan komponen (main) terjadwal yg belum 100%
-  rows.forEach((r) => { if (!PENANDA.includes(r.proses) && r.proses !== 'BUSBAR') Object.values(r.schedule || {}).forEach((es: any) => (es || []).forEach((e: any) => (e?.komponen || []).forEach((k: string) => { if (k && !k.startsWith('__wiring_') && !e?.digeserKe?.[k] && (Number(cl[k]?.qty) || 0) > 0 && ikutLaporan(k, r.proses) && pctK(k, r.proses) < 100) adaKomponenBelum = true }))) })
+  // (A1.1, 23 Des 2026) kode/proses bertanda "tidak diperlukan" (lib/kodeDikecualikan, termasuk '*') tidak menahan gerbang QC.
+  rows.forEach((r) => { if (!PENANDA.includes(r.proses) && r.proses !== 'BUSBAR') Object.values(r.schedule || {}).forEach((es: any) => (es || []).forEach((e: any) => (e?.komponen || []).forEach((k: string) => { if (k && !k.startsWith('__wiring_') && !e?.digeserKe?.[k] && (Number(cl[k]?.qty) || 0) > 0 && ikutLaporan(k, r.proses) && pctK(k, r.proses) < 100 && !kodeDikecualikan(panel?.id, r.proses, k)) adaKomponenBelum = true }))) })
   const catatMenunggu = (proses: string, telat: boolean) => menunggu.push(`${LABEL_PROSES[proses] || proses}${telat ? ' TERLAMBAT' : ''}`)
   for (const proses of PROSES_LAP) {
     if (!prosesBerlakuUntukTipe(panel?.tipe, proses)) continue
+    if (prosesDikecualikan(panel?.id, proses)) continue // (A1.1) seluruh proses tidak diperlukan ('*') -> bukan pekerjaan
     const prow = rows.filter((r) => r.proses === proses)
     if (!prow.length) continue
     if (proses === 'BUSBAR') { // paralel - selalu aktif di semua varian
@@ -214,7 +216,7 @@ export function turunkanPekerjaanPanel(panel: any, rawRows: any[], hariIni: stri
     // proses komponen: per WP
     const semuaWp = new Set<string>(), perWp = new Map<string, Set<string>>(), tglAwal = new Map<string, string>()
     prow.forEach((r) => Object.entries(r.schedule || {}).forEach(([t, es]: [string, any]) => (es || []).forEach((e: any) => {
-      const kodes = (e?.komponen || []).filter((k: string) => k && !k.startsWith('__wiring_') && !e?.digeserKe?.[k] && (Number(cl[k]?.qty) || 0) > 0 && ikutLaporan(k, proses))
+      const kodes = (e?.komponen || []).filter((k: string) => k && !k.startsWith('__wiring_') && !e?.digeserKe?.[k] && (Number(cl[k]?.qty) || 0) > 0 && ikutLaporan(k, proses) && !kodeDikecualikan(panel?.id, proses, k))
       if (!kodes.length) return
       const wp = labelWp(e.wp)
       semuaWp.add(wp)
@@ -420,7 +422,7 @@ export function buatPrioritasMingguIni(woAktif: any[], raw: any[], hariIni: stri
     const ada = Object.entries(r.schedule || {}).some(([t, es]: [string, any]) => dalam(t) && (es || []).some((e: any) => {
       if (r.proses === 'QC TEST' || r.proses === 'PACKING') return statusPenandaPanel(p, r.proses) !== 'DONE'
       if (r.proses === 'NAMEPLATE' || r.proses === 'YELLOWMARK') return (Number(p[`${r.proses.toLowerCase()}_progress`]) || 0) < 100
-      return (e?.komponen || []).some((k: string) => k && !k.startsWith('__wiring_') && !e?.digeserKe?.[k] && (Number(cl[k]?.qty) || 0) > 0 && (r.proses === 'WIRING CONTROL' || r.proses === 'WIRING POWER' || (penandaMain?.get(`${p.tipe}|${k}`) ?? true)) && (Number(cl[k]?.progress?.[r.proses]) || 0) < 100)
+      return (e?.komponen || []).some((k: string) => k && !k.startsWith('__wiring_') && !e?.digeserKe?.[k] && (Number(cl[k]?.qty) || 0) > 0 && (r.proses === 'WIRING CONTROL' || r.proses === 'WIRING POWER' || (penandaMain?.get(`${p.tipe}|${k}`) ?? true)) && (Number(cl[k]?.progress?.[r.proses]) || 0) < 100 && !kodeDikecualikan(id, r.proses, k)) // (A1.1) bertanda tidak diperlukan -> bukan pekerjaan
     }))
     if (ada) aktif.add(id)
   })

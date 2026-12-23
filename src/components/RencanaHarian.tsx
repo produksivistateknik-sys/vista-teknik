@@ -20,6 +20,7 @@ import { kunciJejak, susunJejak, menitGabungan, labelLama } from '../lib/jejakPe
 import { JejakPengerjaanSel } from './JejakPengerjaanSel'
 import { ATRIBUT_MOBILE as M } from '../styles/responsif'
 import { daftarBusbarAktif } from '../lib/kodeDikecualikan'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 
 // MODE MOBILE (12 Nov 2026, T3): SEMUA aturan diawali html[data-mobile="1"] -> desktop tidak berubah. Hanya tata letak:
 // navigasi minggu & tombol 44px, baris chip proses/status digeser (pengisi 18% agar chip terakhir keluar dari area pudar),
@@ -572,7 +573,9 @@ export function RencanaHarian({rawData,woData,renhar,setRenhar,pekerja,createRen
   // di-skip (persis pola kodeRealHariIni di RawSchedule.tsx, Capacity Utilization card - dulu
   // pola dedup ini gak ikut kebawa pas logic proyeksi ini dipakai di Rencana Harian, jadi kode
   // yang udah real malah dobel tampil: sekali normal, sekali lagi sebagai "hantu" proyeksi).
+  const versiDikecualikan=useVersiDikecualikan(); // (A1.1) pemicu hitung ulang saat tanda "tidak diperlukan" berubah
   const allTasks=useMemo(()=>{
+    void versiDikecualikan; // pemicu hitung ulang (A1.1) - tanda dibaca lewat peta global (lib/kodeDikecualikan)
     const tasks=[];
     rawData.forEach(row=>{
       // NAMEPLATE/YELLOWMARK murni penanda whole-panel (komponen:["MARKED"], bukan kode BOM asli) -
@@ -721,7 +724,7 @@ export function RencanaHarian({rawData,woData,renhar,setRenhar,pekerja,createRen
       }
     });
     return tasks;
-  },[rawData,selDate,allPanelsFlat,wiringHariKerjaMap]);
+  },[rawData,selDate,allPanelsFlat,wiringHariKerjaMap,versiDikecualikan]); // versiDikecualikan (A1.1): tanda "tidak diperlukan" berubah -> hitung ulang
 
   // Section terpisah, gak lewat renhar/allTasks sama sekali: baca raw_schedule langsung buat
   // NAMEPLATE/YELLOWMARK (penanda "dijadwalkan hari ini"), digabung sama progress LIVE dari
