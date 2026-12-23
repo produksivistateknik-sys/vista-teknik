@@ -99,8 +99,8 @@ cross join lateral aclexplode(a.attacl) x
 where n.nspname = 'public' and pg_get_userbyid(x.grantee) in ('anon', 'authenticated') order by 1, 2;
 select tablename, policyname, cmd, roles from pg_policies where tablename in ('admins', 'operator_users', 'pekerja');
 
--- (0i) Schema cadangan belum ada. Harapan: null.
-select to_regnamespace('keamanan_cadangan') as schema_cadangan;
+-- (0i) Schema cadangan. Harapan: null, ATAU sudah ada bila S1b dijalankan lebih dulu (hak_s1 tetap harus belum ada).
+select to_regnamespace('keamanan_cadangan') as schema_cadangan, to_regclass('keamanan_cadangan.hak_s1') as cadangan_s1;
 
 -- ═══ (1)-(4) SESUDAH MIGRASI ═══════════════════════════════════════════════════════════════════
 
@@ -138,4 +138,4 @@ select has_schema_privilege('anon', 'keamanan_cadangan', 'USAGE') as anon_usage,
 
 -- ═══ (5) SESUDAH ROLLBACK (bila dipakai) ═══════════════════════════════════════════════════════
 -- Jalankan ulang (0b) dan (0f): hasil harus sama dengan sebelum S1. Lalu:
-select to_regnamespace('keamanan_cadangan') as schema_cadangan; -- Harapan: null
+select to_regclass('keamanan_cadangan.hak_s1') as cadangan_s1, to_regnamespace('keamanan_cadangan') as schema_cadangan; -- Harapan: null, null (schema tetap ada bila S1b masih aktif)

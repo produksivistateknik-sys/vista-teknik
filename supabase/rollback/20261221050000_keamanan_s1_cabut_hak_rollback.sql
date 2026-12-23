@@ -68,7 +68,12 @@ begin
 end $$;
 
 drop table keamanan_cadangan.hak_s1;
-drop schema keamanan_cadangan;
+-- schema dipakai bersama S1b: hapus hanya bila sudah kosong
+do $$ begin
+  if not exists (select 1 from pg_class c where c.relnamespace = 'keamanan_cadangan'::regnamespace) then
+    execute 'drop schema keamanan_cadangan';
+  end if;
+end $$;
 
 -- Harapan: null (cadangan sudah dihapus).
 select to_regclass('keamanan_cadangan.hak_s1') as cadangan;
