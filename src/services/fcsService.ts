@@ -1,6 +1,7 @@
 import { supabase as supabaseAsli } from '../lib/supabase'
 import { ALL_PROSES } from '../constants/panelTypes'
 import { kebutuhanOrangWiring, WIRING_BOBOT_TABLE, getBusbarKomponen, prosesBerlakuUntukTipe } from '../lib/panelHelpers'
+import { kodeDikecualikan, daftarBusbarAktif } from '../lib/kodeDikecualikan'
 import { activityLogService as activityLogServiceAsli } from './activityLogService'
 import { fetchAllPaged } from '../lib/fetchAllPaged'
 import { kodeJadwalAktif } from '../lib/kodeJadwalAktif'
@@ -1371,6 +1372,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
             ;(e.komponen || []).forEach((kode: string) => {
               // Jejak (digeserKe) itu histori read-only - gak dihitung kapasitas terpakai.
               if (e.digeserKe && e.digeserKe[kode]) return
+              if (kodeDikecualikan(row.panel_id, row.proses, kode)) return // (A1.2) bertanda tidak diperlukan / '*' - bukan beban
               const p = (panels as any[]).find((pp: any) => pp.id === row.panel_id)
               const tipe = p ? p.tipe : tipeSet[0]
               const qtyKomp = p?.checklist?.[kode]?.qty || 0
@@ -1476,6 +1478,14 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
 
       let count = 0
       const scheduledOk = new Set<string>()
+      // (A1.2, 24 Des 2026) kode bertanda tidak diperlukan / seluruh proses '*' (lib/kodeDikecualikan) TIDAK dijadwalkan generator,
+      // tetapi ditandai estafet OK supaya proses SESUDAHNYA (mis. WIRING POWER setelah WIRING CONTROL '*') tidak ikut tertahan.
+      // Kode yang SUDAH terjadwal dibiarkan (riwayat; tampilan & beban sudah menyaringnya). Tanpa tanda = daftar yang sama.
+      const buangDikecualikan = (panelId: number, proses: string, kodes: string[]) => kodes.filter((k) => {
+        if (!kodeDikecualikan(panelId, proses, k)) return true
+        scheduledOk.add(panelId + '|' + k + '|' + proses)
+        return false
+      })
       const getRelevantProsesUrut = (kode: string, tipe: string) => ALL_PROSES.filter((pr) => {
         if (PROSES_TANPA_MAPPING_KOMPONEN.includes(pr)) return true
         const mapKey = kode + '|' + tipe
@@ -1543,11 +1553,12 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
           // di baris penanda.
           if (PROSES_TANPA_MAPPING_KOMPONEN.includes(proses)) continue
 
-          const relevantKodes = (PROSES_TANPA_MAPPING_KOMPONEN.includes(proses) ? activeKodes : activeKodes.filter((kode) => {
+          let relevantKodes = (PROSES_TANPA_MAPPING_KOMPONEN.includes(proses) ? activeKodes : activeKodes.filter((kode) => {
             const mapKey = kode + '|' + panel.tipe
             if (hasMappingSet.has(mapKey)) return relevanSet.has(kode + '|' + panel.tipe + '|' + proses)
             return false
           })).filter((kode) => isEstafetOk(panel.id, kode, panel.tipe, proses))
+          relevantKodes = buangDikecualikan(panel.id, proses, relevantKodes) // (A1.2)
           if (relevantKodes.length === 0) continue
           if (lewatiProsesLama(panel.id, proses, relevantKodes)) continue
 
@@ -1685,11 +1696,12 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
         if (activeKodes.length === 0) continue
 
         for (const proses of WIRING_LIST) {
-          const relevantKodes = activeKodes.filter((kode) => {
+          // (A1.2) WIRING '*' (seluruh proses tidak diperlukan) -> semua kode dibuang & estafet OK (buangDikecualikan)
+          const relevantKodes = buangDikecualikan(panel.id, proses, activeKodes.filter((kode) => {
             const mapKey = kode + '|' + panel.tipe
             if (hasMappingSet.has(mapKey)) return relevanSet.has(kode + '|' + panel.tipe + '|' + proses)
             return false
-          }).filter((kode) => isEstafetOk(panel.id, kode, panel.tipe, proses))
+          }).filter((kode) => isEstafetOk(panel.id, kode, panel.tipe, proses)))
           if (relevantKodes.length === 0) continue
           if (lewatiProsesLama(panel.id, proses, relevantKodes)) continue
 
@@ -1749,8 +1761,10 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
           const kosong = (obj: any) => Object.values(obj || {}).every((a: any) => !(a || []).length)
           const pas = penata.hariPasangAwal(tt)
           const rb = (barisP || []).find((r: any) => r.proses === 'BUSBAR')
-          if (rb && pas && kosong(rb.busbar_schedule) && kosong(rb.schedule)) {
-            const { error } = await supabase.from('raw_schedule').update({ busbar_schedule: { [pas.tanggal]: getBusbarKomponen(panel.tipe) } }).eq('id', rb.id)
+          // (A1.2, 24 Des 2026) template BUSBAR hanya kode yang masih DIPAKAI (lib/kodeDikecualikan); '*' / semua bertanda -> tidak diisi.
+          const kodeBB = daftarBusbarAktif(getBusbarKomponen(panel.tipe), panel.id)
+          if (rb && pas && kodeBB.length > 0 && kosong(rb.busbar_schedule) && kosong(rb.schedule)) {
+            const { error } = await supabase.from('raw_schedule').update({ busbar_schedule: { [pas.tanggal]: kodeBB } }).eq('id', rb.id)
             if (error) throw new Error(`simpan BUSBAR panel ${panel.nama}: ${error.message}`)
             catatTanggal(panel, 'BUSBAR', pas.tanggal); count++
           }

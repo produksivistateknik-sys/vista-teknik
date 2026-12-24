@@ -12,6 +12,7 @@ import type { IoJadwalRaw } from '../lib/ioJadwalRaw'
 import { WP_LIST, PROSES_COLOR, WP_COLOR, BUSBAR_COLORS } from '../constants/panelTypes'
 import { statusTambahKomponen, buangKodeDariSel, samaIsiJadwal, labelQtySel } from '../lib/tambahKomponen'
 import { kodeJadwalAktif } from '../lib/kodeJadwalAktif'
+import { kodeDikecualikan } from '../lib/kodeDikecualikan'
 import { konfirmasiTimerBerjalan } from '../lib/timerBerjalan'
 import { isiRenharDirilis } from '../services/renharService'
 import { getBusbarKomponen, getProgressAsOfDate, getQtyProsesAsOfDate, WIRING_BOBOT_LIST, WIRING_BOBOT_LABEL, WIRING_BOBOT_COLOR, WIRING_BOBOT_TABLE, kebutuhanOrangWiring } from '../lib/panelHelpers'
@@ -576,7 +577,7 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
               {/* (22 Okt 2026) PILIH PER WP utk Pindahin - centang WP = semua komponen WP itu yang masih aktif (belum 100%,
                   bukan jejak; aturan kodeJadwalAktif) ikut dipilih; awalnya kosong. Hanya tampilan lama (accordion tidak mengirim modePilihWp). */}
               {bisaPilihPindah&&deps.modePilihWp&&(()=>{
-                const aktifWp=(e:any)=>(e.komponen||[]).filter((k:string)=>kodeJadwalAktif(e,k,livePanelForCell?.checklist,rawRow?.proses||""));
+                const aktifWp=(e:any)=>(e.komponen||[]).filter((k:string)=>kodeJadwalAktif(e,k,livePanelForCell?.checklist,rawRow?.proses||"",rawRow?.panel_id??rawRow?.panelId)); // (A1.2) panelId -> kode bertanda tidak ikut dipilih
                 const terpilihSemua=(e:any)=>{const ks=aktifWp(e);return ks.length>0&&ks.every((k:string)=>selectedForMove.some(x=>x.wp===e.wp&&x.kode===k));};
                 const aturWp=(e:any,on:boolean)=>{
                   const ks=aktifWp(e);
@@ -683,7 +684,7 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
             {kunciWp&&(()=>{
               // Semua komponen BOM WP ini + status (satu sumber dgn daftar pilih: statusTambahKomponen). 'bisa' dipilih di bawah.
               const lain=wpItemsAll.map((it:{kode:string;nama:string})=>({it,st:statusTambahKomponen(rawRow,livePanelForCell,cellModal.date,kunciWp,it.kode,TODAY)})).filter(x=>x.st.jenis!=="bisa");
-              const teks=(st:ReturnType<typeof statusTambahKomponen>)=>st.jenis==="terjadwal"?(st.x>0?`di sel ini · progres ${labelQtySel(st.x,st.y,st.porsi)}`:"di sel ini"):st.jenis==="tanggalLain"?`terjadwal ${getDayLabel(st.tanggal)}`:st.jenis==="selesai"?"selesai":st.jenis==="qty0"?"qty 0 di panel":st.jenis==="dilewati"?(st.alasan==="tidak_relevan"?"tidak relevan":"tidak ada di panel"):"";
+              const teks=(st:ReturnType<typeof statusTambahKomponen>)=>st.jenis==="terjadwal"?(st.x>0?`di sel ini · progres ${labelQtySel(st.x,st.y,st.porsi)}`:"di sel ini"):st.jenis==="tanggalLain"?`terjadwal ${getDayLabel(st.tanggal)}`:st.jenis==="selesai"?"selesai":st.jenis==="qty0"?"qty 0 di panel":st.jenis==="dilewati"?(st.alasan==="tidak_relevan"?"tidak relevan":st.alasan==="tidak_diperlukan"?"tidak diperlukan":"tidak ada di panel"):"";
               return(<>
                 <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
                   <Lbl>Komponen {kunciWp} — {rawRow.proses}</Lbl>
@@ -866,7 +867,10 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
           </div>
           {/* Busbar Komponen Section */}
           {rawRow?.proses==="BUSBAR"&&(()=>{
-            const busbarItems=getBusbarKomponen(livePanelForCell?.tipe||"FS");
+            // (A1.2, 24 Des 2026) kode bertanda tidak diperlukan / '*' tidak DITAWARKAN; yang SUDAH terpilih di sel ini tetap tampil
+            // (berlabel) supaya bisa dilepas - riwayat jadwal tidak dibuang diam-diam. Tanpa tanda = daftar master yang sama.
+            const pidBB=rawRow?.panel_id??rawRow?.panelId;
+            const busbarItems=getBusbarKomponen(livePanelForCell?.tipe||"FS").filter((b:string)=>busbarSel.includes(b)||!kodeDikecualikan(pidBB,"BUSBAR",b));
             return(
               <div style={{marginTop:12,padding:"12px",background:"#f8fafc",borderRadius:8,border:"1px solid #e2e8f0"}}>
                 <div style={{fontWeight:700,fontSize:12,color:"#1e293b",marginBottom:8}}>
@@ -887,7 +891,7 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
                         style={{padding:"5px 12px",borderRadius:6,cursor:"pointer",fontSize:11,fontWeight:700,
                           border:`1.5px solid ${isSel?bc:"#e2e8f0"}`,
                           background:isSel?bc+"18":"#fff",color:isSel?bc:"#64748b"}}>
-                        {statusIconBModal}{b} ({pctBModal}%)
+                        {statusIconBModal}{b} ({pctBModal}%){kodeDikecualikan(pidBB,"BUSBAR",b)?" · tidak diperlukan":""}
                       </button>
                     );
                   })}

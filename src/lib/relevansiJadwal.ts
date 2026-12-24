@@ -11,11 +11,16 @@
 // - "Tambahkan juga" (opsi izinkanTidakRelevan) hanya meloloskan alasan 'tidak_relevan'; kode yang tidak ada di panel / qty 0
 //   tetap tertahan (6 Nov 2026).
 // - Cermin utk Edge Function auto-geser-harian: supabase/functions/auto-geser-harian/aturanKode.ts - ubah keduanya bersamaan.
+//   Cermin itu HANYA alasanKomponenDilewati (dasar). Tanda "tidak diperlukan" (A1.2) ditambahkan di alasanTaruhKomponen;
+//   Edge Function punya salinan aturan tanda sendiri (index.ts kodeDikecualikan) - tidak perlu diubah di aturanKode.ts.
+// - (A1.2, 24 Des 2026) kode/proses bertanda "tidak diperlukan" (lib/kodeDikecualikan, termasuk '*' seluruh proses BUSBAR/
+//   WIRING) -> alasan 'tidak_diperlukan', TIDAK bisa diloloskan "Tambahkan juga". Tanpa tanda = hasil lama persis.
 import { isKomponenRelevant } from './panelHelpers'
 import { GLOBAL_PROSES_RELEVAN_TERMUAT } from './globalState'
+import { kodeDikecualikan } from './kodeDikecualikan'
 
 export const PROSES_TANPA_SARING = ['BUSBAR', 'QC TEST', 'PACKING', 'NAMEPLATE', 'YELLOWMARK']
-export type AlasanDilewati = 'tidak_relevan' | 'tidak_ada_di_panel' | 'qty_0'
+export type AlasanDilewati = 'tidak_relevan' | 'tidak_ada_di_panel' | 'qty_0' | 'tidak_diperlukan'
 export type KomponenDilewati = { kode: string; wp: string; alasan: AlasanDilewati }
 
 // null = boleh ditaruh di sel proses ini.
@@ -28,13 +33,20 @@ export function alasanKomponenDilewati(kode: string, panel: { tipe?: string; che
   return isKomponenRelevant(kode, panel.tipe || '', proses) ? null : 'tidak_relevan'
 }
 
+// (A1.2) Pintu SEMUA jalur yang menaruh kode ke sel (tempel, pindah, tambah): tanda "tidak diperlukan" dulu (butuh panel.id;
+// tanpa id = tidak dicek), lalu aturan dasar alasanKomponenDilewati. Token '__' tidak pernah disaring.
+export function alasanTaruhKomponen(kode: string, panel: { id?: unknown; tipe?: string; checklist?: unknown } | undefined, proses: string): AlasanDilewati | null {
+  if (kode && !kode.startsWith('__') && panel?.id != null && kodeDikecualikan(panel.id, proses, kode)) return 'tidak_diperlukan'
+  return alasanKomponenDilewati(kode, panel, proses)
+}
+
 // Saring entri jadwal (bentuk {wp, komponen[], ...}) utk sel proses `proses` panel `panel`. Entri yang komponennya
 // habis disaring dibuang; token __wiring_ ikut entri yang masih punya komponen asli.
-export function saringKomponenRelevan(entries: any[], panel: { tipe?: string; checklist?: any } | undefined, proses: string, opsi: { izinkanTidakRelevan?: boolean } = {}): { entri: any[]; dilewati: KomponenDilewati[] } {
+export function saringKomponenRelevan(entries: any[], panel: { id?: unknown; tipe?: string; checklist?: any } | undefined, proses: string, opsi: { izinkanTidakRelevan?: boolean } = {}): { entri: any[]; dilewati: KomponenDilewati[] } {
   const dilewati: KomponenDilewati[] = []
   const entri = (entries || []).map((e: any) => {
     const komponen = (e.komponen || []).filter((k: string) => {
-      let a = alasanKomponenDilewati(k, panel, proses)
+      let a = alasanTaruhKomponen(k, panel, proses)
       if (a === 'tidak_relevan' && opsi.izinkanTidakRelevan) a = null
       if (a) dilewati.push({ kode: k, wp: e.wp, alasan: a })
       return !a
@@ -46,7 +58,7 @@ export function saringKomponenRelevan(entries: any[], panel: { tipe?: string; ch
   return { entri, dilewati }
 }
 
-const LABEL_ALASAN: Record<AlasanDilewati, string> = { tidak_relevan: 'tidak relevan untuk', tidak_ada_di_panel: 'tidak ada di panel tujuan', qty_0: 'qty 0 di panel tujuan' }
+const LABEL_ALASAN: Record<AlasanDilewati, string> = { tidak_relevan: 'tidak relevan untuk', tidak_ada_di_panel: 'tidak ada di panel tujuan', qty_0: 'qty 0 di panel tujuan', tidak_diperlukan: 'ditandai tidak diperlukan di panel tujuan' }
 // Teks pemberitahuan, mis. "8 komponen dilewati (tidak relevan untuk PASANG KOMPONEN): Sekatan Samping, ...".
 export function teksDilewati(dilewati: KomponenDilewati[], proses: string, nama: (kode: string) => string): string {
   const per = new Map<AlasanDilewati, string[]>()

@@ -71,6 +71,28 @@ export function saringKodeDikecualikan<T extends string>(kodes: T[], panelId: un
   return kodes.filter((k) => !s.has(k))
 }
 
+// (A1.2, 24 Des 2026) Saring ENTRI jadwal ({wp, komponen[], ...}) panel x proses - dipakai tampilan tugas/hitungan yang membaca
+// raw_schedule.schedule langsung (Rencana Harian, Kartu Hari). Kode bertanda dibuang; token '__' (mis. __wiring_) ikut entri
+// yang masih punya kode asli; entri yang kode aslinya habis karena tanda dibuang ('*' -> []). Entri yang TIDAK tersentuh tanda
+// tetap apa adanya (termasuk entri lama yang hanya berisi token). Tanpa tanda -> `entries` itu sendiri (referensi sama).
+// Bentuk entri jadwal yang dibaca pemanggil (tanpa any): field lain tetap ada lewat indeks unknown.
+export type EntriJadwalDibaca = { wp?: string; komponen?: string[]; digeserKe?: Record<string, string> | null; carriedOverFrom?: string | null; [k: string]: unknown }
+export function saringEntriDikecualikan<E extends { komponen?: string[] } = EntriJadwalDibaca>(entries: E[], panelId: unknown, proses: string, peta: PetaDikecualikan = PETA_GLOBAL): E[] {
+  const s = peta.get(kunci(panelId, proses))
+  if (!s || s.size === 0) return entries
+  if (s.has(KODE_SELURUH_PROSES)) return []
+  let berubah = false
+  const hasil: E[] = []
+  for (const e of entries || []) {
+    const kom = e?.komponen || []
+    const sisa = kom.filter((k) => !k || k.startsWith('__') || !s.has(k))
+    if (sisa.length === kom.length) { hasil.push(e); continue }
+    berubah = true
+    if (sisa.some((k) => k && !k.startsWith('__'))) hasil.push({ ...e, komponen: sisa })
+  }
+  return berubah ? hasil : entries
+}
+
 // Daftar kode BUSBAR yang masih DIPAKAI panel ini.
 export const daftarBusbarAktif = <T extends string>(kodes: T[], panelId: unknown, peta: PetaDikecualikan = PETA_GLOBAL): T[] =>
   saringKodeDikecualikan(kodes, panelId, 'BUSBAR', peta)

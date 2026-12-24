@@ -4,6 +4,7 @@
 // Fungsi murni - data panel dicari oleh pemanggil (lookup-nya beda-beda & dipertahankan apa adanya).
 import { kodeBusbarBisaDipindah } from './jadwalPindah'
 import { kodeJadwalAktif } from './kodeJadwalAktif'
+import { kodeDikecualikan } from './kodeDikecualikan'
 import { hitungProyeksiWiring } from '../services/fcsService'
 
 export const PROSES_ORANG_RAW = ['WIRING POWER', 'WIRING CONTROL']
@@ -107,6 +108,7 @@ export function jadwalLanjutanWiring(row: any, panelData: any, wiringHariKerjaMa
       (e.komponen || []).forEach((kode: string) => {
         if (kode.startsWith('__wiring_')) return
         if (e.digeserKe?.[kode]) return // jejak - bukan posisi live
+        if (kodeDikecualikan(panelIdRow, row.proses, kode)) return // (A1.2) bertanda tidak diperlukan / '*' - bukan pekerjaan, tanpa lanjutan
         const progress = panelData?.checklist?.[kode]?.progress?.[row.proses] || 0
         if (progress >= 100) return
         const bobot = row.bobot_komponen?.[kode]

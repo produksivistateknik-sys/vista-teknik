@@ -5,10 +5,12 @@
 // - komponen tidak relevan utk proses baris tujuan / tidak ada / qty 0 di panel tujuan DISARING (lib/relevansiJadwal)
 //   kecuali tanpaSaring ("Tambahkan juga");
 // - isi tujuan DIGABUNG lewat taruhDiTujuan (union per WP + manualPin; jejak kode itu di tujuan dihapus), BUKAN ditimpa;
-// - BUSBAR digabung (union), tidak disaring;
+// - BUSBAR digabung (union), tidak disaring relevansi; (A1.2, 24 Des 2026) kode BUSBAR bertanda tidak diperlukan / '*' di panel
+//   tujuan TIDAK ditempel (diberitahukan sbg dilewati 'tidak_diperlukan', tidak bisa "Tambahkan juga"); WIRING '*' lewat saringKomponenRelevan;
 // - baris yang hasilnya sama persis dgn sebelum tidak ikut ditulis.
 import { taruhDiTujuan } from './jadwalPindah'
 import { saringKomponenRelevan, type KomponenDilewati } from './relevansiJadwal'
+import { kodeDikecualikan } from './kodeDikecualikan'
 
 export type SelSalinan = { rawId: number; date: string; entries: any[]; busbar: string[] }
 export type KonteksTempel = {
@@ -54,10 +56,15 @@ export function rencanakanTempel(sel: SelSalinan[], targetRawId: number, targetD
       batch[destRow.id].schedule = taruhDiTujuan(batch[destRow.id].schedule, destDate, entri, nowIso)
       ringkas.push(`${destRow.panel || ''} ${destRow.proses} ${destDate}: ${entri.map((e: any) => e.wp + ' ' + e.komponen.filter((k: string) => !k.startsWith('__')).join(',')).join('; ')}`)
     }
-    if ((cell.busbar || []).length > 0) {
+    const busbarIkut = (cell.busbar || []).filter((k: string) => {
+      if (!kodeDikecualikan(pid, 'BUSBAR', k)) return true
+      dilewati.push({ kode: k, wp: 'BUSBAR', alasan: 'tidak_diperlukan', proses: 'BUSBAR', panelId: pid })
+      return false
+    })
+    if (busbarIkut.length > 0) {
       const lama = batch[destRow.id].busbar_schedule[destDate] || []
-      batch[destRow.id].busbar_schedule[destDate] = [...new Set([...lama, ...cell.busbar])]
-      ringkas.push(`${destRow.panel || ''} ${destRow.proses} ${destDate}: BUSBAR ${cell.busbar.join(',')}`)
+      batch[destRow.id].busbar_schedule[destDate] = [...new Set([...lama, ...busbarIkut])]
+      ringkas.push(`${destRow.panel || ''} ${destRow.proses} ${destDate}: BUSBAR ${busbarIkut.join(',')}`)
     }
   }
   for (const [rowId, data] of Object.entries(batch)) {

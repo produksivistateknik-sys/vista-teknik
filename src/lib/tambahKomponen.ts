@@ -6,13 +6,13 @@
 //  sudah ada di WP itu pada tanggal itu -> 'terjadwal'; ada di tanggal LAIN (WP mana pun) dgn progress proses ini >=100 ->
 //  'selesai'; ada di tanggal lain >= hari ini -> 'tanggalLain'. Selain itu 'bisa'.
 // Catatan: progress 100 hanya memblokir bila kode itu terjadwal di tanggal lain (perilaku modal lama, tidak diubah).
-import { alasanKomponenDilewati, type AlasanDilewati } from './relevansiJadwal'
+import { alasanTaruhKomponen, type AlasanDilewati } from './relevansiJadwal'
 import { getQtyProsesAsOfDate } from './panelHelpers'
 
 type Entri = { wp?: string; komponen?: string[]; qtyPerKomponen?: Record<string, number> }
 type BarisJadwal = { proses?: string; schedule?: Record<string, Entri[]> } | null | undefined
 type KomponenChecklist = { qty?: number; progress?: Record<string, number>; qtyProsesByDate?: Record<string, Record<string, number>> }
-type PanelJadwal = { tipe?: string; checklist?: Record<string, KomponenChecklist> } | null | undefined
+type PanelJadwal = { id?: unknown; tipe?: string; checklist?: Record<string, KomponenChecklist> } | null | undefined
 
 export type StatusTambah =
   | { jenis: 'terjadwal'; x: number; y: number; porsi?: number } // sudah di sel ini; x = qty proses s/d tanggal itu, y = qty komponen di panel, porsi = qtyPerKomponen sel ini (bila ada)
@@ -35,7 +35,7 @@ export function statusTambahKomponen(row: BarisJadwal, panel: PanelJadwal, tangg
     return { jenis: 'terjadwal', x: getQtyProsesAsOfDate(cl, proses, tanggal), y: qty, ...(Number.isFinite(porsiAngka) ? { porsi: porsiAngka } : {}) }
   }
   if (qty <= 0) return { jenis: 'qty0' }
-  const alasan = alasanKomponenDilewati(kode, panel || undefined, proses)
+  const alasan = alasanTaruhKomponen(kode, panel || undefined, proses) // (A1.2) termasuk tanda tidak diperlukan
   if (alasan) return { jenis: 'dilewati', alasan }
   let selesai = false
   let lain = ''

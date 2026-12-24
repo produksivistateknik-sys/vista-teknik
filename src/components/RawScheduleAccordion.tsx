@@ -476,7 +476,8 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
   const kunciSel = (r: Baris, d: string) => r.kb + '|' + d
   // PILIH PER CHIP (B1, 28 Okt 2026). Chip yang BISA dipilih/dipindah (cek cepat utk tampilan; validasi pasti di
   // rencanakanPindahAccordion): bukan jejak, bukan hari lanjutan WIRING, bukan selesai (WP), BUSBAR = kodeBusbarBisaDipindah.
-  const chipBisa = (r: Exclude<Baris, { t: 'penanda' }>, k: BarisKomponen, c: ChipProses, d: string) => !c.jejakKe && !c.lanjutan && !(r.g.jenis === 'wp' && c.selesai)
+  // (A1.2, 24 Des 2026) chip bertanda tidak diperlukan / '*' (rawPivot: tidakDiperlukan) tidak bisa dipilih/dipindah (CLAUDE.md B.3b).
+  const chipBisa = (r: Exclude<Baris, { t: 'penanda' }>, k: BarisKomponen, c: ChipProses, d: string) => !c.jejakKe && !c.lanjutan && !c.tidakDiperlukan && !(r.g.jenis === 'wp' && c.selesai)
     && (r.g.jenis !== 'busbar' || kodeBusbarBisaDipindah(rawData.find((x: any) => x.id === c.rawId), panelById.get(r.blok.panelId)?.checklist, d).includes(k.kode))
   // Chip di 1 sel tampilan (urutan = urutan tampil): baris komponen = chip proses; header WP tertutup = chip ringkasan per proses
   // (bisa bila ada >=1 komponen proses itu yang bisa); header terbuka = tanpa chip; penanda = 1 chip.
@@ -758,7 +759,7 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
       case 'tanggalLain': return { teks: `terjadwal ${fmtTglPendek(st.tanggal)} · edit`, aktif: true, warna: '#b45309' }
       case 'selesai': return { teks: 'selesai', aktif: false, warna: '#16a34a' }
       case 'qty0': return { teks: 'qty 0 di panel', aktif: false, warna: '#cbd5e1' }
-      case 'dilewati': return { teks: st.alasan === 'tidak_relevan' ? 'tidak relevan' : st.alasan === 'qty_0' ? 'qty 0 di panel' : 'tidak ada di panel', aktif: false, warna: '#cbd5e1' }
+      case 'dilewati': return { teks: st.alasan === 'tidak_relevan' ? 'tidak relevan' : st.alasan === 'qty_0' ? 'qty 0 di panel' : st.alasan === 'tidak_diperlukan' ? 'tidak diperlukan' : 'tidak ada di panel', aktif: false, warna: '#cbd5e1' }
       default: return { teks: PROSES_ORANG_RAW.includes(o.proses) ? '+ tambah (pilih bobot)' : '+ tambah', aktif: true, warna: '#15803d' }
     }
   }

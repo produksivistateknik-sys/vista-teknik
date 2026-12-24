@@ -172,5 +172,14 @@ besar dari RPC, sehingga `supabase db push` menganggapnya tidak berurutan - jala
   `tidak_dipakai`. Catatan: Edge Function auto-geser memakai ccp > 0 sebagai "bukti kerja" (`buktiKerja`), jadi kedua definisi
   jejak tidak identik; menyamakannya = keputusan terpisah.
 
+**A1.2 gerbang sisi baca (24 Des 2026, kode saja, tanpa SQL):** tampilan tugas & pembuat jadwal kini menghormati tanda
+(termasuk `'*'` BUSBAR/WIRING) lewat satu sumber `lib/kodeDikecualikan`: Rencana Harian (tugas, proyeksi WIRING, hitungan per
+hari) & Kartu Hari (`saringEntriDikecualikan`); ModalJadwalSel (panelId ke `kodeJadwalAktif`, pilihan kode BUSBAR); generator FCS
+(beban terpakai, WIRING, template BUSBAR - kode bertanda tidak dijadwalkan tetapi estafet OK); tempel/pindah/tambah lewat alasan baru
+`tidak_diperlukan` (`relevansiJadwal.alasanTaruhKomponen`, tidak bisa "Tambahkan juga"; cermin Edge Function `aturanKode.ts` tidak
+berubah - Edge Function punya salinan aturan tanda sendiri); tempel BUSBAR; `jadwalLanjutanWiring`; `chipBisa` accordion. Kode yang
+SUDAH terjadwal tidak dibuang (riwayat). Belum: isi renhar yang sudah dirilis & HP operator (Rilis B), baris skeleton tetap dibuat.
+Uji: `scripts/uji-gerbang-baca-a12.mjs` (peta kosong identik lama vs baru; peta berisi menyaring benar).
+
 **Tahap berikutnya (belum):** `'*'` untuk PASANG KOMPONEN / QC TEST / PACKING; WIRING per kode; sisi tulis A3 (FCS generator,
 renhar, ModalJadwalSel, tempel); Rilis B vista-pekerja (kunci Mulai & kartu); deploy auto-geser & pengingat wiring.

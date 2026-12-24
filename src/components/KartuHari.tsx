@@ -6,7 +6,7 @@ import { PROSES_COLOR, WP_COLOR, PRIORITAS_COLOR } from '../constants/panelTypes
 import { fmtDateFull } from '../lib/dateHelpers'
 import { Card, Badge } from './ui/Primitives'
 import { statusDariPersen } from '../lib/statusProgres'
-import { daftarBusbarAktif } from '../lib/kodeDikecualikan'
+import { daftarBusbarAktif, saringEntriDikecualikan } from '../lib/kodeDikecualikan'
 import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 
 // Status komponen / tugas (WP di 1 sel) di 1 proses dari panels.checklist.progress - dipakai grid tampilan lama & kartu hari.
@@ -50,8 +50,9 @@ export function useKartuHari({rawData,woData,getEffCfg}:{rawData:any[];woData:an
     const tasks:any[]=[];
     rawData.forEach(r=>{
       if(PROSES_MARKER_ONLY.includes(r.proses))return; // penanda gak lewat renhar/Rilis-Tarik; NAMEPLATE/YELLOWMARK tetap tampil di Rencana Harian lewat baca raw_schedule langsung (lihat RencanaHarian.tsx)
-      // WP biasa dari schedule
-      (r.schedule?.[selDate]||[]).forEach((e:any)=>{
+      // WP biasa dari schedule. (A1.2, 24 Des 2026) kode bertanda tidak diperlukan / seluruh proses '*' (WIRING/BUSBAR) tidak jadi
+      // tugas - lib/kodeDikecualikan.saringEntriDikecualikan (tanpa tanda = entri yang sama persis)
+      saringEntriDikecualikan(r.schedule?.[selDate]||[],r.panel_id||r.panelId,r.proses).forEach((e:any)=>{
         tasks.push({rawId:r.id,woId:r.wo_id||r.woId,panelId:r.panel_id||r.panelId,
           proyek:r.proyek,panel:r.panel,proses:r.proses,prioritas:r.prioritas,
           wp:e.wp,komponen:e.komponen,tanggal:selDate});

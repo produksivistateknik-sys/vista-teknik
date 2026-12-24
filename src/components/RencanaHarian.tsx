@@ -19,7 +19,7 @@ import { useJejakPengerjaan } from '../hooks/useJejakPengerjaan'
 import { kunciJejak, susunJejak, menitGabungan, labelLama } from '../lib/jejakPengerjaan'
 import { JejakPengerjaanSel } from './JejakPengerjaanSel'
 import { ATRIBUT_MOBILE as M } from '../styles/responsif'
-import { daftarBusbarAktif } from '../lib/kodeDikecualikan'
+import { daftarBusbarAktif, saringEntriDikecualikan, kodeDikecualikan } from '../lib/kodeDikecualikan'
 import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 
 // MODE MOBILE (12 Nov 2026, T3): SEMUA aturan diawali html[data-mobile="1"] -> desktop tidak berubah. Hanya tata letak:
@@ -585,7 +585,9 @@ export function RencanaHarian({rawData,woData,renhar,setRenhar,pekerja,createRen
       if(row.proses==="NAMEPLATE"||row.proses==="YELLOWMARK")return;
       const panelIdRowUtama=row.panel_id||row.panelId;
       const panelDataUtama=allPanelsFlat.find((p:any)=>p.id===panelIdRowUtama);
-      const entries=row.schedule?.[selDate]||[];
+      // (A1.2, 24 Des 2026) kode bertanda tidak diperlukan / seluruh proses '*' (WIRING/BUSBAR) bukan tugas - dibuang di sumber
+      // entri, jadi juga tidak dihitung sbg "kode real hari ini" di proyeksi WIRING bawah. Tanpa tanda = entri yang sama persis.
+      const entries=saringEntriDikecualikan(row.schedule?.[selDate]||[],panelIdRowUtama,row.proses);
       entries.forEach(e=>{
         // BUG FIX (14 Sep 2026, DIPERBAIKI LAGI 15 Sep 2026 - lihat komentar di bawah) - kode yang
         // progress-nya SUDAH 100% (Done) TETAP ikut nampil sebagai task aktif kalau
@@ -703,6 +705,7 @@ export function RencanaHarian({rawData,woData,renhar,setRenhar,pekerja,createRen
               if(kode.startsWith("__wiring_"))return;
               if(e.digeserKe?.[kode])return;
               if(kodeRealSelDate.has(kode))return;
+              if(kodeDikecualikan(panelIdRow,row.proses,kode))return; // (A1.2) bertanda / '*' -> tanpa proyeksi lanjutan
               if(latestLiveDateByKode[kode]!==liveDate)return;
               const progress=panelData?.checklist?.[kode]?.progress?.[row.proses]||0;
               if(progress>=100)return;
@@ -825,9 +828,11 @@ export function RencanaHarian({rawData,woData,renhar,setRenhar,pekerja,createRen
   },[filteredTasks]);
   const taskCountByDay=useMemo(()=>{
     const map={};
-    days.forEach(d=>{let count=0;rawData.forEach(row=>{const e=row.schedule?.[d]||[];count+=e.length;});map[d]=count;});
+    // (A1.2) entri yang seluruh kodenya bertanda tidak diperlukan / '*' tidak dihitung (tanpa tanda = hitungan lama persis)
+    void versiDikecualikan; // pemicu hitung ulang (A1.2) - tanda dibaca lewat peta global
+    days.forEach(d=>{let count=0;rawData.forEach(row=>{const e=saringEntriDikecualikan(row.schedule?.[d]||[],row.panel_id||row.panelId,row.proses);count+=e.length;});map[d]=count;});
     return map;
-  },[days,rawData]);
+  },[days,rawData,versiDikecualikan]);
   // String(...) di raw_id - Supabase Realtime kadang ngirim kolom integer/bigint sebagai STRING
   // di payload event (beda dari fetch normal yang balikin number) - kalau row ini kena update
   // via realtime, r.raw_id bisa jadi "123" padahal task.rawId tetap number 123, bikin === gagal

@@ -18,7 +18,7 @@ import { kodeBusbarBisaDipindah, ambilJadwal4, rencanakanSalinMultiV2, type SelP
 import { cekMingguKapasitas, type KonteksMinggu } from './pindahMulti'
 import { rentangInfoUntukTanggal } from './isiSelJadwal'
 import type { BlokPanel } from './rawPivot'
-import { alasanKomponenDilewati, type AlasanDilewati } from './relevansiJadwal'
+import { alasanTaruhKomponen, type AlasanDilewati } from './relevansiJadwal'
 
 export type KonteksPindahAcc = KonteksMinggu & {
   rawData: any[]
@@ -159,7 +159,7 @@ export function rencanakanPindahAccordion(kunciPilihan: string[], offset: number
         // "Tambahkan juga" (tanpaSaring) hanya meloloskan yang tidak relevan; tidak ada di panel / qty 0 tetap tertahan.
         const panelRow = ctx.panelBaris?.(row)
         const pilih = pilihSemua.filter((k: string) => {
-          let a = panelRow ? alasanKomponenDilewati(k, panelRow, row.proses) : null
+          let a = panelRow ? alasanTaruhKomponen(k, panelRow, row.proses) : null // (A1.2) termasuk tanda tidak diperlukan
           if (a === 'tidak_relevan' && opsi.tanpaSaring) a = null
           if (a) dilewati.push({ rawId: row.id, panelId: Number(row.panel_id || row.panelId), proses: row.proses, wp: e.wp, kode: k, dari, alasan: a,
             grup: units.find(u => u.kode === k && u.wp === e.wp)?.grup || e.wp })
