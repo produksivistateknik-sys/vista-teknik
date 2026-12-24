@@ -118,6 +118,14 @@ Keputusan user (investigasi 23 Des, `verifikasi/20261223_investigasi_proses_tida
 **S8.** Empat RPC tulis (tandai, batalkan, atur, konfirmasi) punya klausa fungsi `set lock_timeout = '3s'`: admin lain yang
 memegang kunci panel × proses > 3 dtk → galat "lock timeout" (coba lagi), tidak menggantung. Pasca-cek memeriksa
 `proconfig` memuat `search_path=pg_catalog, public` dan `lock_timeout=3s`.
+Catatan (user, 24 Des 2026): role **anon dibatasi `statement_timeout` 3 detik**, dan aplikasi admin memanggil RPC dengan anon key.
+`statement_timeout` menghitung SELURUH pernyataan (termasuk waktu menunggu kunci), jadi dengan `lock_timeout` = 3 dtk yang
+hampir selalu terpicu duluan adalah `statement_timeout` (galat 57014 "canceling statement due to statement timeout"), bukan
+lock timeout (55P03). Akibat praktis: (a) UI tahap 3 harus menerjemahkan KEDUA galat menjadi "coba lagi"; (b) di
+`atur_daftar_busbar`, `statement_timeout` (query_canceled) TIDAK tertangkap `when others` per panel -> seluruh panggilan batal
+(tidak ada yang tertulis, aman tapi semua panel gagal) - itu sebabnya batas diturunkan ke 20 panel. Bila ingin lock timeout
+benar-benar terpicu & per panel tetap jalan, `lock_timeout` perlu < 3 dtk (mis. 1s) - keputusan user, draf tetap 3s sesuai
+permintaan. Fungsi berat (`_pks_jejak('*')` WIRING, pratinjau) juga harus selesai < 3 dtk total.
 
 **S4.** `atur_daftar_busbar` menolak seluruh daftar bila ada `panel_id` ganda (dibanding sebagai angka) sebelum memproses
 apa pun; batas turun dari 50 menjadi **20** panel per panggilan.
