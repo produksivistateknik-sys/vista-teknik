@@ -31,7 +31,7 @@ Perbaikan butuh satu paket terpisah: tutup `admins` dari anon → token sesi dar
 `*_aktor` memeriksa token (atau pindah ke Supabase Auth). Titik ganti di tahap ini: `_pks_aktor` saja.
 
 Pengaman yang ada: anon hanya SELECT (tanpa kolom `*_username`), helper tidak bisa dipanggil klien, proses/kode dibatasi,
-50 panel per panggilan, panjang teks dibatasi, timer hanya ditutup saat tanda BARU dibuat, id timer yang ditutup tercatat
+20 panel per panggilan (24 Des 2026; dulu 50) tanpa panel_id ganda, panjang teks dibatasi, timer hanya ditutup saat tanda BARU dibuat, id timer yang ditutup tercatat
 (SELECT pemulihan: verifikasi RPC blok 7).
 
 ## Berkas tahap 1
@@ -90,6 +90,48 @@ Keputusan user (investigasi 23 Des, `verifikasi/20261223_investigasi_proses_tida
   "daftar kosong" (panel tanpa data busbar juga kosong). `isProsesApplicableForPanel` menolak proses yang dikecualikan.
 - Berkas: RPC `20261221020000` diubah (belum pernah dijalankan); CHECK terpisah `migrations/20261223020000_komponen_status_cek_semua.sql`
   (+ rollback, verifikasi). Tabel kosong → ALTER aman.
+
+### Perbaikan draf RPC 24 Des 2026 (peninjau P1, S4, S8)
+
+**Guard timer P1.** Tanda `'*'` bisa menutup banyak timer operator sekaligus, jadi alurnya dua langkah:
+1. `pratinjau_tandai_komponen(p_aktor, p_panel_id, p_kode, p_proses)`: SECURITY DEFINER, admin saja, **STABLE** (PostgreSQL
+   menolak INSERT/UPDATE di fungsi stable, jadi dijamin tanpa tulis), tanpa kunci. Hasil jsonb: `hasil`
+   (`akan_ditandai` / `sudah_ditandai` / `tercakup_seluruh_proses`), `status_dipakai`, `status_aktif`, `jejak` (`_pks_jejak`),
+   `timer_jalan`, `pekerja_terdampak` (0 bila tidak akan ditandai baru), `tercakup_seluruh_proses`, panel/proyek/WO.
+2. `tandai_komponen_tidak_diperlukan(..., p_catatan, p_timer_diharapkan int default null)`: untuk `'*'` **wajib** diisi angka
+   pratinjau (null → ditolak). Setelah kunci panel × proses dipegang, timer jalan dihitung lagi; lebih banyak dari
+   `p_timer_diharapkan` → ditolak (errcode 55000) tanpa menulis apa pun. Hasil nyata `_pks_tutup_timer` diperiksa ulang
+   (operator bisa memulai timer di sela hitungan, kunci advisory tidak menahan operator); raise membatalkan seluruhnya.
+   Kode tunggal: boleh null (perilaku lama). Lebih SEDIKIT dari yang diharapkan (timer sudah dihentikan operator) tetap boleh.
+   Filter timer ditulis sama persis di 3 tempat (`_pks_tutup_timer`, pratinjau, guard) - ubah bersamaan.
+   Tanda tangan lama 6 argumen di-`drop function if exists` di berkas yang sama (tanpa overload).
+
+**S8.** Empat RPC tulis (tandai, batalkan, atur, konfirmasi) punya klausa fungsi `set lock_timeout = '3s'`: admin lain yang
+memegang kunci panel × proses > 3 dtk → galat "lock timeout" (coba lagi), tidak menggantung. Pasca-cek memeriksa
+`proconfig` memuat `search_path=pg_catalog, public` dan `lock_timeout=3s`.
+
+**S4.** `atur_daftar_busbar` menolak seluruh daftar bila ada `panel_id` ganda (dibanding sebagai angka) sebelum memproses
+apa pun; batas turun dari 50 menjadi **20** panel per panggilan.
+
+**Daftar fungsi (12; pasca-cek menolak overload/nama ganda):**
+- 5 RPC (SECURITY DEFINER, EXECUTE anon/authenticated): `pratinjau_tandai_komponen`, `tandai_komponen_tidak_diperlukan`,
+  `batalkan_tanda_komponen`, `atur_daftar_busbar`, `konfirmasi_daftar_busbar`.
+- 7 helper (INVOKER, tanpa EXECUTE klien): `_pks_aktor`, `_pks_kode_resmi`, `_pks_boleh_semua`, `_pks_cek`, `_pks_jejak`,
+  `_pks_kunci`, `_pks_tutup_timer`.
+
+**Urutan jalan:** tabel `20261221010000` (sudah di produksi) → CHECK `20261223020000_komponen_status_cek_semua.sql` →
+RPC `20261221020000_komponen_status_rpc.sql` → (sesudah sisi baca rilis) pengingat `20261223030000`. Nomor berkas CHECK lebih
+besar dari RPC, sehingga `supabase db push` menganggapnya tidak berurutan - jalankan manual di SQL Editor sesuai urutan ini.
+
+**`_pks_jejak` tidak membaca `component_process_progress` (ccp) - disengaja:**
+- ccp adalah salinan **dual-write** (vista-pekerja `OperatorView`/`KomponenPasangView`): checklist panel tetap sumber utama dan
+  ditulis di jalur simpan yang sama, ditambah `progress_checkpoint_log` & timer - tiga sumber itu sudah dibaca `_pks_jejak`.
+- BUSBAR di ccp disimpan **per tahap** (beberapa baris per kode, `getCcpAwareValue` sengaja mengabaikannya); tahap BUSBAR dibaca
+  dari `checklist.busbarTahap`, yang sudah tercakup.
+- ccp bisa basi (insiden 23 Sep 2026: ccp 100% padahal checklist 50%) - bukan dasar yang andal utk status permanen.
+- Celah yang diterima: dual-write terbalik (ccp tertulis, checklist gagal, tanpa timer & checkpoint) tidak terbaca → status
+  `tidak_dipakai`. Catatan: Edge Function auto-geser memakai ccp > 0 sebagai "bukti kerja" (`buktiKerja`), jadi kedua definisi
+  jejak tidak identik; menyamakannya = keputusan terpisah.
 
 **Tahap berikutnya (belum):** `'*'` untuk PASANG KOMPONEN / QC TEST / PACKING; WIRING per kode; sisi tulis A3 (FCS generator,
 renhar, ModalJadwalSel, tempel); Rilis B vista-pekerja (kunci Mulai & kartu); deploy auto-geser & pengingat wiring.

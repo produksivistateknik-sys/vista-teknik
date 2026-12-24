@@ -17,6 +17,15 @@
 --    lain: timer yang MASIH JALAN untuk panel/kode/proses itu ditutup (kolom selesai diisi; aturan sama dengan
 --    vista-pekerja lib/tutupTimerKomponen.ts: timer bertanggal sebelum hari ini WIB -> selesai = mulai, selain itu now()).
 --  - Semua aksi dicatat ke activity_log.
+--  - (24 Des 2026, peninjau P1) GUARD TIMER: tanda '*' bisa menutup banyak timer sekaligus. Alur wajib aplikasi:
+--    pratinjau_tandai_komponen (baca saja: jejak, jumlah timer jalan, pekerja terdampak, status, tercakup '*') ->
+--    admin melihat angkanya -> tandai_komponen_tidak_diperlukan(..., p_timer_diharapkan = angka pratinjau).
+--    '*' tanpa p_timer_diharapkan DITOLAK; jumlah timer jalan (dihitung setelah kunci dipegang) > p_timer_diharapkan
+--    DITOLAK tanpa menulis apa pun. Kode tunggal: p_timer_diharapkan boleh null (perilaku lama).
+--  - (24 Des 2026, peninjau S8) keempat RPC tulis punya klausa fungsi lock_timeout = '3s': kunci advisory panel x
+--    proses / baris yang ditahan admin lain > 3 dtk -> galat "lock timeout" (coba lagi), bukan menggantung.
+--  - (24 Des 2026, peninjau S4) atur_daftar_busbar: panel_id ganda di satu daftar ditolak utuh sebelum diproses;
+--    maksimal 20 panel per panggilan.
 -- Hak akses: pola catatan_aktor (20261108010000) - p_aktor {"admin": username} dicocokkan ke tabel admins (aktif,
 --   divisi 'admin'). LEBIH KUAT dari koreksi_progres_admin (yang mempercayai p_divisi kiriman klien), tetapi SAMA
 --   LEMAHNYA dgn seluruh RPC admin lain: belum ada token sesi, jadi pemegang anon key yang tahu username admin bisa
@@ -167,15 +176,55 @@ begin
   return v_ids;
 end $$;
 
+-- ── RPC 0: PRATINJAU tandai (baca saja, peninjau P1) ────────────────────────────────────────────────
+-- STABLE: PostgreSQL menolak INSERT/UPDATE/DELETE di fungsi stable -> dijamin tanpa tulis. Tanpa kunci (angka bisa berubah
+-- sebelum tandai dijalankan; itulah gunanya p_timer_diharapkan). Hasil:
+--   {hasil: 'akan_ditandai' | 'sudah_ditandai' | 'tercakup_seluruh_proses', status_dipakai, status_aktif, jejak,
+--    timer_jalan, pekerja_terdampak, tercakup_seluruh_proses, panel, proyek, wo_number}
+create or replace function public.pratinjau_tandai_komponen(p_aktor jsonb, p_panel_id bigint, p_kode text, p_proses text)
+returns jsonb language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare a record; c record; v_j jsonb; v_n int; v_pk int; v_ada record; v_semua record; v_hasil text;
+begin
+  select * into a from public._pks_aktor(p_aktor);
+  select * into c from public._pks_cek(p_panel_id, p_kode, p_proses, false);
+  select s.id, s.status into v_ada from public.panel_komponen_status s
+   where s.panel_id = p_panel_id and s.kode_komponen = p_kode and s.proses = p_proses and s.dibatalkan_waktu is null;
+  select s.id, s.status into v_semua from public.panel_komponen_status s
+   where p_kode <> '*' and s.panel_id = p_panel_id and s.kode_komponen = '*' and s.proses = p_proses and s.dibatalkan_waktu is null;
+  v_hasil := case when v_ada.id is not null then 'sudah_ditandai' when v_semua.id is not null then 'tercakup_seluruh_proses' else 'akan_ditandai' end;
+  v_j := public._pks_jejak(p_panel_id, p_kode, p_proses);
+  -- filter timer SAMA PERSIS dgn _pks_tutup_timer & guard di tandai_komponen_tidak_diperlukan (ubah ketiganya bersamaan)
+  select count(*)::int, count(distinct k.pekerja_id)::int into v_n, v_pk from public.fcs_timer_kerja k
+   where k.panel_id = p_panel_id and (p_kode = '*' or k.kode_komponen = p_kode) and k.proses = p_proses and k.selesai is null;
+  return jsonb_build_object(
+    'hasil', v_hasil,
+    'status_dipakai', case when v_hasil <> 'akan_ditandai' then null
+                           when (v_j->>'ada_jejak')::boolean then 'tidak_diperlukan' else 'tidak_dipakai' end,
+    'status_aktif', coalesce(v_ada.status, v_semua.status),
+    'jejak', v_j,
+    -- timer hanya ditutup bila tanda BARU dibuat; sudah/tercakup = 0 yang akan ditutup
+    'timer_jalan', case when v_hasil = 'akan_ditandai' then v_n else 0 end,
+    'pekerja_terdampak', case when v_hasil = 'akan_ditandai' then v_pk else 0 end,
+    'tercakup_seluruh_proses', v_semua.id is not null,
+    'panel', c.panel_nama, 'proyek', c.proyek, 'wo_number', c.wo_number);
+end $$;
+
 -- ── RPC 1: tandai satu kode tidak diperlukan / tidak dipakai (Detail Progress) ─────────────────────
+-- (24 Des 2026) tanda tangan lama (6 argumen, draf 21-23 Des) dibuang bila pernah terpasang di lingkungan uji -> tidak ada overload.
+drop function if exists public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text);
 create or replace function public.tandai_komponen_tidak_diperlukan(p_aktor jsonb, p_panel_id bigint, p_kode text, p_proses text,
-  p_alasan text, p_catatan text default null)
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
-declare a record; c record; v_j jsonb; v_timer bigint[]; v_ada record; v_status text; v_id bigint; v_obj text;
+  p_alasan text, p_catatan text default null, p_timer_diharapkan int default null)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '3s' as $$
+declare a record; c record; v_j jsonb; v_timer bigint[]; v_ada record; v_status text; v_id bigint; v_obj text; v_n int; v_pk int;
 begin
   select * into a from public._pks_aktor(p_aktor);
   if coalesce(length(btrim(p_alasan)), 0) not between 5 and 500 then raise exception 'Alasan wajib 5-500 huruf.' using errcode = '22023'; end if;
   if length(coalesce(p_catatan, '')) > 2000 then raise exception 'Catatan maksimal 2000 huruf.' using errcode = '22023'; end if;
+  -- guard P1: '*' wajib membawa jumlah timer hasil pratinjau
+  if p_kode = '*' and p_timer_diharapkan is null then
+    raise exception 'Tanda seluruh proses wajib menyertakan jumlah timer berjalan dari pratinjau (p_timer_diharapkan).' using errcode = '22023';
+  end if;
+  if p_timer_diharapkan < 0 then raise exception 'p_timer_diharapkan tidak boleh negatif.' using errcode = '22023'; end if;
   select * into c from public._pks_cek(p_panel_id, p_kode, p_proses, false);
   perform public._pks_kunci(p_panel_id, '*', p_proses);
   v_obj := case when p_kode = '*' then 'seluruh proses ' || p_proses else p_kode || ' ' || p_proses end;
@@ -194,8 +243,23 @@ begin
     end if;
   end if;
 
+  -- guard P1: hitung timer jalan SETELAH kunci dipegang; lebih banyak dari yang dilihat admin di pratinjau -> tolak, tanpa tulis
+  --   (filter SAMA PERSIS dgn _pks_tutup_timer & pratinjau_tandai_komponen - ubah ketiganya bersamaan)
+  select count(*)::int, count(distinct k.pekerja_id)::int into v_n, v_pk from public.fcs_timer_kerja k
+   where k.panel_id = p_panel_id and (p_kode = '*' or k.kode_komponen = p_kode) and k.proses = p_proses and k.selesai is null;
+  if p_timer_diharapkan is not null and v_n > p_timer_diharapkan then
+    raise exception 'Ada % timer berjalan (% pekerja) untuk %, lebih banyak dari % yang dikonfirmasi di pratinjau. Tidak ada yang diubah - buka pratinjau lagi.',
+      v_n, v_pk, v_obj, p_timer_diharapkan using errcode = '55000'; -- bukan 40001 (serialization_failure bisa diulang otomatis oleh klien/pooler)
+  end if;
+
   v_j := public._pks_jejak(p_panel_id, p_kode, p_proses);
   v_timer := public._pks_tutup_timer(p_panel_id, p_kode, p_proses); -- hanya saat tanda BARU dibuat
+  -- timer yang dimulai operator di antara hitungan & update (kunci advisory tidak menahan operator): periksa ulang
+  -- hasil nyata; raise membatalkan update timer di atas -> tetap tanpa tulis.
+  if p_timer_diharapkan is not null and cardinality(v_timer) > p_timer_diharapkan then
+    raise exception 'Timer berjalan bertambah saat menyimpan (% > % dari pratinjau). Tidak ada yang diubah - buka pratinjau lagi.',
+      cardinality(v_timer), p_timer_diharapkan using errcode = '55000'; -- bukan 40001 (serialization_failure bisa diulang otomatis oleh klien/pooler)
+  end if;
 
   v_status := case when (v_j->>'ada_jejak')::boolean then 'tidak_diperlukan' else 'tidak_dipakai' end;
   insert into public.panel_komponen_status (panel_id, kode_komponen, proses, status, alasan, catatan, progres_saat_ditandai,
@@ -210,12 +274,13 @@ begin
                  c.panel_nama, v_obj, v_status, case when p_kode = '*' then ' tertinggi' else '' end, v_j->>'progres',
                  v_j->>'ada_timer', cardinality(v_timer), btrim(p_alasan)),
           'wo', 'Detail Progres', c.panel_nama, c.proyek, c.wo_number);
-  return jsonb_build_object('hasil', 'ditandai', 'id', v_id, 'status', v_status, 'jejak', v_j, 'timer_dihentikan', to_jsonb(v_timer));
+  return jsonb_build_object('hasil', 'ditandai', 'id', v_id, 'status', v_status, 'jejak', v_j, 'timer_dihentikan', to_jsonb(v_timer),
+                            'timer_diharapkan', p_timer_diharapkan);
 end $$;
 
 -- ── RPC 2: batalkan tanda aktif (riwayat tetap; timer yang dihentikan TIDAK dijalankan ulang) ──────
 create or replace function public.batalkan_tanda_komponen(p_aktor jsonb, p_panel_id bigint, p_kode text, p_proses text, p_alasan text)
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '3s' as $$
 declare a record; c record; v_ada record;
 begin
   select * into a from public._pks_aktor(p_aktor);
@@ -239,7 +304,7 @@ begin
 end $$;
 
 -- ── RPC 3: matriks daftar busbar beberapa panel sekaligus (Manajemen WO) ───────────────────────────
--- p_daftar = [{"panel_id": 634, "cabut": ["LINE"], "pasang": ["INCOMING"]}, ...]   (maks 50 panel; diproses urut panel_id)
+-- p_daftar = [{"panel_id": 634, "cabut": ["LINE"], "pasang": ["INCOMING"]}, ...]   (maks 20 panel; panel_id unik; diproses urut panel_id)
 --   cabut  : kode dicabut dari daftar -> baris 'tidak_dipakai'. DITOLAK bila kode sudah punya jejak kerja
 --            (harus lewat tandai_komponen_tidak_diperlukan, dengan alasan per kode).
 --   pasang : kode dikembalikan ke daftar -> tanda 'tidak_dipakai' aktif dibatalkan. Tanda 'tidak_diperlukan'
@@ -247,17 +312,23 @@ end $$;
 -- Atomik PER PANEL: satu kode ditolak -> seluruh perubahan panel itu tidak ditulis; panel lain tetap diproses.
 -- Hasil: [{"panel_id", "hasil": ok|ditolak|gagal, "dicabut", "dipasang", "tidak_berubah", "ditolak": [{kode, alasan}], "pesan"}]
 create or replace function public.atur_daftar_busbar(p_aktor jsonb, p_daftar jsonb, p_alasan text)
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '3s' as $$
 declare
   a record; c record; it jsonb; v_panel bigint; v_cabut text[]; v_pasang text[]; k text; v_j jsonb; v_ada record;
   v_dicabut text[]; v_dipasang text[]; v_tetap text[]; v_tolak jsonb; v_jejak jsonb; v_hasil jsonb := '[]'::jsonb;
-  v_resmi text[] := public._pks_kode_resmi('BUSBAR');
+  v_resmi text[] := public._pks_kode_resmi('BUSBAR'); v_ganda text;
 begin
   select * into a from public._pks_aktor(p_aktor);
   if coalesce(length(btrim(p_alasan)), 0) not between 5 and 500 then raise exception 'Alasan wajib 5-500 huruf.' using errcode = '22023'; end if;
   if p_daftar is null or jsonb_typeof(p_daftar) <> 'array' or jsonb_array_length(p_daftar) = 0 then
     raise exception 'Daftar panel kosong / bukan array.' using errcode = '22023'; end if;
-  if jsonb_array_length(p_daftar) > 50 then raise exception 'Maksimal 50 panel per simpan.' using errcode = '22023'; end if;
+  if jsonb_array_length(p_daftar) > 20 then raise exception 'Maksimal 20 panel per simpan.' using errcode = '22023'; end if;
+  -- (peninjau S4) panel_id ganda -> seluruh daftar ditolak SEBELUM apa pun diproses (dibanding sbg angka: "0634" = "634").
+  select string_agg(distinct x.id::text, ', ') into v_ganda
+    from (select (value->>'panel_id')::numeric as id from jsonb_array_elements(p_daftar)
+           where jsonb_typeof(value) = 'object' and coalesce(value->>'panel_id', '') ~ '^[0-9]+$') x
+   group by x.id having count(*) > 1;
+  if v_ganda is not null then raise exception 'panel_id ganda di daftar: % - gabungkan dulu per panel.', v_ganda using errcode = '22023'; end if;
 
   -- urut panel_id (angka) supaya dua admin yang menyimpan bersamaan mengunci dalam urutan yang sama
   for it in select value from jsonb_array_elements(p_daftar)
@@ -340,7 +411,7 @@ end $$;
 
 -- ── RPC 4: konfirmasi daftar per panel x proses ────────────────────────────────────────────────────
 create or replace function public.konfirmasi_daftar_busbar(p_aktor jsonb, p_panel_id bigint, p_proses text default 'BUSBAR')
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '3s' as $$
 declare a record; c record; v_waktu timestamptz; v_n int; v_semua boolean;
 begin
   select * into a from public._pks_aktor(p_aktor);
@@ -369,9 +440,11 @@ revoke all on function public._pks_aktor(jsonb), public._pks_kode_resmi(text), p
   public._pks_jejak(bigint, text, text), public._pks_kunci(bigint, text, text), public._pks_tutup_timer(bigint, text, text)
   from public, anon, authenticated;
 -- RPC yang dipanggil aplikasi admin (anon key): revoke public + grant anon, authenticated (pola repo)
-revoke all on function public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text), public.batalkan_tanda_komponen(jsonb, bigint, text, text, text),
+revoke all on function public.pratinjau_tandai_komponen(jsonb, bigint, text, text),
+  public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, int), public.batalkan_tanda_komponen(jsonb, bigint, text, text, text),
   public.atur_daftar_busbar(jsonb, jsonb, text), public.konfirmasi_daftar_busbar(jsonb, bigint, text) from public;
-grant execute on function public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text), public.batalkan_tanda_komponen(jsonb, bigint, text, text, text),
+grant execute on function public.pratinjau_tandai_komponen(jsonb, bigint, text, text),
+  public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, int), public.batalkan_tanda_komponen(jsonb, bigint, text, text, text),
   public.atur_daftar_busbar(jsonb, jsonb, text), public.konfirmasi_daftar_busbar(jsonb, bigint, text) to anon, authenticated;
 
 -- ── pasca-cek dalam transaksi yang sama (peninjau S5): gagal -> seluruh berkas batal ─────────────────
@@ -379,23 +452,33 @@ do $$
 declare v_n int; v_salah text;
 begin
   select count(*) into v_n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar',
+   where n.nspname = 'public' and p.proname in ('pratinjau_tandai_komponen', 'tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar',
          'konfirmasi_daftar_busbar', '_pks_aktor', '_pks_kode_resmi', '_pks_boleh_semua', '_pks_cek', '_pks_jejak', '_pks_kunci', '_pks_tutup_timer');
-  if v_n <> 11 then raise exception 'Pasca-cek: % fungsi (harus 11) - ada overload/nama ganda, transaksi dibatalkan.', v_n; end if;
+  -- 12 = 5 RPC + 7 helper; overload (mis. tandai versi 6 argumen yang tertinggal) membuat angka > 12
+  if v_n <> 12 then raise exception 'Pasca-cek: % fungsi (harus 12) - ada overload/nama ganda/hilang, transaksi dibatalkan.', v_n; end if;
   select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.proname like '\_pks\_%'
      and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'));
   if v_salah is not null then raise exception 'Pasca-cek: helper bisa dipanggil klien: %', v_salah; end if;
   -- (peninjau keamanan S-4) helper tetap INVOKER & semua fungsi memakai search_path pg_catalog, public
   select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and (p.proname like '\_pks\_%' or p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen',
+   where n.nspname = 'public' and (p.proname like '\_pks\_%' or p.proname in ('pratinjau_tandai_komponen', 'tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen',
          'atur_daftar_busbar', 'konfirmasi_daftar_busbar'))
      and ((p.proname like '\_pks\_%' and p.prosecdef) or not coalesce(p.proconfig @> array['search_path=pg_catalog, public'], false));
   if v_salah is not null then raise exception 'Pasca-cek: helper DEFINER / search_path salah: %', v_salah; end if;
   select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar', 'konfirmasi_daftar_busbar')
+   where n.nspname = 'public' and p.proname in ('pratinjau_tandai_komponen', 'tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar', 'konfirmasi_daftar_busbar')
      and (not p.prosecdef or not has_function_privilege('anon', p.oid, 'EXECUTE'));
   if v_salah is not null then raise exception 'Pasca-cek: RPC bukan SECURITY DEFINER / tanpa EXECUTE anon: %', v_salah; end if;
+  -- (peninjau S8) 4 RPC tulis: klausa lock_timeout=3s (di samping search_path); pratinjau = STABLE (dijamin tanpa tulis)
+  select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar', 'konfirmasi_daftar_busbar')
+     and not coalesce(p.proconfig @> array['lock_timeout=3s'], false);
+  if v_salah is not null then raise exception 'Pasca-cek: RPC tulis tanpa lock_timeout=3s: %', v_salah; end if;
+  if exists (select 1 from pg_proc where oid = to_regprocedure('public.pratinjau_tandai_komponen(jsonb, bigint, text, text)') and provolatile <> 's')
+     or to_regprocedure('public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, integer)') is null then
+    raise exception 'Pasca-cek: pratinjau bukan STABLE / tandai tanpa p_timer_diharapkan.';
+  end if;
 end $$;
 
 commit;
