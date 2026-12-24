@@ -105,6 +105,15 @@ Keputusan user (investigasi 23 Des, `verifikasi/20261223_investigasi_proses_tida
    Kode tunggal: boleh null (perilaku lama). Lebih SEDIKIT dari yang diharapkan (timer sudah dihentikan operator) tetap boleh.
    Filter timer ditulis sama persis di 3 tempat (`_pks_tutup_timer`, pratinjau, guard) - ubah bersamaan.
    Tanda tangan lama 6 argumen di-`drop function if exists` di berkas yang sama (tanpa overload).
+   Pratinjau juga mengembalikan `timer_ids` & `pekerja_ids` utk ditampilkan UI.
+   **Celah yang diketahui (keputusan user, peninjau 24 Des PENTING 2):** guard membandingkan JUMLAH, bukan timer yang mana.
+   Pratinjau melihat timer pekerja A; A berhenti, B mulai -> jumlah tetap 1, guard lolos, timer B ditutup tanpa pernah dilihat
+   admin. Klien yang mengirim angka besar juga mematikan guard (pemanggil tetap admin; bukan celah hak akses). Usulan bila
+   disetujui: parameter `p_timer_ids_diharapkan bigint[]` dan tolak bila `timer ditutup ⊄ ids pratinjau`. Sampai itu, UI
+   WAJIB mengirim angka persis dari pratinjau.
+   **Risiko tersisa:** timer yang dimulai operator SETELAH snapshot UPDATE penutupan tidak ikut ditutup dan tetap jalan di proses
+   yang ditandai `'*'` - baru tertutup Rilis B (kunci tombol Mulai) & Cek Kesehatan butir 7. Lock timeout (55P03) di tandai/
+   batalkan muncul ke klien -> UI tahap 3 menerjemahkan jadi "coba lagi"; di atur_daftar_busbar tertangkap per panel (`gagal`).
 
 **S8.** Empat RPC tulis (tandai, batalkan, atur, konfirmasi) punya klausa fungsi `set lock_timeout = '3s'`: admin lain yang
 memegang kunci panel × proses > 3 dtk → galat "lock timeout" (coba lagi), tidak menggantung. Pasca-cek memeriksa
@@ -120,7 +129,7 @@ apa pun; batas turun dari 50 menjadi **20** panel per panggilan.
   `_pks_kunci`, `_pks_tutup_timer`.
 
 **Urutan jalan:** tabel `20261221010000` (sudah di produksi) → CHECK `20261223020000_komponen_status_cek_semua.sql` →
-RPC `20261221020000_komponen_status_rpc.sql` → (sesudah sisi baca rilis) pengingat `20261223030000`. Nomor berkas CHECK lebih
+RPC `20261221020000_komponen_status_rpc.sql` (blok 0 menolak bila CHECK belum ada) → (sesudah sisi baca rilis) pengingat `20261223030000`. Nomor berkas CHECK lebih
 besar dari RPC, sehingga `supabase db push` menganggapnya tidak berurutan - jalankan manual di SQL Editor sesuai urutan ini.
 
 **`_pks_jejak` tidak membaca `component_process_progress` (ccp) - disengaja:**

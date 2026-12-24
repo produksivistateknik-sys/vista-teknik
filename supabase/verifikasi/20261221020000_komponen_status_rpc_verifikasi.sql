@@ -34,7 +34,7 @@ from public.panels where deleted_at is null and jsonb_typeof(checklist::jsonb) =
 --     Harapan: 12 baris (lebih = overload, mis. tandai versi 6 argumen tertinggal).
 --     5 RPC (pratinjau/tandai/batalkan/atur/konfirmasi): anon_exec = true, public_exec = false, prosecdef = true.
 --     7 helper (_pks_*): anon_exec = false, auth_exec = false, public_exec = false, prosecdef = false (SECURITY INVOKER).
---     proconfig: 4 RPC tulis = {search_path=pg_catalog, public, lock_timeout=3s}; pratinjau & helper = {search_path=pg_catalog, public}.
+--     proconfig: 4 RPC tulis tampil sbg {"search_path=pg_catalog, public",lock_timeout=3s}; pratinjau & helper sbg {"search_path=pg_catalog, public"}.
 --     volatil: pratinjau = s (STABLE, tidak bisa menulis); tandai memuat argumen terakhir p_timer_diharapkan integer.
 select p.oid::regprocedure as fungsi, p.prosecdef, p.proconfig, p.provolatile as volatil,
        has_function_privilege('anon', p.oid, 'EXECUTE')          as anon_exec,
@@ -54,7 +54,10 @@ select to_regprocedure('public._angka_progres(text)') as angka_progres,
        exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'panels_archived'
                and column_name in ('proyek_snapshot')) as kolom_proyek_snapshot,
        exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'activity_log'
-               and column_name = 'wo_number') as kolom_log_wo_number;
+               and column_name = 'wo_number') as kolom_log_wo_number,
+       exists (select 1 from pg_constraint where conrelid = 'public.panel_komponen_status'::regclass
+               and conname = 'panel_komponen_status_semua_proses' and convalidated) as check_semua_proses,
+       (select provolatile from pg_proc where oid = to_regprocedure('public._angka_progres(text)')) as volatil_angka_progres; -- harap i/s
 
 -- (3) Ada akun admin aktif divisi admin (syarat _pks_aktor). Harapan: >= 1. Username tidak ditampilkan.
 select count(*) as admin_aktif from public.admins where coalesce(is_active, true) and coalesce(divisi, 'admin') = 'admin';

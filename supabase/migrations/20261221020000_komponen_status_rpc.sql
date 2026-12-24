@@ -1,5 +1,5 @@
 -- KOMPONEN "TIDAK DIPAKAI / TIDAK DIPERLUKAN" - RPC (21 Des 2026, tahap 1, DRAF - belum dijalankan).
--- Prasyarat: 20261221010000_komponen_status_tabel.sql.
+-- Prasyarat: 20261221010000_komponen_status_tabel.sql, lalu CHECK 20261223020000_komponen_status_cek_semua.sql (diperiksa di blok 0).
 -- Satu jalur: matriks Manajemen WO (atur_daftar_busbar) + menu "Tidak diperlukan" Detail Progress
 --   (tandai_komponen_tidak_diperlukan / batalkan_tanda_komponen) + konfirmasi_daftar_busbar - semua tulis HANYA di sini.
 -- Aturan (keputusan user 21 Des 2026):
@@ -41,6 +41,11 @@ do $$ begin
   if to_regclass('public.panel_komponen_status') is null or to_regclass('public.panel_daftar_konfirmasi') is null
      or to_regprocedure('public._angka_progres(text)') is null then
     raise exception 'Prasyarat belum ada: jalankan 20261221010000_komponen_status_tabel.sql dulu (dan _angka_progres dari 20261022010000).';
+  end if;
+  -- (peninjau 24 Des, PENTING 1) urutan CHECK -> RPC: lapis kedua '*' hanya utk BUSBAR/WIRING harus sudah terpasang
+  if not exists (select 1 from pg_constraint where conrelid = 'public.panel_komponen_status'::regclass
+                   and conname = 'panel_komponen_status_semua_proses' and convalidated) then
+    raise exception 'Prasyarat belum ada: jalankan 20261223020000_komponen_status_cek_semua.sql dulu.';
   end if;
 end $$;
 
@@ -177,13 +182,15 @@ begin
 end $$;
 
 -- ── RPC 0: PRATINJAU tandai (baca saja, peninjau P1) ────────────────────────────────────────────────
--- STABLE: PostgreSQL menolak INSERT/UPDATE/DELETE di fungsi stable -> dijamin tanpa tulis. Tanpa kunci (angka bisa berubah
+-- STABLE: PostgreSQL menolak INSERT/UPDATE/DELETE yang ditulis langsung di fungsi stable -> tanpa tulis SELAMA pratinjau hanya
+-- memanggil fungsi STABLE/IMMUTABLE (_pks_aktor, _pks_cek, _pks_jejak; fungsi VOLATILE yang dipanggil tetap bisa menulis -
+-- pasca-cek memeriksa volatilitas ketiganya). Tanpa kunci (angka bisa berubah
 -- sebelum tandai dijalankan; itulah gunanya p_timer_diharapkan). Hasil:
 --   {hasil: 'akan_ditandai' | 'sudah_ditandai' | 'tercakup_seluruh_proses', status_dipakai, status_aktif, jejak,
---    timer_jalan, pekerja_terdampak, tercakup_seluruh_proses, panel, proyek, wo_number}
+--    timer_jalan, pekerja_terdampak, timer_ids, pekerja_ids, tercakup_seluruh_proses, panel, proyek, wo_number}
 create or replace function public.pratinjau_tandai_komponen(p_aktor jsonb, p_panel_id bigint, p_kode text, p_proses text)
 returns jsonb language plpgsql stable security definer set search_path = pg_catalog, public as $$
-declare a record; c record; v_j jsonb; v_n int; v_pk int; v_ada record; v_semua record; v_hasil text;
+declare a record; c record; v_j jsonb; v_n int; v_pk int; v_ids bigint[]; v_pids bigint[]; v_ada record; v_semua record; v_hasil text;
 begin
   select * into a from public._pks_aktor(p_aktor);
   select * into c from public._pks_cek(p_panel_id, p_kode, p_proses, false);
@@ -194,7 +201,9 @@ begin
   v_hasil := case when v_ada.id is not null then 'sudah_ditandai' when v_semua.id is not null then 'tercakup_seluruh_proses' else 'akan_ditandai' end;
   v_j := public._pks_jejak(p_panel_id, p_kode, p_proses);
   -- filter timer SAMA PERSIS dgn _pks_tutup_timer & guard di tandai_komponen_tidak_diperlukan (ubah ketiganya bersamaan)
-  select count(*)::int, count(distinct k.pekerja_id)::int into v_n, v_pk from public.fcs_timer_kerja k
+  select count(*)::int, count(distinct k.pekerja_id)::int, coalesce(array_agg(k.id order by k.id), '{}'),
+         coalesce(array_agg(distinct k.pekerja_id::bigint) filter (where k.pekerja_id is not null), '{}')
+    into v_n, v_pk, v_ids, v_pids from public.fcs_timer_kerja k
    where k.panel_id = p_panel_id and (p_kode = '*' or k.kode_komponen = p_kode) and k.proses = p_proses and k.selesai is null;
   return jsonb_build_object(
     'hasil', v_hasil,
@@ -205,6 +214,9 @@ begin
     -- timer hanya ditutup bila tanda BARU dibuat; sudah/tercakup = 0 yang akan ditutup
     'timer_jalan', case when v_hasil = 'akan_ditandai' then v_n else 0 end,
     'pekerja_terdampak', case when v_hasil = 'akan_ditandai' then v_pk else 0 end,
+    -- (peninjau SARAN 3) rincian utk ditampilkan UI sebelum konfirmasi; guard tandai TETAP berbasis jumlah (lihat desain)
+    'timer_ids', to_jsonb(case when v_hasil = 'akan_ditandai' then v_ids else '{}'::bigint[] end),
+    'pekerja_ids', to_jsonb(case when v_hasil = 'akan_ditandai' then v_pids else '{}'::bigint[] end),
     'tercakup_seluruh_proses', v_semua.id is not null,
     'panel', c.panel_nama, 'proyek', c.proyek, 'wo_number', c.wo_number);
 end $$;
@@ -324,10 +336,10 @@ begin
     raise exception 'Daftar panel kosong / bukan array.' using errcode = '22023'; end if;
   if jsonb_array_length(p_daftar) > 20 then raise exception 'Maksimal 20 panel per simpan.' using errcode = '22023'; end if;
   -- (peninjau S4) panel_id ganda -> seluruh daftar ditolak SEBELUM apa pun diproses (dibanding sbg angka: "0634" = "634").
-  select string_agg(distinct x.id::text, ', ') into v_ganda
-    from (select (value->>'panel_id')::numeric as id from jsonb_array_elements(p_daftar)
-           where jsonb_typeof(value) = 'object' and coalesce(value->>'panel_id', '') ~ '^[0-9]+$') x
-   group by x.id having count(*) > 1;
+  select string_agg(g.id::text, ', ' order by g.id) into v_ganda
+    from (select x.id from (select (value->>'panel_id')::numeric as id from jsonb_array_elements(p_daftar)
+                             where jsonb_typeof(value) = 'object' and coalesce(value->>'panel_id', '') ~ '^[0-9]+$') x
+           group by x.id having count(*) > 1) g;
   if v_ganda is not null then raise exception 'panel_id ganda di daftar: % - gabungkan dulu per panel.', v_ganda using errcode = '22023'; end if;
 
   -- urut panel_id (angka) supaya dua admin yang menyimpan bersamaan mengunci dalam urutan yang sama
@@ -479,6 +491,11 @@ begin
      or to_regprocedure('public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, integer)') is null then
     raise exception 'Pasca-cek: pratinjau bukan STABLE / tandai tanpa p_timer_diharapkan.';
   end if;
+  -- (peninjau SARAN 2) helper yang dipanggil pratinjau harus STABLE/IMMUTABLE (fungsi volatile bisa menulis meski pemanggil stable)
+  select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname in ('_pks_aktor', '_pks_cek', '_pks_jejak', '_pks_kode_resmi', '_pks_boleh_semua', '_angka_progres')
+     and p.provolatile not in ('s', 'i');
+  if v_salah is not null then raise exception 'Pasca-cek: fungsi yang dipanggil pratinjau bukan STABLE/IMMUTABLE: %', v_salah; end if;
 end $$;
 
 commit;
