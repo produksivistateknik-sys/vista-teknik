@@ -3,7 +3,9 @@ import { getLocalDateStr } from '../lib/dateHelpers'
 import { hapusKodeDariScheduleMulai, hapusKodeDariRenhar, tambahSisaKeSelAda, type JadwalSisa } from '../lib/jadwalQtyHelpers'
 import { PROSES_TANPA_MAPPING_KOMPONEN } from '../lib/panelHelpers'
 import type { Json } from '../types/supabase-generated'
-import { generateAndSaveToRawSchedule } from './fcsService'
+import { generateAndSaveToRawSchedule, PESAN_GAGAL_MUAT_TANDA } from './fcsService'
+import { bacaKomponenDikecualikan } from '../lib/muatKodeDikecualikan'
+import { bangunPetaDikecualikan, type PetaDikecualikan } from '../lib/kodeDikecualikan'
 import { fetchAllPagedPerPotongan } from '../lib/fetchAllPaged'
 
 // STATUS FCS PER RECORD WO (12 Nov 2026, keputusan user - opsi 2): panel yang ditambahkan ke WO yang sudah di-FCS
@@ -213,14 +215,28 @@ export const rawScheduleService = {
     // tidak pernah dibuat). Panel yang BELUM punya baris raw_schedule sama sekali = belum di-FCS ->
     // jadwal otomatis DILEWATI total; jadwalnya dibuat lengkap lewat tombol FCS (sekali).
     if (!(await this.panelSudahDiFcs(panelId))) return { belumFcs: true }
+    // (A1.4, 24 Des 2026, temuan bug-detector A1.3) tanda "tidak diperlukan" dibaca SEKALI di sini, SEBELUM tulisan apa pun
+    // (syncQtyAfterEdit, hapus qty 0, sisa ke sel ada, generator, jejak, log). Gagal -> BERHENTI tanpa menulis apa pun di alur
+    // jadwal ini (pesan sama dgn generator). Peta yang sama diteruskan ke SEMUA panggilan generator di bawah (bukan 3x baca).
+    // Catatan: qty panel sendiri sudah disimpan pemanggil sebelum fungsi ini. Panel tanpa wo_id = tidak ada panggilan generator
+    // -> tanda tidak dibaca (perilaku lama). Baca panel dipindah ke atas (hanya SELECT, tanpa efek).
+    const { data: panel, error: pErr } = await supabase.from('panels').select('id,nama,wo_id').eq('id', panelId).single()
+    if (pErr) throw new Error('baca panel: ' + pErr.message)
+    let petaTanda: PetaDikecualikan | undefined
+    let gagalTanda = false
+    if (panel.wo_id) try {
+      petaTanda = bangunPetaDikecualikan(await bacaKomponenDikecualikan(supabase))
+    } catch (errTanda: unknown) {
+      console.error('[sinkronJadwalSetelahUbahQty] gagal memuat tanda - sinkron jadwal dihentikan sebelum menulis:', errTanda)
+      gagalTanda = true
+    }
+    if (gagalTanda) throw new Error(PESAN_GAGAL_MUAT_TANDA)
     const jadiNol = changes.filter(c => c.oldQty > 0 && c.newQty <= 0).map(c => c.kode)
     const dariNol = changes.filter(c => c.oldQty <= 0 && c.newQty > 0).map(c => c.kode)
     const tetap = changes.filter(c => c.oldQty > 0 && c.newQty > 0 && c.newQty < c.oldQty)
     const naik = changes.filter(c => c.oldQty > 0 && c.newQty > c.oldQty).map(c => c.kode)
     if (tetap.length > 0) await this.syncQtyAfterEdit(panelId, tetap.map(c => ({ kode: c.kode, newQty: c.newQty })))
 
-    const { data: panel, error: pErr } = await supabase.from('panels').select('id,nama,wo_id').eq('id', panelId).single()
-    if (pErr) throw new Error('baca panel: ' + pErr.message)
     const hariIni = getLocalDateStr()
 
     if (jadiNol.length > 0) {
@@ -256,7 +272,7 @@ export const rawScheduleService = {
     }
 
     if (dariNol.length > 0 && panel.wo_id) {
-      const hasil = await generateAndSaveToRawSchedule(panel.wo_id, hariIni, '__force__' + uname, [panelId], { [panelId]: dariNol })
+      const hasil = await generateAndSaveToRawSchedule(panel.wo_id, hariIni, '__force__' + uname, [panelId], { [panelId]: dariNol }, { petaTanda })
       if (!hasil.success) throw new Error('jadwalkan komponen baru: ' + (hasil.error || 'gagal'))
       await logActivity(uname, 'QTY DARI 0: TAMBAH KE JADWAL', `Panel ${panel.nama}: qty naik dari 0, dijadwalkan mulai ${hariIni} ke proses relevan - ${dariNol.join(', ')} (${hasil.count} entri)`, { panel: panel.nama })
     }
@@ -265,14 +281,14 @@ export const rawScheduleService = {
       // (13 Nov 2026) sisa qty komponen yang BELUM dikerjakan masuk ke sel yang sudah ada dulu (tidak memecah ke tanggal baru);
       // generator di bawah hanya menjadwalkan yang masih kurang.
       const keSelAda = await this.tambahSisaQtyKeSelAda(panelId, changes.filter(c => naik.includes(c.kode)), hariIni)
-      const hasil = await generateAndSaveToRawSchedule(panel.wo_id, hariIni, '__force__' + uname, [panelId], { [panelId]: naik })
+      const hasil = await generateAndSaveToRawSchedule(panel.wo_id, hariIni, '__force__' + uname, [panelId], { [panelId]: naik }, { petaTanda })
       if (!hasil.success) throw new Error('jadwalkan sisa qty: ' + (hasil.error || 'gagal'))
       const jejak = await this.tandaiJejakSetelahJadwalUlang(panelId, naik, hariIni)
       await logActivity(uname, 'QTY NAIK: JADWALKAN SISA', `Panel ${panel.nama}: qty naik, sisa unit dijadwalkan mulai ${hariIni} - ${naik.join(', ')} (${keSelAda.length ? keSelAda.length + ' ditambahkan ke sel yang ada: ' + keSelAda.join('; ') + ', ' : ''}${hasil.count} entri baru, ${jejak.length} entri lama ditandai jejak${jejak.length ? ': ' + jejak.join('; ') : ''})`, { panel: panel.nama })
     }
     // Setiap perubahan qty juga MELENGKAPI proses yang belum punya baris di panel ini (mis. qty Box
     // naik dari 0 di tipe yang butuh STEL, padahal baris STEL belum pernah ada).
-    if (panel.wo_id) await this.lengkapiProsesPanel(panel.wo_id, [panelId], uname)
+    if (panel.wo_id) await this.lengkapiProsesPanel(panel.wo_id, [panelId], uname, petaTanda)
     return { belumFcs: false }
   },
 
@@ -285,10 +301,11 @@ export const rawScheduleService = {
 
   // LENGKAPI proses yang belum punya baris (generator FCS mode hanyaProsesBaru - baris yang sudah
   // ada, termasuk yang isinya dihapus planner, TIDAK disentuh). Mulai hari ini.
-  async lengkapiProsesPanel(woId: number, panelIds: number[], uname: string): Promise<number> {
+  // petaTanda (A1.4): peta tanda yang sudah dibaca pemanggil; tanpa = generator membaca sendiri.
+  async lengkapiProsesPanel(woId: number, panelIds: number[], uname: string, petaTanda?: PetaDikecualikan): Promise<number> {
     if (!panelIds.length) return 0
     const hariIni = getLocalDateStr()
-    const hasil = await generateAndSaveToRawSchedule(woId, hariIni, '__force__' + uname, panelIds, undefined, { hanyaProsesBaru: true })
+    const hasil = await generateAndSaveToRawSchedule(woId, hariIni, '__force__' + uname, panelIds, undefined, { hanyaProsesBaru: true, petaTanda })
     if (!hasil.success && hasil.error !== 'Tidak ada panel yang dipilih') throw new Error('lengkapi proses jadwal: ' + (hasil.error || 'gagal'))
     if (hasil.count > 0) await logActivity(uname, 'LENGKAPI PROSES JADWAL', `Proses yang belum punya baris dilengkapi mulai ${hariIni} untuk panel #${panelIds.join(', #')} (${hasil.count} entri)`)
     return hasil.count

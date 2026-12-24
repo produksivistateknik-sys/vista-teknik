@@ -10,7 +10,7 @@
 //   baru; tiap kode asli (bukan token __wiring_) di-stamp manualPin[kode]=waktu sekarang (supaya
 //   auto-geser-harian tidak menggeser ulang, lihat isManualPinKode Edge Function).
 // Proyeksi WIRING (token __wiring_) ikut apa adanya seperti dulu.
-import { daftarBusbarAktif } from './kodeDikecualikan'
+import { daftarBusbarAktif, kodeDikecualikan } from './kodeDikecualikan'
 
 export type EntriJadwal = { wp: string; komponen: string[]; digeserKe?: Record<string, string>; manualPin?: Record<string, string>; [k: string]: any }
 export type Jadwal = Record<string, EntriJadwal[]>
@@ -214,6 +214,30 @@ export function tanggalNyataDariJejak(schedule: Jadwal, tanggal: string, wp: str
 export function kodeBusbarBisaDipindah(row: any, checklist: any, tanggal: string): string[] {
   const jejakHariIni: Record<string, string> = row?.busbar_jejak?.[tanggal] || {}
   return daftarBusbarAktif((row?.busbar_schedule?.[tanggal] || []) as string[], row?.panel_id ?? row?.panelId).filter((k) => !jejakHariIni[k] && ((checklist?.[k]?.progress?.BUSBAR) || 0) < 100)
+}
+
+// (A1.4, 24 Des 2026) PILIHAN "Pindahin" (modal sel tampilan lama) disaring SAAT EKSEKUSI & saat tombol Pindahin:
+//  - ditandai: kode bertanda tidak dipakai/tidak diperlukan (lib/kodeDikecualikan, termasuk '*') -> dilepas dari pilihan, diberitahukan;
+//  - tidakAda: kode yang TIDAK ada (aktif, bukan jejak digeserKe) di entri WP itu pada sel asal -> tidak ikut. Ini menutup bug lama
+//    "pilihan sel A terbawa ke sel B" (pilihan tidak terikat sel; taruhDiTujuan menambah kode yang tidak pernah ada di baris itu).
+// Kode yang sudah 100% tetap boleh (perilaku lama: chip selesai bisa dipilih). Tanpa tanda & semua pilihan ada di sel = 'boleh' identik.
+export type PilihanPindah = { wp: string; kode: string }
+export function saringPilihanPindah(row: { schedule?: Jadwal | null; panel_id?: unknown; panelId?: unknown; proses?: string } | null | undefined, tanggal: string, items: PilihanPindah[]): { boleh: PilihanPindah[]; ditandai: PilihanPindah[]; tidakAda: PilihanPindah[] } {
+  const entri: EntriJadwal[] = row?.schedule?.[tanggal] || []
+  const pid = row?.panel_id ?? row?.panelId
+  const boleh: PilihanPindah[] = [], ditandai: PilihanPindah[] = [], tidakAda: PilihanPindah[] = []
+  for (const it of items) {
+    // sel boleh punya >1 entri WP sama (lepasDariAsal memproses semuanya): cukup satu entri aktif memuat kode itu
+    if (!entri.some((e) => e.wp === it.wp && (e.komponen || []).includes(it.kode) && !e.digeserKe?.[it.kode])) tidakAda.push(it)
+    else if (kodeDikecualikan(pid, row?.proses || '', it.kode)) ditandai.push(it)
+    else boleh.push(it)
+  }
+  return { boleh, ditandai, tidakAda }
+}
+export function pesanPilihanDilepas(ditandai: PilihanPindah[], tidakAda: PilihanPindah[]): string {
+  const f = (xs: PilihanPindah[]) => xs.map((x) => x.wp + ' ' + x.kode).join(', ')
+  return [ditandai.length ? 'Ditandai "tidak diperlukan" - dilepas dari pilihan, tidak dipindah: ' + f(ditandai) : '',
+    tidakAda.length ? 'Tidak ada di sel ini (dipilih dari sel lain) - dilepas dari pilihan, tidak dipindah: ' + f(tidakAda) : ''].filter(Boolean).join('\n')
 }
 
 // ── Pindah BANYAK sel sekaligus (offset hari sama) ───────────────────────────────────────────────

@@ -18,7 +18,7 @@ import { isiRenharDirilis } from '../services/renharService'
 import { getBusbarKomponen, getProgressAsOfDate, getQtyProsesAsOfDate, WIRING_BOBOT_LIST, WIRING_BOBOT_LABEL, WIRING_BOBOT_COLOR, WIRING_BOBOT_TABLE, kebutuhanOrangWiring } from '../lib/panelHelpers'
 import { markRenharDirty as markRenharDirtyAsli, markRawDirty as markRawDirtyAsli } from '../lib/globalState'
 import { tanganiGagalSinkronRenhar, pindahKomponenRenhar } from '../lib/renharSinkron'
-import { jejakMenujuTanggal, aktifkanJejak, buangJejak, tanggalNyataDariJejak, lepasDariAsal, taruhDiTujuan, denganQtyAsal } from '../lib/jadwalPindah'
+import { jejakMenujuTanggal, aktifkanJejak, buangJejak, tanggalNyataDariJejak, lepasDariAsal, taruhDiTujuan, denganQtyAsal, saringPilihanPindah, pesanPilihanDilepas } from '../lib/jadwalPindah'
 import { supabase as supabaseAsli } from '../lib/supabase'
 import { TODAY, fmtDate, getDayLabel } from '../lib/dateHelpers'
 import { Modal, Lbl, Btn } from './ui/Primitives'
@@ -568,7 +568,11 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
               {selectedForMove.length>0&&(
                 <div style={{display:"flex",alignItems:"center",gap:8,background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:8,padding:"6px 10px",marginBottom:8}}>
                   <span style={{fontSize:11,color:"#1d4ed8",flex:1}}>{selectedForMove.length} komponen dipilih</span>
-                  <button onClick={()=>{setCellModal(null);setMoveKomponenState({rawId:cellModal.rawId,date:cellModal.date,items:selectedForMove});}}
+                  <button onClick={()=>{
+                    // (A1.4) pilihan bertanda / dari sel lain dilepas + diberitahukan sebelum memilih tujuan (disaring lagi saat eksekusi)
+                    const sp=saringPilihanPindah(rawRow,cellModal.date,selectedForMove);
+                    if(sp.ditandai.length||sp.tidakAda.length){setSelectedForMove(sp.boleh);alert(pesanPilihanDilepas(sp.ditandai,sp.tidakAda)+(sp.boleh.length===0?"\n\nTidak ada komponen yang dipindah.":""));if(sp.boleh.length===0)return;}
+                    setCellModal(null);setMoveKomponenState({rawId:cellModal.rawId,date:cellModal.date,items:sp.boleh});}}
                     style={{padding:"4px 10px",borderRadius:6,border:"none",background:"#1d4ed8",color:"#fff",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>🔀 Pindahin →</button>
                   <button onClick={()=>setSelectedForMove([])}
                     style={{padding:"4px 8px",borderRadius:6,border:"1px solid #e2e8f0",background:"#fff",color:"#64748b",fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>Batal</button>

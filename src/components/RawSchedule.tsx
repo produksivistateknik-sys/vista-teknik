@@ -10,7 +10,7 @@ import { isKomponenRelevant, getBusbarKomponen, getRelevantProsesForKode, getPro
 import { markRenharDirty, markRawDirty, clearRawDirty } from '../lib/globalState'
 import { withRetry } from '../lib/withRetry'
 import { pindahKomponenRenhar, tanganiGagalSinkronRenhar } from '../lib/renharSinkron'
-import { lepasDariAsal, entriMasihDiAsal, taruhDiTujuan, isMinggu, lepasBusbar, taruhBusbar, togglePenanda, kodeBusbarBisaDipindah, rencanakanPindahMultiV2, ambilJadwal4, saringEntriWp, type SelPindahV2 } from '../lib/jadwalPindah'
+import { lepasDariAsal, entriMasihDiAsal, taruhDiTujuan, isMinggu, lepasBusbar, taruhBusbar, togglePenanda, kodeBusbarBisaDipindah, saringPilihanPindah, pesanPilihanDilepas, rencanakanPindahMultiV2, ambilJadwal4, saringEntriWp, type SelPindahV2 } from '../lib/jadwalPindah'
 import { petaPorsiLebihBaris, teksPorsiLebih, labelAriaPorsiLebih } from '../lib/porsiJadwal'
 import { LegendaPenandaRaw } from './LegendaPenandaRaw'
 import { renharService, isiRenharDirilis } from '../services/renharService'
@@ -132,9 +132,19 @@ export function RawSchedule({woData,rawData,setRawData,renhar,setRenhar,pekerja,
   // 2 tanggal), TANPA log & tanpa pin. Sekarang SAMA dgn drag sel (confirmDrag): logika jadwal bersama
   // lib/jadwalPindah (lepasDariAsal/taruhDiTujuan - jejak bila ada pengerjaan di asal, pin di tujuan, jejak di
   // tujuan dihapus), simpan dicek + dikembalikan bila gagal, renhar lewat lib/renharSinkron, dicatat di log.
-  const executeMoveKomponen=async(rawId:number,fromDate:string,toDate:string,items:{wp:string;kode:string}[])=>{
+  const executeMoveKomponen=async(rawId:number,fromDate:string,toDate:string,itemsPilihan:{wp:string;kode:string}[])=>{
     const row=rawData.find((r:any)=>r.id===rawId);
     if(!row)return;
+    // (A1.4) saring SAAT EKSEKUSI (lib/jadwalPindah.saringPilihanPindah): kode bertanda tidak diperlukan & kode yang tidak ada di sel
+    // asal (pilihan sel lain) dilepas dari pilihan + diberitahukan. Tanpa tanda & semua pilihan ada di sel = identik.
+    const saring=saringPilihanPindah(row,fromDate,itemsPilihan);
+    const items=saring.boleh;
+    if(saring.ditandai.length||saring.tidakAda.length){
+      const lepas=[...saring.ditandai,...saring.tidakAda];
+      setSelectedForMove(prev=>prev.filter(x=>!lepas.some(l=>l.wp===x.wp&&l.kode===x.kode)));
+      alert(pesanPilihanDilepas(saring.ditandai,saring.tidakAda)+(items.length===0?"\n\nTidak ada komponen yang dipindah.":""));
+      if(items.length===0){setMoveKomponenState(null);return;}
+    }
     if(!(await konfirmasiTimerBerjalan([{panelId:Number(row.panel_id||row.panelId),proses:row.proses,tanggal:fromDate,kode:items.map(it=>it.kode),label:String(row.panel||"").trim()}],namaPekerjaRaw,"pindah")))return;
     const perWp:Record<string,string[]>={};
     items.forEach(({wp,kode})=>{(perWp[wp]=perWp[wp]||[]);if(!perWp[wp].includes(kode))perWp[wp].push(kode);});

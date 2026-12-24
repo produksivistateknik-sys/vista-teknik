@@ -1240,6 +1240,9 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
       // paling awal; QC TEST/PACKING = H-1 target WO. Hanya mengisi yang BELUM terjadwal (aturan skip sama). `baris`
       // kosong -> dibaca dari tabel template_jadwal_wp. Diabaikan bila kodeFilter diisi. Tanpa opsi -> perilaku sama.
       template?: { baris?: BarisTemplate[]; tipeTemplatePerPanel?: Record<number, string> }
+      // (A1.4, 24 Des 2026) peta tanda yang SUDAH dibaca pemanggil di awal alurnya (sinkron qty: dibaca sekali sebelum tulisan
+      // apa pun, diteruskan ke tiap panggilan generator). Tanpa opsi -> generator membaca sendiri (A1.3, fail-closed).
+      petaTanda?: PetaDikecualikan
     }
   ): Promise<{ success: boolean; count: number; error?: string; template?: HasilTemplatePanel[] }> {
     try {
@@ -1272,7 +1275,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
       // (Edge Function auto-geser tetap fail-open). Sumber = klien generator ini (sandbox: salinan di memori).
       let petaTanda: PetaDikecualikan
       try {
-        petaTanda = bangunPetaDikecualikan(await bacaKomponenDikecualikan(supabase))
+        petaTanda = opsi?.petaTanda ?? bangunPetaDikecualikan(await bacaKomponenDikecualikan(supabase))
       } catch (errTanda: unknown) {
         console.error('[FCS] gagal memuat tanda "tidak diperlukan" - generator dihentikan:', errTanda)
         return { success: false, count: 0, error: PESAN_GAGAL_MUAT_TANDA }
