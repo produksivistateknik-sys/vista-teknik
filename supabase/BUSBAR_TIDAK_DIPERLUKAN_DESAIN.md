@@ -23,7 +23,7 @@ Kasus nyata: PP-ESC.P1 (panel 634) & P2 (635), LINE 25%.
 ## Keamanan — PENTING
 
 "Khusus admin" **belum ditegakkan server**. RPC memakai `_pks_aktor` (pola `catatan_aktor`): username di
-`p_aktor` dicocokkan ke tabel `admins` aktif berdivisi admin, **tanpa password/token**. Menurut kode klien, tabel
+`p_aktor` dicocokkan ke tabel `admins` (fail-closed sejak 24 Des: tepat satu akun, is_active = true, divisi = 'admin'), **tanpa password/token**. Menurut kode klien, tabel
 `admins` dapat dibaca DAN ditulis dengan anon key (`SystemTab.tsx:32`, `MasterUserTab.tsx:21-35,66`), sehingga
 pemegang anon key (ada di bundle browser) bisa memanggil keempat RPC. Ini kelemahan SEMUA RPC admin di repo
 (`koreksi_progres_admin` bahkan hanya mempercayai `p_divisi`), bukan lubang baru — tetapi juga tidak ditutup di sini.
@@ -93,27 +93,47 @@ Keputusan user (investigasi 23 Des, `verifikasi/20261223_investigasi_proses_tida
 
 ### Perbaikan draf RPC 24 Des 2026 (peninjau P1, S4, S8)
 
-**Guard timer P1.** Tanda `'*'` bisa menutup banyak timer operator sekaligus, jadi alurnya dua langkah:
+**Guard timer P1 (berbasis id, keputusan user 24 Des 2026).** Tanda `'*'` bisa menutup banyak timer operator sekaligus, jadi
+alurnya dua langkah:
 1. `pratinjau_tandai_komponen(p_aktor, p_panel_id, p_kode, p_proses)`: SECURITY DEFINER, admin saja, **STABLE** (PostgreSQL
-   menolak INSERT/UPDATE di fungsi stable, jadi dijamin tanpa tulis), tanpa kunci. Hasil jsonb: `hasil`
-   (`akan_ditandai` / `sudah_ditandai` / `tercakup_seluruh_proses`), `status_dipakai`, `status_aktif`, `jejak` (`_pks_jejak`),
-   `timer_jalan`, `pekerja_terdampak` (0 bila tidak akan ditandai baru), `tercakup_seluruh_proses`, panel/proyek/WO.
-2. `tandai_komponen_tidak_diperlukan(..., p_catatan, p_timer_diharapkan int default null)`: untuk `'*'` **wajib** diisi angka
-   pratinjau (null → ditolak). Setelah kunci panel × proses dipegang, timer jalan dihitung lagi; lebih banyak dari
-   `p_timer_diharapkan` → ditolak (errcode 55000) tanpa menulis apa pun. Hasil nyata `_pks_tutup_timer` diperiksa ulang
-   (operator bisa memulai timer di sela hitungan, kunci advisory tidak menahan operator); raise membatalkan seluruhnya.
-   Kode tunggal: boleh null (perilaku lama). Lebih SEDIKIT dari yang diharapkan (timer sudah dihentikan operator) tetap boleh.
-   Filter timer ditulis sama persis di 3 tempat (`_pks_tutup_timer`, pratinjau, guard) - ubah bersamaan.
-   Tanda tangan lama 6 argumen di-`drop function if exists` di berkas yang sama (tanpa overload).
-   Pratinjau juga mengembalikan `timer_ids` & `pekerja_ids` utk ditampilkan UI.
-   **Celah yang diketahui (keputusan user, peninjau 24 Des PENTING 2):** guard membandingkan JUMLAH, bukan timer yang mana.
-   Pratinjau melihat timer pekerja A; A berhenti, B mulai -> jumlah tetap 1, guard lolos, timer B ditutup tanpa pernah dilihat
-   admin. Klien yang mengirim angka besar juga mematikan guard (pemanggil tetap admin; bukan celah hak akses). Usulan bila
-   disetujui: parameter `p_timer_ids_diharapkan bigint[]` dan tolak bila `timer ditutup ⊄ ids pratinjau`. Sampai itu, UI
-   WAJIB mengirim angka persis dari pratinjau.
+   menolak INSERT/UPDATE di fungsi stable; fungsi yang dipanggilnya diperiksa pasca-cek tetap STABLE/IMMUTABLE), tanpa kunci.
+   Hasil jsonb: `hasil` (`akan_ditandai` / `sudah_ditandai` / `tercakup_seluruh_proses`), `status_dipakai`, `status_aktif`,
+   `jejak` (`_pks_jejak`), `timer_ids` (id timer yang akan ditutup), `pekerja_ids`, `timer_jalan`, `pekerja_terdampak`
+   (kosong/0 bila tidak akan ditandai baru), `tercakup_seluruh_proses`, panel/proyek/WO.
+2. `tandai_komponen_tidak_diperlukan(..., p_catatan, p_timer_ids_diharapkan bigint[] default null)` - MENGGANTIKAN
+   `p_timer_diharapkan int` (jumlah):
+   - `'*'`: daftar **wajib** (null → ditolak); `'{}'` sah = pratinjau tidak melihat timer. Kode tunggal: boleh null (perilaku lama).
+   - daftar memuat null → ditolak (`id = any(...)` jadi null dan timer di luar daftar bisa lolos); maks 1000 id.
+   - setelah kunci panel × proses dipegang: ada timer BERJALAN di panel/kode/proses itu yang **tidak ada di daftar** → ditolak
+     (errcode 55000) tanpa menulis apa pun; pesan menyebut id-nya. Timer di daftar yang sudah berhenti sendiri boleh.
+   - hasil nyata `_pks_tutup_timer` harus subset daftar (operator bisa memulai timer di sela pemeriksaan; kunci advisory tidak
+     menahan operator) - kalau tidak, raise membatalkan update timer → tetap tanpa tulis.
+   - Celah lama "jumlah sama, timer berbeda" dan "angka besar mematikan guard" tertutup: yang ditutup selalu id yang dilihat admin.
+   - **Bukan batas keamanan:** pemegang anon key bisa membaca `fcs_timer_kerja` dan mengirim semua id yang sedang jalan. Guard
+     menjaga konsistensi "yang ditutup = yang dilihat admin", bukan hak akses (lihat Keamanan).
+   - Jam sibuk: setiap timer baru membuat simpanan `'*'` ditolak (55000) - UI tahap 3 langsung memuat ulang pratinjau & memberi tahu.
+   - Validasi daftar: maks 1000 id, satu dimensi, tanpa null.
+   Filter timer ditulis sama persis di 3 tempat (`_pks_tutup_timer`, pratinjau, guard) - ubah bersamaan. Tanda tangan draf lama
+   (6 argumen; 7 argumen `int`) di-`drop function if exists` di berkas yang sama (tanpa overload).
    **Risiko tersisa:** timer yang dimulai operator SETELAH snapshot UPDATE penutupan tidak ikut ditutup dan tetap jalan di proses
    yang ditandai `'*'` - baru tertutup Rilis B (kunci tombol Mulai) & Cek Kesehatan butir 7. Lock timeout (55P03) di tandai/
    batalkan muncul ke klien -> UI tahap 3 menerjemahkan jadi "coba lagi"; di atur_daftar_busbar tertangkap per panel (`gagal`).
+
+**`_pks_aktor` fail-closed (keputusan user 24 Des 2026).** Dulu `is_active` null = aktif dan `divisi` null = admin. Sekarang
+semua harus terbukti, ragu = tolak (errcode 42501, pesan jelas): username dipakai > 1 akun → "akun admin ambigu"; tidak ada →
+"tidak ditemukan"; `is_active` bukan `true` → "tidak aktif"; `divisi` bukan `'admin'` (termasuk null) → "hanya untuk Admin
+Produksi (akun ini berdivisi …)". Username dicocokkan persis. **Beda dgn login:** `verify_admin_login` juga hanya menerima
+`is_active = true` (sejalan), tetapi `Login.tsx:25` menganggap `divisi` null = admin → akun aktif berdivisi kosong bisa login
+sbg admin namun ditolak RPC ini (juga divisi `''`, spasi, atau beda huruf seperti `'Admin'`). **Pra-cek WAJIB sebelum Run:**
+verifikasi blok (0c) - bila > 0, isi divisi `'admin'` utk akun itu atau terima (keputusan user). Migrasi juga mencetak NOTICE
+(belum tentu tampil di SQL Editor). Akun `is_active` bukan true memang tidak bisa login → tidak terdampak. Pesan yang berbeda per kondisi tidak membocorkan hal baru (tabel `admins` terbaca anon).
+Pasca-cek menguji `_pks_aktor` secara fungsional tanpa tulis: akun tak dikenal dan (bila ada di data) akun tidak aktif / bukan
+divisi admin wajib ditolak 42501. Berkas diakhiri `notify pgrst, 'reload schema'` (tanda tangan tandai berubah). **Saat paket token sesi** (SELECT `admins` ditutup dari anon): satukan keempat pesan menjadi satu ("Akun tidak berhak", 42501) -
+kalau tidak, pesan berbeda menjadi oracle enumerasi akun. Fail-closed menjaga kebenaran data, BUKAN batas keamanan: selama anon
+bisa INSERT/UPDATE `admins`, akun yang lolos ketiga syarat bisa dibuat sendiri; anon juga bisa memicu "ambigu" (username kembar)
+utk menolak admin asli. Usulan paket terpisah: cabut tulis anon dari `admins`, unique index `lower(btrim(username))` setelah
+verifikasi (0c) = 0 duplikat. Ini TIDAK menutup PENTING-1
+(tanpa token sesi, pemegang anon key yang tahu username admin aktif tetap bisa memanggil RPC).
 
 **S8.** Empat RPC tulis (tandai, batalkan, atur, konfirmasi) punya klausa fungsi `set lock_timeout = '1s'` (keputusan user
 24 Des 2026, semula 3s): admin lain yang memegang kunci panel × proses > 1 dtk → galat "lock timeout" 55P03 (coba lagi), tidak

@@ -11,7 +11,8 @@ set local lock_timeout = '5s';
 drop function if exists public.konfirmasi_daftar_busbar(jsonb, bigint, text);
 drop function if exists public.atur_daftar_busbar(jsonb, jsonb, text);
 drop function if exists public.batalkan_tanda_komponen(jsonb, bigint, text, text, text);
-drop function if exists public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, int);
+drop function if exists public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, bigint[]);
+drop function if exists public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, int); -- draf 24 Des (jumlah), bila pernah terpasang
 drop function if exists public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text); -- tanda tangan draf lama (bila pernah terpasang)
 drop function if exists public.pratinjau_tandai_komponen(jsonb, bigint, text, text);
 drop function if exists public._pks_tutup_timer(bigint, text, text);

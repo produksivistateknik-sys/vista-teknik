@@ -17,19 +17,25 @@
 --    lain: timer yang MASIH JALAN untuk panel/kode/proses itu ditutup (kolom selesai diisi; aturan sama dengan
 --    vista-pekerja lib/tutupTimerKomponen.ts: timer bertanggal sebelum hari ini WIB -> selesai = mulai, selain itu now()).
 --  - Semua aksi dicatat ke activity_log.
---  - (24 Des 2026, peninjau P1) GUARD TIMER: tanda '*' bisa menutup banyak timer sekaligus. Alur wajib aplikasi:
---    pratinjau_tandai_komponen (baca saja: jejak, jumlah timer jalan, pekerja terdampak, status, tercakup '*') ->
---    admin melihat angkanya -> tandai_komponen_tidak_diperlukan(..., p_timer_diharapkan = angka pratinjau).
---    '*' tanpa p_timer_diharapkan DITOLAK; jumlah timer jalan (dihitung setelah kunci dipegang) > p_timer_diharapkan
---    DITOLAK tanpa menulis apa pun. Kode tunggal: p_timer_diharapkan boleh null (perilaku lama).
+--  - (24 Des 2026, peninjau P1 + keputusan user) GUARD TIMER BERBASIS ID: tanda '*' bisa menutup banyak timer sekaligus.
+--    Alur wajib aplikasi: pratinjau_tandai_komponen (baca saja: jejak, timer_ids yang akan ditutup, pekerja terdampak,
+--    status, tercakup '*') -> admin melihat daftarnya -> tandai_komponen_tidak_diperlukan(..., p_timer_ids_diharapkan =
+--    timer_ids pratinjau). '*' tanpa daftar (null) DITOLAK ('{}' = "tidak ada timer" sah). Setelah kunci dipegang: ada timer
+--    berjalan di panel/kode/proses itu yang TIDAK ada di daftar -> DITOLAK tanpa menulis apa pun (timer yang sudah berhenti
+--    sendiri boleh). Hasil penutupan diperiksa ulang (subset daftar). Kode tunggal: daftar boleh null (perilaku lama).
+--    Menggantikan p_timer_diharapkan (jumlah) - jumlah sama dgn timer berbeda lolos (peninjau 24 Des PENTING 2).
+--  - (24 Des 2026, keputusan user) _pks_aktor FAIL-CLOSED: akun harus ada tepat satu, is_active = true, divisi = 'admin'.
 --  - (24 Des 2026, peninjau S8) keempat RPC tulis punya klausa fungsi lock_timeout = '1s' (user 24 Des: < statement_timeout anon 3 dtk): kunci advisory panel x
 --    proses / baris yang ditahan admin lain > 1 dtk -> galat "lock timeout" (coba lagi), bukan menggantung.
 --  - (24 Des 2026, peninjau S4) atur_daftar_busbar: panel_id ganda di satu daftar ditolak utuh sebelum diproses;
 --    maksimal 20 panel per panggilan.
--- Hak akses: pola catatan_aktor (20261108010000) - p_aktor {"admin": username} dicocokkan ke tabel admins (aktif,
---   divisi 'admin'). LEBIH KUAT dari koreksi_progres_admin (yang mempercayai p_divisi kiriman klien), tetapi SAMA
+-- Hak akses: pola catatan_aktor (20261108010000) - p_aktor {"admin": username} dicocokkan ke tabel admins (tepat satu akun,
+--   is_active = true, divisi = 'admin'; fail-closed 24 Des). LEBIH KUAT dari koreksi_progres_admin (yang mempercayai p_divisi kiriman klien), tetapi SAMA
 --   LEMAHNYA dgn seluruh RPC admin lain: belum ada token sesi, jadi pemegang anon key yang tahu username admin bisa
 --   memanggilnya. Satu titik ganti: _pks_aktor (nanti cek token sesi).
+-- WAJIB SEBELUM RUN: jalankan verifikasi blok (0c) dan putuskan akun admin aktif yang akan DITOLAK aturan fail-closed
+--   (divisi kosong/spasi/beda huruf - padahal Login.tsx menganggap divisi kosong = admin): isi divisi 'admin' utk akun itu,
+--   atau terima bahwa akun itu tidak bisa memakai fitur ini. NOTICE di bawah belum tentu tampil di SQL Editor.
 -- Rollback : supabase/rollback/20261221020000_komponen_status_rpc_rollback.sql
 -- Verifikasi: supabase/verifikasi/20261221020000_komponen_status_rpc_verifikasi.sql
 
@@ -49,16 +55,39 @@ do $$ begin
   end if;
 end $$;
 
+-- (24 Des 2026) dampak _pks_aktor fail-closed - INFO saja, tidak membatalkan. Login (Login.tsx) menganggap divisi null = admin,
+-- RPC ini TIDAK: akun berikut bisa login sbg admin tetapi ditolak RPC ini (pesan 'akun ini berdivisi kosong'). Lihat verifikasi (3).
+do $$
+declare v_null int; v_ganda int;
+begin
+  select count(*) into v_null from public.admins where is_active is true and divisi is distinct from 'admin'
+     and (nullif(btrim(divisi), '') is null or lower(btrim(divisi)) = 'admin');
+  select count(*) into v_ganda from (select username from public.admins group by username having count(*) > 1) g;
+  raise notice 'Info fail-closed: % admin aktif berdivisi kosong/spasi/beda huruf (akan ditolak RPC ini), % username dipakai lebih dari satu akun (ditolak: ambigu).', v_null, v_ganda;
+end $$;
+
 -- ── helper (internal, tidak bisa dipanggil klien) ───────────────────────────────────────────────────
 create or replace function public._pks_aktor(p_aktor jsonb, out nama text, out username text)
 language plpgsql stable security invoker set search_path = pg_catalog, public as $$
+declare v_n int; v_aktif boolean; v_divisi text;
 begin
   if p_aktor is null or jsonb_typeof(p_aktor) <> 'object' or coalesce(p_aktor->>'admin', '') = '' then
     raise exception 'Identitas pengguna tidak dikirim' using errcode = '28000';
   end if;
-  select a.nama, a.username into nama, username from public.admins a
-   where a.username = p_aktor->>'admin' and coalesce(a.is_active, true) and coalesce(a.divisi, 'admin') = 'admin';
-  if username is null then raise exception 'Hanya untuk Admin Produksi' using errcode = '42501'; end if;
+  -- (24 Des 2026, keputusan user) FAIL-CLOSED: dulu is_active null = aktif & divisi null = admin. Sekarang SETIAP kondisi
+  -- harus terbukti; ragu = tolak. Username dicocokkan persis (sama dgn sesi aplikasi). Urutan pesan: ambigu -> tidak ada ->
+  -- tidak aktif -> bukan divisi admin. (Pesan berbeda tidak membocorkan hal baru: tabel admins memang terbaca anon - lihat desain.)
+  select count(*) into v_n from public.admins a where a.username = p_aktor->>'admin';
+  if v_n > 1 then
+    raise exception 'Akun admin ambigu: % akun memakai username yang sama - hubungi pengelola sistem.', v_n using errcode = '42501';
+  end if;
+  if v_n = 0 then raise exception 'Akun admin tidak ditemukan.' using errcode = '42501'; end if;
+  select a.nama, a.username, a.is_active, a.divisi into nama, username, v_aktif, v_divisi
+    from public.admins a where a.username = p_aktor->>'admin';
+  if v_aktif is not true then raise exception 'Akun admin tidak aktif.' using errcode = '42501'; end if;
+  if v_divisi is distinct from 'admin' then
+    raise exception 'Hanya untuk Admin Produksi (akun ini berdivisi %).', coalesce(nullif(btrim(v_divisi), ''), 'kosong') using errcode = '42501';
+  end if;
   if coalesce(btrim(nama), '') = '' then nama := username; end if;
 end $$;
 
@@ -185,7 +214,7 @@ end $$;
 -- STABLE: PostgreSQL menolak INSERT/UPDATE/DELETE yang ditulis langsung di fungsi stable -> tanpa tulis SELAMA pratinjau hanya
 -- memanggil fungsi STABLE/IMMUTABLE (_pks_aktor, _pks_cek, _pks_jejak; fungsi VOLATILE yang dipanggil tetap bisa menulis -
 -- pasca-cek memeriksa volatilitas ketiganya). Tanpa kunci (angka bisa berubah
--- sebelum tandai dijalankan; itulah gunanya p_timer_diharapkan). Hasil:
+-- sebelum tandai dijalankan; itulah gunanya p_timer_ids_diharapkan). Hasil:
 --   {hasil: 'akan_ditandai' | 'sudah_ditandai' | 'tercakup_seluruh_proses', status_dipakai, status_aktif, jejak,
 --    timer_jalan, pekerja_terdampak, timer_ids, pekerja_ids, tercakup_seluruh_proses, panel, proyek, wo_number}
 create or replace function public.pratinjau_tandai_komponen(p_aktor jsonb, p_panel_id bigint, p_kode text, p_proses text)
@@ -214,7 +243,7 @@ begin
     -- timer hanya ditutup bila tanda BARU dibuat; sudah/tercakup = 0 yang akan ditutup
     'timer_jalan', case when v_hasil = 'akan_ditandai' then v_n else 0 end,
     'pekerja_terdampak', case when v_hasil = 'akan_ditandai' then v_pk else 0 end,
-    -- (peninjau SARAN 3) rincian utk ditampilkan UI sebelum konfirmasi; guard tandai TETAP berbasis jumlah (lihat desain)
+    -- timer_ids = daftar yang WAJIB dikirim balik ke tandai (p_timer_ids_diharapkan); pekerja_ids utk ditampilkan UI
     'timer_ids', to_jsonb(case when v_hasil = 'akan_ditandai' then v_ids else '{}'::bigint[] end),
     'pekerja_ids', to_jsonb(case when v_hasil = 'akan_ditandai' then v_pids else '{}'::bigint[] end),
     'tercakup_seluruh_proses', v_semua.id is not null,
@@ -222,21 +251,32 @@ begin
 end $$;
 
 -- ── RPC 1: tandai satu kode tidak diperlukan / tidak dipakai (Detail Progress) ─────────────────────
--- (24 Des 2026) tanda tangan lama (6 argumen, draf 21-23 Des) dibuang bila pernah terpasang di lingkungan uji -> tidak ada overload.
+-- (24 Des 2026) tanda tangan draf lama (6 argumen; 7 argumen dgn p_timer_diharapkan int) dibuang bila pernah terpasang di
+-- lingkungan uji -> tidak ada overload.
 drop function if exists public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text);
+drop function if exists public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, int);
 create or replace function public.tandai_komponen_tidak_diperlukan(p_aktor jsonb, p_panel_id bigint, p_kode text, p_proses text,
-  p_alasan text, p_catatan text default null, p_timer_diharapkan int default null)
+  p_alasan text, p_catatan text default null, p_timer_ids_diharapkan bigint[] default null)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '1s' as $$
-declare a record; c record; v_j jsonb; v_timer bigint[]; v_ada record; v_status text; v_id bigint; v_obj text; v_n int; v_pk int;
+declare a record; c record; v_j jsonb; v_timer bigint[]; v_ada record; v_status text; v_id bigint; v_obj text; v_luar bigint[]; v_pk int;
 begin
   select * into a from public._pks_aktor(p_aktor);
   if coalesce(length(btrim(p_alasan)), 0) not between 5 and 500 then raise exception 'Alasan wajib 5-500 huruf.' using errcode = '22023'; end if;
   if length(coalesce(p_catatan, '')) > 2000 then raise exception 'Catatan maksimal 2000 huruf.' using errcode = '22023'; end if;
-  -- guard P1: '*' wajib membawa jumlah timer hasil pratinjau
-  if p_kode = '*' and p_timer_diharapkan is null then
-    raise exception 'Tanda seluruh proses wajib menyertakan jumlah timer berjalan dari pratinjau (p_timer_diharapkan).' using errcode = '22023';
+  -- guard P1 (berbasis id): '*' wajib membawa daftar timer_ids hasil pratinjau ('{}' = pratinjau tanpa timer, sah)
+  if p_kode = '*' and p_timer_ids_diharapkan is null then
+    raise exception 'Tanda seluruh proses wajib menyertakan daftar timer berjalan dari pratinjau (p_timer_ids_diharapkan, boleh kosong).' using errcode = '22023';
   end if;
-  if p_timer_diharapkan < 0 then raise exception 'p_timer_diharapkan tidak boleh negatif.' using errcode = '22023'; end if;
+  -- null di dalam daftar membuat "id = any(daftar)" bernilai null (bukan false) -> timer di luar daftar bisa lolos; tolak.
+  if cardinality(p_timer_ids_diharapkan) > 1000 then
+    raise exception 'Daftar timer dari pratinjau terlalu panjang (maks 1000).' using errcode = '22023';
+  end if;
+  if array_ndims(p_timer_ids_diharapkan) > 1 then
+    raise exception 'Daftar timer dari pratinjau harus satu dimensi.' using errcode = '22023';
+  end if;
+  if array_position(p_timer_ids_diharapkan, null) is not null then
+    raise exception 'Daftar timer dari pratinjau tidak boleh memuat nilai kosong.' using errcode = '22023';
+  end if;
   select * into c from public._pks_cek(p_panel_id, p_kode, p_proses, false);
   perform public._pks_kunci(p_panel_id, '*', p_proses);
   v_obj := case when p_kode = '*' then 'seluruh proses ' || p_proses else p_kode || ' ' || p_proses end;
@@ -255,22 +295,28 @@ begin
     end if;
   end if;
 
-  -- guard P1: hitung timer jalan SETELAH kunci dipegang; lebih banyak dari yang dilihat admin di pratinjau -> tolak, tanpa tulis
+  -- guard P1: SETELAH kunci dipegang, timer berjalan yang TIDAK ada di daftar pratinjau -> tolak, tanpa tulis. Timer di daftar
+  -- yang sudah berhenti sendiri boleh (tidak ikut ditutup).
   --   (filter SAMA PERSIS dgn _pks_tutup_timer & pratinjau_tandai_komponen - ubah ketiganya bersamaan)
-  select count(*)::int, count(distinct k.pekerja_id)::int into v_n, v_pk from public.fcs_timer_kerja k
-   where k.panel_id = p_panel_id and (p_kode = '*' or k.kode_komponen = p_kode) and k.proses = p_proses and k.selesai is null;
-  if p_timer_diharapkan is not null and v_n > p_timer_diharapkan then
-    raise exception 'Ada % timer berjalan (% pekerja) untuk %, lebih banyak dari % yang dikonfirmasi di pratinjau. Tidak ada yang diubah - buka pratinjau lagi.',
-      v_n, v_pk, v_obj, p_timer_diharapkan using errcode = '55000'; -- bukan 40001 (serialization_failure bisa diulang otomatis oleh klien/pooler)
+  if p_timer_ids_diharapkan is not null then
+    select coalesce(array_agg(k.id order by k.id), '{}'), count(distinct k.pekerja_id)::int into v_luar, v_pk from public.fcs_timer_kerja k
+     where k.panel_id = p_panel_id and (p_kode = '*' or k.kode_komponen = p_kode) and k.proses = p_proses and k.selesai is null
+       and not (k.id = any(p_timer_ids_diharapkan));
+    if cardinality(v_luar) > 0 then
+      raise exception 'Ada % timer berjalan (% pekerja) untuk % yang tidak ada di pratinjau (id: %). Tidak ada yang diubah - buka pratinjau lagi.',
+        cardinality(v_luar), v_pk, v_obj, left(array_to_string(v_luar, ', '), 200)
+        using errcode = '55000'; -- bukan 40001 (serialization_failure bisa diulang otomatis oleh klien/pooler)
+    end if;
   end if;
 
   v_j := public._pks_jejak(p_panel_id, p_kode, p_proses);
   v_timer := public._pks_tutup_timer(p_panel_id, p_kode, p_proses); -- hanya saat tanda BARU dibuat
-  -- timer yang dimulai operator di antara hitungan & update (kunci advisory tidak menahan operator): periksa ulang
-  -- hasil nyata; raise membatalkan update timer di atas -> tetap tanpa tulis.
-  if p_timer_diharapkan is not null and cardinality(v_timer) > p_timer_diharapkan then
-    raise exception 'Timer berjalan bertambah saat menyimpan (% > % dari pratinjau). Tidak ada yang diubah - buka pratinjau lagi.',
-      cardinality(v_timer), p_timer_diharapkan using errcode = '55000'; -- bukan 40001 (serialization_failure bisa diulang otomatis oleh klien/pooler)
+  -- timer yang dimulai operator di antara pemeriksaan & update (kunci advisory tidak menahan operator): yang BENAR-BENAR
+  -- ditutup harus subset daftar pratinjau; raise membatalkan update timer di atas -> tetap tanpa tulis.
+  if p_timer_ids_diharapkan is not null and not (v_timer <@ p_timer_ids_diharapkan) then
+    raise exception 'Timer berjalan bertambah saat menyimpan (id di luar pratinjau: %). Tidak ada yang diubah - buka pratinjau lagi.',
+      left(array_to_string(array(select unnest(v_timer) except select unnest(p_timer_ids_diharapkan)), ', '), 200)
+      using errcode = '55000'; -- bukan 40001 (serialization_failure bisa diulang otomatis oleh klien/pooler)
   end if;
 
   v_status := case when (v_j->>'ada_jejak')::boolean then 'tidak_diperlukan' else 'tidak_dipakai' end;
@@ -287,7 +333,7 @@ begin
                  v_j->>'ada_timer', cardinality(v_timer), btrim(p_alasan)),
           'wo', 'Detail Progres', c.panel_nama, c.proyek, c.wo_number);
   return jsonb_build_object('hasil', 'ditandai', 'id', v_id, 'status', v_status, 'jejak', v_j, 'timer_dihentikan', to_jsonb(v_timer),
-                            'timer_diharapkan', p_timer_diharapkan);
+                            'timer_ids_diharapkan', to_jsonb(p_timer_ids_diharapkan));
 end $$;
 
 -- ── RPC 2: batalkan tanda aktif (riwayat tetap; timer yang dihentikan TIDAK dijalankan ulang) ──────
@@ -453,10 +499,10 @@ revoke all on function public._pks_aktor(jsonb), public._pks_kode_resmi(text), p
   from public, anon, authenticated;
 -- RPC yang dipanggil aplikasi admin (anon key): revoke public + grant anon, authenticated (pola repo)
 revoke all on function public.pratinjau_tandai_komponen(jsonb, bigint, text, text),
-  public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, int), public.batalkan_tanda_komponen(jsonb, bigint, text, text, text),
+  public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, bigint[]), public.batalkan_tanda_komponen(jsonb, bigint, text, text, text),
   public.atur_daftar_busbar(jsonb, jsonb, text), public.konfirmasi_daftar_busbar(jsonb, bigint, text) from public;
 grant execute on function public.pratinjau_tandai_komponen(jsonb, bigint, text, text),
-  public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, int), public.batalkan_tanda_komponen(jsonb, bigint, text, text, text),
+  public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, bigint[]), public.batalkan_tanda_komponen(jsonb, bigint, text, text, text),
   public.atur_daftar_busbar(jsonb, jsonb, text), public.konfirmasi_daftar_busbar(jsonb, bigint, text) to anon, authenticated;
 
 -- ── pasca-cek dalam transaksi yang sama (peninjau S5): gagal -> seluruh berkas batal ─────────────────
@@ -466,7 +512,7 @@ begin
   select count(*) into v_n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.proname in ('pratinjau_tandai_komponen', 'tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar',
          'konfirmasi_daftar_busbar', '_pks_aktor', '_pks_kode_resmi', '_pks_boleh_semua', '_pks_cek', '_pks_jejak', '_pks_kunci', '_pks_tutup_timer');
-  -- 12 = 5 RPC + 7 helper; overload (mis. tandai versi 6 argumen yang tertinggal) membuat angka > 12
+  -- 12 = 5 RPC + 7 helper; overload (mis. tandai versi 6 argumen / 7 argumen int yang tertinggal) membuat angka > 12
   if v_n <> 12 then raise exception 'Pasca-cek: % fungsi (harus 12) - ada overload/nama ganda/hilang, transaksi dibatalkan.', v_n; end if;
   select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.proname like '\_pks\_%'
@@ -488,14 +534,38 @@ begin
      and not coalesce(p.proconfig @> array['lock_timeout=1s'], false);
   if v_salah is not null then raise exception 'Pasca-cek: RPC tulis tanpa lock_timeout=1s: %', v_salah; end if;
   if exists (select 1 from pg_proc where oid = to_regprocedure('public.pratinjau_tandai_komponen(jsonb, bigint, text, text)') and provolatile <> 's')
-     or to_regprocedure('public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, integer)') is null then
-    raise exception 'Pasca-cek: pratinjau bukan STABLE / tandai tanpa p_timer_diharapkan.';
+     or to_regprocedure('public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, bigint[])') is null then
+    raise exception 'Pasca-cek: pratinjau bukan STABLE / tandai tanpa p_timer_ids_diharapkan bigint[].';
   end if;
   -- (peninjau SARAN 2) helper yang dipanggil pratinjau harus STABLE/IMMUTABLE (fungsi volatile bisa menulis meski pemanggil stable)
   select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.proname in ('_pks_aktor', '_pks_cek', '_pks_jejak', '_pks_kode_resmi', '_pks_boleh_semua', '_angka_progres')
      and p.provolatile not in ('s', 'i');
   if v_salah is not null then raise exception 'Pasca-cek: fungsi yang dipanggil pratinjau bukan STABLE/IMMUTABLE: %', v_salah; end if;
+  -- (24 Des 2026) _pks_aktor fail-closed - uji FUNGSIONAL tanpa tulis (bukan cocok teks): akun tak dikenal & akun yang tidak
+  -- lolos syarat (bila ada di data; username diambil lewat subquery, tidak ditulis di berkas) WAJIB ditolak 42501.
+  begin
+    perform public._pks_aktor('{"admin":"__tidak_ada_pks_24des__"}'::jsonb);
+    raise exception 'Pasca-cek: _pks_aktor tidak menolak akun tak dikenal.';
+  exception when sqlstate '42501' then null;
+  end;
+  -- filter SAMA dgn subquery di bawah (username null/kosong -> _pks_aktor 28000, bukan 42501)
+  if exists (select 1 from public.admins where (is_active is not true or divisi is distinct from 'admin') and nullif(btrim(username), '') is not null) then
+    begin
+      perform public._pks_aktor(jsonb_build_object('admin', (select a.username from public.admins a
+        where (a.is_active is not true or a.divisi is distinct from 'admin') and nullif(btrim(a.username), '') is not null limit 1)));
+      raise exception 'Pasca-cek: _pks_aktor tidak menolak akun tidak aktif / bukan divisi admin.';
+    exception when sqlstate '42501' then null;
+    end;
+  end if;
+  -- (peninjau SARAN 7) PUBLIC tidak memegang EXECUTE pada 5 RPC (hanya anon/authenticated lewat grant)
+  select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname in ('pratinjau_tandai_komponen', 'tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar', 'konfirmasi_daftar_busbar')
+     and exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x where x.grantee = 0 and x.privilege_type = 'EXECUTE');
+  if v_salah is not null then raise exception 'Pasca-cek: PUBLIC masih punya EXECUTE: %', v_salah; end if;
 end $$;
+
+-- (peninjau SARAN 5) tanda tangan tandai berubah -> minta PostgREST memuat ulang cache skema (aman bila sudah otomatis)
+notify pgrst, 'reload schema';
 
 commit;

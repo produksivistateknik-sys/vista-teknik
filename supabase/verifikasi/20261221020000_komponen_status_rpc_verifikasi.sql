@@ -30,12 +30,26 @@ group by 1, 2 order by jalan desc limit 20;
 select max((select count(*) from jsonb_object_keys(checklist::jsonb))) as key_maks
 from public.panels where deleted_at is null and jsonb_typeof(checklist::jsonb) = 'object';
 
+-- (0c) PRA-CEK WAJIB sebelum migrasi RPC (24 Des 2026, _pks_aktor fail-closed). Username tidak ditampilkan.
+--      Harapan: admin_lolos >= 1; username_ganda = 0; ganda_beda_huruf = 0; aktif_divisi_kosong_atau_beda = 0.
+--      aktif_divisi_kosong_atau_beda > 0 = akun yang BISA login sbg admin (Login.tsx: divisi kosong = admin) tetapi DITOLAK
+--      RPC ini -> putuskan dulu (isi divisi 'admin' atau terima). Akun is_active bukan true memang tidak bisa login
+--      (verify_admin_login hanya is_active = true) -> tidak terdampak, tidak dihitung.
+select count(*) filter (where is_active is true and divisi = 'admin') as admin_lolos,
+       count(*) filter (where is_active is true and divisi is distinct from 'admin'
+                          and (nullif(btrim(divisi), '') is null or lower(btrim(divisi)) = 'admin')) as aktif_divisi_kosong_atau_beda,
+       (select count(*) from (select username from public.admins group by username having count(*) > 1) g) as username_ganda,
+       (select count(*) from (select lower(btrim(username)) from public.admins group by 1 having count(*) > 1) g) as ganda_beda_huruf
+from public.admins;
+-- sebaran divisi akun aktif (harap hanya 'admin' persis + divisi non-admin yang disengaja, mis. engineering/hrga)
+select coalesce(divisi, '(null)') as divisi, length(divisi) as panjang, count(*) from public.admins where is_active is true group by 1, 2 order by 1;
+
 -- (1) Fungsi ada, SECURITY DEFINER, search_path=pg_catalog, public, hak EXECUTE.
 --     Harapan: 12 baris (lebih = overload, mis. tandai versi 6 argumen tertinggal).
 --     5 RPC (pratinjau/tandai/batalkan/atur/konfirmasi): anon_exec = true, public_exec = false, prosecdef = true.
 --     7 helper (_pks_*): anon_exec = false, auth_exec = false, public_exec = false, prosecdef = false (SECURITY INVOKER).
 --     proconfig: 4 RPC tulis tampil sbg {"search_path=pg_catalog, public",lock_timeout=1s}; pratinjau & helper sbg {"search_path=pg_catalog, public"}.
---     volatil: pratinjau = s (STABLE, tidak bisa menulis); tandai memuat argumen terakhir p_timer_diharapkan integer.
+--     volatil: pratinjau = s (STABLE, tidak bisa menulis); tandai memuat argumen terakhir p_timer_ids_diharapkan bigint[].
 select p.oid::regprocedure as fungsi, p.prosecdef, p.proconfig, p.provolatile as volatil,
        has_function_privilege('anon', p.oid, 'EXECUTE')          as anon_exec,
        has_function_privilege('authenticated', p.oid, 'EXECUTE') as auth_exec,
@@ -59,8 +73,7 @@ select to_regprocedure('public._angka_progres(text)') as angka_progres,
                and conname = 'panel_komponen_status_semua_proses' and convalidated) as check_semua_proses,
        (select provolatile from pg_proc where oid = to_regprocedure('public._angka_progres(text)')) as volatil_angka_progres; -- harap i/s
 
--- (3) Ada akun admin aktif divisi admin (syarat _pks_aktor). Harapan: >= 1. Username tidak ditampilkan.
-select count(*) as admin_aktif from public.admins where coalesce(is_active, true) and coalesce(divisi, 'admin') = 'admin';
+-- (3) Syarat _pks_aktor FAIL-CLOSED: ulangi blok (0c) SETELAH migrasi - angkanya harus sama dgn sebelum (migrasi tidak mengubah admins).
 
 -- (4) Fungsi baca kode resmi (immutable, tanpa tulis). Harapan: 9 kode.
 --     (fungsi ini dicabut dari anon - jalankan sebagai pemilik di SQL Editor)
@@ -106,12 +119,12 @@ select has_schema_privilege('anon', 'public', 'CREATE') as anon_create, has_sche
 
 -- (9) PRATINJAU guard P1 (baca saja; pratinjau_tandai_komponen STABLE - PostgreSQL menolak tulisan di dalamnya).
 --     Isi username admin aktif SENDIRI di tempat <USERNAME_ADMIN> (jangan simpan username di berkas ini).
---     Harapan: hasil 'akan_ditandai' (tabel kosong), timer_jalan & pekerja_terdampak = angka blok (9b) utk panel/proses yang sama,
+--     Harapan: hasil 'akan_ditandai' (tabel kosong), timer_ids/timer_jalan/pekerja_terdampak = blok (9b) utk panel/proses yang sama,
 --     status_dipakai 'tidak_diperlukan' bila jejak.ada_jejak true.
 -- select x.proses, public.pratinjau_tandai_komponen('{"admin":"<USERNAME_ADMIN>"}'::jsonb, 634, '*', x.proses) as pratinjau
 -- from (values ('BUSBAR'), ('WIRING CONTROL'), ('WIRING POWER')) x(proses);
 -- (9b) pembanding langsung (filter = _pks_tutup_timer): timer jalan & pekerja per proses panel 634.
-select proses, count(*) as timer_jalan, count(distinct pekerja_id) as pekerja
+select proses, count(*) as timer_jalan, count(distinct pekerja_id) as pekerja, array_agg(id order by id) as timer_ids
 from public.fcs_timer_kerja where panel_id = 634 and selesai is null and proses in ('BUSBAR', 'WIRING CONTROL', 'WIRING POWER')
 group by proses order by proses;
 
