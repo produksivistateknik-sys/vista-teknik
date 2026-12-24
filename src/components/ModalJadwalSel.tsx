@@ -670,8 +670,11 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
                               style={{marginLeft:4,border:"1px solid #93c5fd",background:"#eff6ff",color:"#1d4ed8",borderRadius:4,fontSize:9,fontWeight:700,padding:"1px 6px",cursor:"pointer"}}>Aktifkan di sini</button>}</span>;
                         }
                         const bobotLabelKomp=isWiringProsesLabel?` · ${WIRING_BOBOT_LABEL[rawRow?.bobot_komponen?.[k]||"MEDIUM"]}`:"";
-                        return <span key={k} onClick={bisaPilihPindah?()=>toggleSelectForMove(e.wp,k):undefined} title={bisaPilihPindah?(isKompDone?"Sudah selesai · Klik buat pilih/batal pilih buat dipindah":"Klik buat pilih/batal pilih buat dipindah"):(isKompDone?"Sudah selesai":undefined)}
-                          style={{background:isSelMove?pc:pc+"18",color:isSelMove?"#fff":pc,border:`1px solid ${isSelMove?pc:pc+"33"}`,borderRadius:4,padding:"2px 8px",fontSize:10,fontWeight:600,cursor:bisaPilihPindah?"pointer":"default"}}>{statusIconKomp}{item?.nama?`${k} - ${item.nama}`:k} {labelQtyPct}{bobotLabelKomp}</span>;
+                        // (A1.3, 24 Des 2026) kode bertanda tidak diperlukan / '*' tidak bisa dipilih utk dipindah (CLAUDE.md B.3b) & berlabel.
+                        const tdkKomp=kodeDikecualikan(rawRow?.panel_id??rawRow?.panelId,rawRow?.proses||"",k);
+                        const bisaPilihKomp=bisaPilihPindah&&!tdkKomp;
+                        return <span key={k} onClick={bisaPilihKomp?()=>toggleSelectForMove(e.wp,k):undefined} title={bisaPilihKomp?(isKompDone?"Sudah selesai · Klik buat pilih/batal pilih buat dipindah":"Klik buat pilih/batal pilih buat dipindah"):(isKompDone?"Sudah selesai":undefined)}
+                          style={{background:isSelMove?pc:pc+"18",color:isSelMove?"#fff":pc,border:`1px solid ${isSelMove?pc:pc+"33"}`,borderRadius:4,padding:"2px 8px",fontSize:10,fontWeight:600,cursor:bisaPilihKomp?"pointer":"default"}}>{statusIconKomp}{item?.nama?`${k} - ${item.nama}`:k} {labelQtyPct}{bobotLabelKomp}{tdkKomp?" · tidak diperlukan":""}</span>;
                       })}
                     </div>
                   </div>
@@ -887,8 +890,9 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
                     const isDoneBModal=pctBModal>=100;
                     const statusIconBModal=isDoneBModal?"✓ ":pctBModal>0?"● ":"";
                     return(
-                      <button key={b} onClick={()=>setBusbarSel((p:string[])=>isSel?p.filter((x:string)=>x!==b):[...p,b])}
-                        style={{padding:"5px 12px",borderRadius:6,cursor:"pointer",fontSize:11,fontWeight:700,
+                      // (A1.3) aria-pressed = status terpilih utk pembaca layar; nowrap: label tambahan tidak membungkus jadi 2 baris (360px)
+                      <button key={b} aria-pressed={isSel} onClick={()=>setBusbarSel((p:string[])=>isSel?p.filter((x:string)=>x!==b):[...p,b])}
+                        style={{padding:"5px 12px",borderRadius:6,cursor:"pointer",fontSize:11,fontWeight:700,whiteSpace:"nowrap",
                           border:`1.5px solid ${isSel?bc:"#e2e8f0"}`,
                           background:isSel?bc+"18":"#fff",color:isSel?bc:"#64748b"}}>
                         {statusIconBModal}{b} ({pctBModal}%){kodeDikecualikan(pidBB,"BUSBAR",b)?" · tidak diperlukan":""}

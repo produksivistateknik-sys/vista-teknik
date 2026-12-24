@@ -1,12 +1,19 @@
-// UJI GERBANG SISI BACA A1.2 (dev-only, tidak masuk bundel aplikasi). 24 Des 2026.
-// Pakai: node scripts/uji-gerbang-baca-a12.mjs   (basis pembanding: HEAD; ganti dgn UJI_BASIS=<ref>)
+// UJI GERBANG SISI BACA A1.2 + PERBAIKAN A1.3 (dev-only, tidak masuk bundel aplikasi). 24 Des 2026.
+// Pakai: node scripts/uji-gerbang-baca-a12.mjs [basis]
+//   basis (argumen / env UJI_BASIS) - DEFAULT = COMMIT INDUK dari perubahan yang diuji (A1.3, temuan regresi-penguji 1a):
+//   src punya perubahan belum di-commit -> HEAD; src bersih -> HEAD~1 (induk commit terakhir). Basis dicetak di awal.
+//   Contoh pembanding sebelum A1.2: node scripts/uji-gerbang-baca-a12.mjs 49031c1
 // Tanpa jaringan, tanpa kunci: supabase di-stub. Membundel versi LAMA (git archive basis) & BARU (working tree) dgn esbuild,
 // lalu memberi keduanya data tiruan yang SAMA (di memori, bukan DB):
 //   A. peta pengecualian KOSONG (= tabel panel_komponen_status kosong, keadaan produksi) -> keluaran IDENTIK lama vs baru:
-//      saringKomponenRelevan, rencanakanTempel (termasuk BUSBAR), statusTambahKomponen, jadwalLanjutanWiring, kodeJadwalAktif;
+//      saringKomponenRelevan, rencanakanTempel (termasuk BUSBAR), statusTambahKomponen, jadwalLanjutanWiring, kodeJadwalAktif,
+//      rencanakanPindahAccordion (WP & header BUSBAR), generator FCS (MemoryDb, view tanda kosong), dan isi useMemo Rencana Harian
+//      (allTasks, taskCountByDay) & Kartu Hari (dateTasks) yang DIAMBIL APA ADANYA dari berkas tiap versi (K5/K6);
 //      saringEntriDikecualikan mengembalikan array yang SAMA (referensi).
 //   B. peta berisi (WIRING CONTROL '*', BUSBAR per kode, BUSBAR '*') -> tiap fungsi menyaring dgn benar; panel/proses
 //      tanpa tanda tetap identik dgn versi lama.
+//   C. (A1.3) K1 generator membaca ulang tanda (peta global basi tidak dipakai; gagal baca = berhenti tanpa tulis);
+//      K2 tempel/pindah ke panel yang datanya tidak termuat; K4 header BUSBAR/chip WP accordion tidak memindah kode bertanda.
 import fs from 'node:fs'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
@@ -20,7 +27,9 @@ const cek = (syarat, pesan) => { if (syarat) lulus++; else { gagal++; if (gagal 
 const j = (x) => JSON.stringify(x)
 const sama = (a, b, pesan) => cek(j(a) === j(b), `${pesan}: ${j(a)?.slice(0, 300)} != ${j(b)?.slice(0, 300)}`)
 
-const basis = process.env.UJI_BASIS || 'HEAD'
+const adaUbahanSrc = execSync('git status --porcelain -- src', { cwd: AKAR }).toString().trim() !== ''
+const basis = process.argv[2] || process.env.UJI_BASIS || (adaUbahanSrc ? 'HEAD' : 'HEAD~1')
+console.log(`basis pembanding (versi LAMA): ${basis} = ${execSync(`git rev-parse --short ${basis}`, { cwd: AKAR }).toString().trim()}${process.argv[2] || process.env.UJI_BASIS ? '' : adaUbahanSrc ? ' (src belum di-commit -> induk = HEAD)' : ' (src bersih -> induk commit terakhir)'}`)
 const LAMA = path.join(CACHE, 'lama')
 fs.rmSync(LAMA, { recursive: true, force: true }); fs.mkdirSync(LAMA, { recursive: true })
 execSync(`git archive --format=tar ${basis} src | tar -x -C "${LAMA.replace(/\\/g, '/')}"`, { cwd: AKAR, shell: 'bash' })
@@ -36,15 +45,42 @@ const EKSPOR = [
   "export { saringKomponenRelevan, alasanKomponenDilewati } from './src/lib/relevansiJadwal.ts'",
   "export { rencanakanTempel } from './src/lib/tempelJadwal.ts'",
   "export { statusTambahKomponen } from './src/lib/tambahKomponen.ts'",
-  "export { jadwalLanjutanWiring } from './src/lib/isiSelJadwal.ts'",
+  "export { jadwalLanjutanWiring, entriesTanpaSelesai } from './src/lib/isiSelJadwal.ts'",
   "export { kodeJadwalAktif } from './src/lib/kodeJadwalAktif.ts'",
   "export { setGlobalProsesRelevan } from './src/lib/globalState.ts'",
-  "export { bangunPetaDikecualikan, setPetaDikecualikanGlobal } from './src/lib/kodeDikecualikan.ts'",
+  "export { bangunPetaDikecualikan, setPetaDikecualikanGlobal, petaDikecualikanGlobal } from './src/lib/kodeDikecualikan.ts'",
+  "export { susunPivot } from './src/lib/rawPivot.ts'",
+  "export { rencanakanPindahAccordion } from './src/lib/pindahAccordion.ts'",
+  "export { buatFcsService } from './src/services/fcsService.ts'",
+  "export { MemoryDb } from './src/lib/sandbox/memoryDb.ts'",
 ]
+// (A1.3, K5/K6) isi useMemo komponen diambil APA ADANYA dari berkas versi itu (tanpa refactor komponen) lalu dibungkus fungsi.
+function ambilMemo(teks, awal, akhir, berkas) {
+  const i = teks.indexOf(awal); if (i < 0) throw new Error(`${berkas}: penanda awal tidak ketemu: ${awal}`)
+  const sisa = teks.slice(i + awal.length), m = sisa.match(akhir); if (!m) throw new Error(`${berkas}: penanda akhir tidak ketemu: ${akhir}`)
+  return sisa.slice(0, m.index)
+}
+function modulKomponen(dir) {
+  const rh = fs.readFileSync(path.join(dir, 'src/components/RencanaHarian.tsx'), 'utf8').split('\r\n').join('\n')
+  const kh = fs.readFileSync(path.join(dir, 'src/components/KartuHari.tsx'), 'utf8').split('\r\n').join('\n')
+  const tugas = ambilMemo(rh, 'const allTasks=useMemo(()=>{', /\n {2}\},\[rawData,selDate,allPanelsFlat,wiringHariKerjaMap[^\]]*\]\);/, 'RencanaHarian allTasks')
+  const hitung = ambilMemo(rh, 'const taskCountByDay=useMemo(()=>{', /\n {2}\},\[days,rawData[^\]]*\]\);/, 'RencanaHarian taskCountByDay')
+  const kartu = ambilMemo(kh, 'const dateTasks=useMemo(()=>{', /\n {2}\},\[rawData,selDate[^\]]*\]\);/, 'KartuHari dateTasks')
+  return [
+    "import { PROSES_ORANG_RAW_GLOBAL } from './src/constants/panelTypes.ts'",
+    "import { hitungProyeksiWiring } from './src/services/fcsService.ts'",
+    "import { selesaiSebelumTanggal } from './src/lib/kodeJadwalAktif.ts'",
+    "import * as KD from './src/lib/kodeDikecualikan.ts'",
+    'const daftarBusbarAktif: any = (KD as any).daftarBusbarAktif, saringEntriDikecualikan: any = (KD as any).saringEntriDikecualikan, kodeDikecualikan: any = (KD as any).kodeDikecualikan',
+    'export function rhTugas(rawData: any[], selDate: string, allPanelsFlat: any[], wiringHariKerjaMap: any, versiDikecualikan: number): any {' + tugas + '\n}',
+    'export function rhHitung(days: string[], rawData: any[], versiDikecualikan: number): any {' + hitung + '\n}',
+    'export function khTugas(rawData: any[], selDate: string, versiDikecualikan: number): any { const PROSES_MARKER_ONLY = ["QC TEST", "PACKING"];' + kartu + '\n}',
+  ]
+}
 async function bundel(dir, nama, tambahan = []) {
   const keluar = path.join(CACHE, nama + '.mjs')
   await build({
-    stdin: { contents: [...EKSPOR, ...tambahan].join('\n'), resolveDir: dir, loader: 'ts' },
+    stdin: { contents: [...EKSPOR, ...modulKomponen(dir), ...tambahan].join('\n'), resolveDir: dir, loader: 'ts' },
     bundle: true, format: 'esm', platform: 'node', outfile: keluar, logLevel: 'error', plugins: [stubSupabase],
     define: { 'import.meta.env': '{}' },
   })
@@ -54,6 +90,7 @@ const L = await bundel(LAMA, 'lama')
 const B = await bundel(AKAR, 'baru', [
   "export { saringEntriDikecualikan } from './src/lib/kodeDikecualikan.ts'",
   "export { alasanTaruhKomponen } from './src/lib/relevansiJadwal.ts'",
+  "export { PESAN_GAGAL_MUAT_TANDA } from './src/services/fcsService.ts'",
 ])
 
 // ── data tiruan ──
@@ -215,6 +252,139 @@ const bertanda = (pid, pr) => (pid === 1000 && pr === 'WIRING CONTROL') || ((pid
   sama(B.saringEntriDikecualikan(es, 1001, 'BUSBAR'), [{ wp: 'BUSBAR', komponen: ['GROUND'] }], 'B3 saringEntri per kode')
   const esTok = [{ wp: 'X', komponen: ['__wiring_MEDIUM'] }]
   cek(B.saringEntriDikecualikan(esTok, 1001, 'BUSBAR') === esTok, 'B3 entri token saja tidak tersentuh')
+}
+
+// ── K5/K6: isi useMemo Rencana Harian & Kartu Hari (diambil apa adanya dari berkas) ──
+const tugasSemua = (M, rows) => HARI.map((d) => [d, M.rhTugas(rows, d, panels, {}, 0), M.khTugas(rows, d, 0)]).concat([['hitung', M.rhHitung(HARI, rows, 0)]])
+// data K5 (entri wp "BUSBAR" di schedule baris BUSBAR + busbar_schedule) & K6 (WIRING: beberapa entri WP sama, proyeksi lanjutan)
+const rawK = rawData.map((r) => r.proses === 'BUSBAR' && r.panel_id % 3 === 0 ? { ...r, schedule: { ...r.schedule, [HARI[2]]: [{ wp: 'BUSBAR', komponen: ['LINE', 'GROUND'] }] } } : r)
+  .map((r) => r.proses === 'WIRING CONTROL' && r.panel_id % 4 === 0 ? { ...r, schedule: { ...r.schedule, [HARI[1]]: [{ wp: 'WP1', komponen: ['FS.1'] }, { wp: 'WP1', komponen: ['FS.2', '__wiring_HARD'] }] } } : r)
+console.log('K5/K6. Rencana Harian (allTasks, taskCountByDay) & Kartu Hari (dateTasks) - peta kosong identik lama vs baru')
+B.setPetaDikecualikanGlobal(new Map())
+{
+  const a = tugasSemua(L, rawK), b = tugasSemua(B, rawK)
+  const n = a.reduce((s, x) => s + (Array.isArray(x[1]) ? x[1].length : 0), 0)
+  cek(n > 100, 'K5/K6 data cukup (tugas ' + n + ')')
+  cek(a.some((x) => Array.isArray(x[1]) && x[1].some((t) => t.isBusbar)) && a.some((x) => Array.isArray(x[1]) && x[1].some((t) => t.carriedOverFrom && /WIRING/.test(t.proses))), 'K5/K6 data memuat tugas BUSBAR & proyeksi WIRING')
+  for (let i = 0; i < a.length; i++) sama(a[i], b[i], 'K5/K6 peta kosong ' + a[i][0])
+}
+{
+  B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan(DITANDAI))
+  const tanpaTanda = rawK.filter((r) => !bertanda(Number(r.panel_id), r.proses))
+  const a = tugasSemua(L, tanpaTanda), b = tugasSemua(B, tanpaTanda)
+  for (let i = 0; i < a.length; i++) sama(a[i], b[i], 'K5/K6 peta berisi, baris tanpa tanda ' + a[i][0])
+  // baris bertanda: tidak ada tugas utk kode bertanda (WIRING CONTROL 1000 '*', BUSBAR 1001 LINE/NETRAL, BUSBAR 1002 '*')
+  for (const d of HARI) {
+    const t = B.rhTugas(rawK, d, panels, {}, 0), k = B.khTugas(rawK, d, 0)
+    for (const x of [...t, ...k]) {
+      const pid = Number(x.panelId)
+      cek(!(pid === 1000 && x.proses === 'WIRING CONTROL'), 'K5/K6 WC * 1000 tidak jadi tugas ' + d)
+      cek(!(pid === 1002 && x.proses === 'BUSBAR'), 'K5/K6 BUSBAR * 1002 tidak jadi tugas ' + d)
+      if (pid === 1001 && x.proses === 'BUSBAR') cek(!x.komponen.includes('LINE') && !x.komponen.includes('NETRAL'), 'K5/K6 1001 tanpa LINE/NETRAL ' + j(x.komponen))
+    }
+  }
+  B.setPetaDikecualikanGlobal(new Map())
+}
+
+// ── C. A1.3: K1 generator, K2 panel tidak termuat, K4 header BUSBAR / chip WP accordion ──
+console.log('C. A1.3 - K1 generator baca ulang tanda (fail-closed), K2, K4')
+const KODE_G = ['FS.1', 'FS.2', 'Pintu', 'Box Control']
+const PROSES_G = ['POTONG', 'STEL', 'WIRING CONTROL', 'WIRING POWER']
+function dbGen(M, view) {
+  const pnl = [1, 2, 3].map((i) => ({ id: i, wo_id: 10, nama: 'G' + i, tipe: 'FS', checklist: Object.fromEntries(KODE_G.map((k, n) => [k, { qty: 1 + ((i + n) % 2), progress: {} }])) }))
+  const bom = KODE_G.map((k, i) => ({ id: i + 1, tipe_panel: 'FS', kode_komponen: k, wp: i < 2 ? 'WP1' : 'WP2', nama: k }))
+  const rel = []; let id = 1
+  for (const k of KODE_G) for (const p of PROSES_G) if (!(k === 'Pintu' && p === 'STEL')) rel.push({ id: id++, kode_komponen: k, tipe_panel: 'FS', jenis_pekerjaan: p })
+  const pt = []; id = 1
+  // process time sengaja kosong: jalur kapasitas default (data tiruan dgn menit/pcs memenuhi kapasitas -> count 0, uji tidak bermakna)
+  const raw = [{ id: 900, wo_id: 10, panel_id: 3, panel: 'G3', proses: 'POTONG', schedule: { '2026-12-28': [{ wp: 'WP1', komponen: ['FS.1'] }] }, busbar_schedule: {} }]
+  return new M.MemoryDb({ work_orders: [{ id: 10, wo: 'W10', proyek: 'UJI', target: '2027-01-30' }], panels: pnl, raw_schedule: raw, bom_master: bom, bom_proses_relevan: rel,
+    fcs_process_time: pt, fcs_kapasitas_override: [], fcs_timer_kerja: [], activity_log: [], template_jadwal_wp: [], ...(view ? { v_komponen_dikecualikan_aktif: view } : {}) })
+}
+const normalRaw = (db) => db.baris('raw_schedule').map((r) => ({ p: r.panel_id, pr: r.proses, s: JSON.parse(JSON.stringify(r.schedule || {}, (k, v) => (k === 'createdAt' ? undefined : v))), b: r.busbar_schedule || {} }))
+  .sort((a, b) => a.p - b.p || a.pr.localeCompare(b.pr))
+async function jalanGen(M, view) {
+  const db = dbGen(M, view)
+  const logLama = console.log; console.log = () => {}
+  const r = await M.buatFcsService(db, { insert: async () => ({ success: true }) }).generateAndSaveToRawSchedule(10, '2026-12-28', '__force__uji', [1, 2, 3])
+  console.log = logLama
+  return { r, raw: normalRaw(db), db }
+}
+const VIEW_G = [{ status_id: 1, panel_id: 1, kode_komponen: '*', proses: 'WIRING CONTROL', status: 'tidak_diperlukan' }, { status_id: 2, panel_id: 2, kode_komponen: '*', proses: 'WIRING POWER', status: 'tidak_dipakai' }]
+{
+  // K1a: view tanda KOSONG -> generator identik dgn versi lama (yang tidak membaca tanda)
+  const lama = await jalanGen(L, []), baru = await jalanGen(B, [])
+  cek(lama.r.success && baru.r.success && lama.r.count > 0, 'K1a generator jalan ' + j(lama.r) + ' ' + j(baru.r))
+  sama(baru.r, lama.r, 'K1a hasil generator')
+  sama(baru.raw, lama.raw, 'K1a raw_schedule hasil generator identik')
+  // K1b: view tidak bisa dibaca -> BERHENTI, tanpa tulis apa pun
+  const errLama = console.error; console.error = () => {}
+  const gagalBaca = await jalanGen(B, undefined)
+  console.error = errLama
+  cek(!gagalBaca.r.success && gagalBaca.r.error === B.PESAN_GAGAL_MUAT_TANDA, 'K1b berhenti dgn pesan ' + j(gagalBaca.r))
+  sama(gagalBaca.raw, normalRaw(dbGen(B, undefined)), 'K1b raw_schedule tidak berubah')
+  cek(gagalBaca.db.baris('activity_log').length === 0, 'K1b tanpa activity_log')
+  // K1c: peta GLOBAL basi (kosong) tetapi tanda ada di DB -> generator memakai bacaan baru; peta global tidak diubah
+  B.setPetaDikecualikanGlobal(new Map())
+  const globalSebelum = B.petaDikecualikanGlobal()
+  const tg = await jalanGen(B, VIEW_G)
+  cek(tg.r.success, 'K1c generator jalan ' + j(tg.r))
+  cek(B.petaDikecualikanGlobal() === globalSebelum && globalSebelum.size === 0, 'K1c peta global tidak diubah')
+  const isi = (p, pr) => Object.values(tg.raw.find((x) => x.p === p && x.pr === pr)?.s || {}).flat().flatMap((e) => e.komponen || [])
+  cek(isi(1, 'WIRING CONTROL').length === 0, 'K1c panel 1 WIRING CONTROL * tidak dijadwalkan ' + j(isi(1, 'WIRING CONTROL')))
+  cek(isi(1, 'WIRING POWER').length > 0, 'K1c panel 1 WIRING POWER tetap dijadwalkan (estafet OK)')
+  cek(isi(2, 'WIRING POWER').length === 0 && isi(2, 'WIRING CONTROL').length > 0, 'K1c panel 2 hanya WIRING POWER yang tidak dijadwalkan')
+  sama(tg.raw.filter((x) => !/WIRING/.test(x.pr) || x.p === 3), lama.raw.filter((x) => !/WIRING/.test(x.pr) || x.p === 3), 'K1c proses lain & panel tanpa tanda identik dgn lama')
+}
+{
+  // K2: tempel ke baris WC panel 1000 ('*') saat data panel TIDAK termuat (panelById -> undefined)
+  B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan(DITANDAI))
+  const r = rawData.find((x) => x.panel_id === 1000 && x.proses === 'WIRING CONTROL')
+  const src = rawData.find((x) => x.proses === 'WIRING CONTROL' && x.panel_id !== 1000 && Object.keys(x.schedule).length)
+  const d0 = Object.keys(src.schedule)[0]
+  const ctxTak = { ...ctxTempel, panelById: (id) => (Number(id) === 1000 ? undefined : panelById(id)) }
+  const h = B.rencanakanTempel([{ rawId: src.id, date: d0, entries: src.schedule[d0], busbar: [] }], r.id, d0, ctxTak, { tanpaSaring: true })
+  cek(!h.batch[r.id], 'K2 tempel ke WC * (panel tak termuat) tidak menulis ' + j(h.batch[r.id])?.slice(0, 120))
+  cek(h.dilewati.length > 0 && h.dilewati.every((x) => x.alasan === 'tidak_diperlukan'), 'K2 tempel dilewati tidak_diperlukan')
+  // tanpa tanda + panel tak termuat -> identik dgn lama
+  B.setPetaDikecualikanGlobal(new Map())
+  sama(B.rencanakanTempel([{ rawId: src.id, date: d0, entries: src.schedule[d0], busbar: [] }], r.id, d0, ctxTak), L.rencanakanTempel([{ rawId: src.id, date: d0, entries: src.schedule[d0], busbar: [] }], r.id, d0, ctxTak), 'K2 tanpa tanda identik')
+}
+{
+  // K2/K4 accordion: header WP baris WIRING CONTROL 1000 & header BUSBAR 1001 (LINE bertanda)
+  const HARI2 = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']
+  const pA = { id: 1000, tipe: 'FS', checklist: { 'FS.1': { qty: 1, progress: {} }, 'FS.2': { qty: 1, progress: {} }, LINE: { qty: 1, progress: { BUSBAR: 10 } }, GROUND: { qty: 1, progress: { BUSBAR: 10 } } } }
+  const pB = { ...pA, id: 1001 }
+  const rows = [
+    { id: 1, panel_id: 1000, panel: 'A', proyek: 'X', proses: 'WIRING CONTROL', schedule: { [HARI2[0]]: [{ wp: 'WP1', komponen: ['FS.1', 'FS.2'] }] }, busbar_schedule: {}, bobot_komponen: {} },
+    { id: 2, panel_id: 1001, panel: 'B', proyek: 'X', proses: 'BUSBAR', schedule: {}, busbar_schedule: { [HARI2[0]]: ['LINE', 'GROUND'] } },
+  ]
+  const ctxAcc = (M, takTermuat) => {
+    const byId = new Map([[1000, pA], [1001, pB]])
+    const blok = M.susunPivot(rows, { panelById: byId, cfgTipe: () => ({ wps: [] }), wiringHariKerjaMap: {} })
+    return { rawData: rows, blokById: new Map(blok.map((b) => [b.panelId, b])), checklistPanel: (r) => byId.get(Number(r.panel_id))?.checklist,
+      entriesTanpaSelesai: (r, es) => M.entriesTanpaSelesai(r.proses, es, takTermuat ? undefined : byId.get(Number(r.panel_id))),
+      tanggalKeIdx: (d) => HARI2.indexOf(d), idxKeTanggal: (i) => HARI2[i], totalKolom: HARI2.length, timerBusbar: new Set(),
+      panelBaris: (r) => (takTermuat ? undefined : byId.get(Number(r.panel_id))), kapasitasPada: () => 1e9, hitungTerpakaiHari: () => 0 }
+  }
+  const kunciWP = 'g:1000:WP1|' + HARI2[0], kunciBB = 'g:1001:BUSBAR|' + HARI2[0]
+  const ringkas = (h) => ({ sel: h.sel.map((s) => ({ rawId: s.rawId, dari: s.dari, ke: s.ke, kode: s.kodeBusbar || (s.entries || []).flatMap((e) => e.komponen) })), dilewati: h.dilewati.map((d) => d.kode + ':' + d.alasan) })
+  // tanpa tanda: identik lama vs baru (panel termuat & tak termuat)
+  B.setPetaDikecualikanGlobal(new Map())
+  for (const tak of [false, true]) for (const k of [kunciWP, kunciBB]) sama(ringkas(B.rencanakanPindahAccordion([k], 1, ctxAcc(B, tak))), ringkas(L.rencanakanPindahAccordion([k], 1, ctxAcc(L, tak))), `K4 tanpa tanda ${k} tak=${tak}`)
+  const awal = ringkas(B.rencanakanPindahAccordion([kunciBB], 1, ctxAcc(B, false)))
+  sama(awal.sel.map((s) => s.kode), [['LINE', 'GROUND']], 'K4 kontrol: tanpa tanda LINE+GROUND ikut')
+  // dgn tanda
+  B.setPetaDikecualikanGlobal(B.bangunPetaDikecualikan([{ panel_id: 1000, kode_komponen: '*', proses: 'WIRING CONTROL' }, { panel_id: 1001, kode_komponen: 'LINE', proses: 'BUSBAR' }]))
+  const bb = ringkas(B.rencanakanPindahAccordion([kunciBB], 1, ctxAcc(B, false)))
+  sama(bb.sel.map((s) => s.kode), [['GROUND']], 'K4 header BUSBAR: kode bertanda (LINE) tidak ikut dipindah')
+  for (const tak of [false, true]) {
+    const wp = ringkas(B.rencanakanPindahAccordion([kunciWP], 1, ctxAcc(B, tak)))
+    cek(wp.sel.length === 0, `K2/K4 header WP WC * tidak memindah apa pun (panel tak termuat=${tak}) ` + j(wp))
+  }
+  const wpTak = ringkas(B.rencanakanPindahAccordion([kunciWP], 1, ctxAcc(B, true)))
+  cek(wpTak.dilewati.length === 2 && wpTak.dilewati.every((x) => x.endsWith(':tidak_diperlukan')), 'K2 accordion panel tak termuat: diberitahukan tidak_diperlukan ' + j(wpTak.dilewati))
+  B.setPetaDikecualikanGlobal(new Map())
 }
 
 console.log(`\n${lulus} lulus, ${gagal} gagal`)

@@ -33,20 +33,23 @@ export function alasanKomponenDilewati(kode: string, panel: { tipe?: string; che
   return isKomponenRelevant(kode, panel.tipe || '', proses) ? null : 'tidak_relevan'
 }
 
-// (A1.2) Pintu SEMUA jalur yang menaruh kode ke sel (tempel, pindah, tambah): tanda "tidak diperlukan" dulu (butuh panel.id;
-// tanpa id = tidak dicek), lalu aturan dasar alasanKomponenDilewati. Token '__' tidak pernah disaring.
-export function alasanTaruhKomponen(kode: string, panel: { id?: unknown; tipe?: string; checklist?: unknown } | undefined, proses: string): AlasanDilewati | null {
-  if (kode && !kode.startsWith('__') && panel?.id != null && kodeDikecualikan(panel.id, proses, kode)) return 'tidak_diperlukan'
+// (A1.2) Pintu SEMUA jalur yang menaruh kode ke sel (tempel, pindah, tambah): tanda "tidak diperlukan" dulu, lalu aturan dasar
+// alasanKomponenDilewati. Token '__' tidak pernah disaring.
+// (A1.3, 24 Des 2026, temuan K2) panelId = panel_id BARIS TUJUAN (pemanggil) - dipakai walau data panel tidak termuat (panel
+// undefined), supaya '*' WIRING tetap tertahan. Tanpa panelId -> panel.id (perilaku A1.2).
+export function alasanTaruhKomponen(kode: string, panel: { id?: unknown; tipe?: string; checklist?: unknown } | undefined, proses: string, panelId?: unknown): AlasanDilewati | null {
+  const pid = panelId ?? panel?.id
+  if (kode && !kode.startsWith('__') && pid != null && kodeDikecualikan(pid, proses, kode)) return 'tidak_diperlukan'
   return alasanKomponenDilewati(kode, panel, proses)
 }
 
 // Saring entri jadwal (bentuk {wp, komponen[], ...}) utk sel proses `proses` panel `panel`. Entri yang komponennya
 // habis disaring dibuang; token __wiring_ ikut entri yang masih punya komponen asli.
-export function saringKomponenRelevan(entries: any[], panel: { id?: unknown; tipe?: string; checklist?: any } | undefined, proses: string, opsi: { izinkanTidakRelevan?: boolean } = {}): { entri: any[]; dilewati: KomponenDilewati[] } {
+export function saringKomponenRelevan(entries: any[], panel: { id?: unknown; tipe?: string; checklist?: any } | undefined, proses: string, opsi: { izinkanTidakRelevan?: boolean; panelId?: unknown } = {}): { entri: any[]; dilewati: KomponenDilewati[] } {
   const dilewati: KomponenDilewati[] = []
   const entri = (entries || []).map((e: any) => {
     const komponen = (e.komponen || []).filter((k: string) => {
-      let a = alasanTaruhKomponen(k, panel, proses)
+      let a = alasanTaruhKomponen(k, panel, proses, opsi.panelId)
       if (a === 'tidak_relevan' && opsi.izinkanTidakRelevan) a = null
       if (a) dilewati.push({ kode: k, wp: e.wp, alasan: a })
       return !a

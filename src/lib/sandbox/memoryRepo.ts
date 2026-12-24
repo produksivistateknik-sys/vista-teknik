@@ -24,7 +24,11 @@ export async function muatSnapshotSandbox(): Promise<MemoryDb> {
   const bacaTemplate = bacaTabel('template_jadwal_wp', 'tipe_panel,proses,wp,hari', { urut: { kolom: 'tipe_panel', naik: true } })
     .then(rows => { Object.assign(SUMBER_TEMPLATE_SANDBOX, { sumber: rows.length ? 'tabel' : 'file', galat: rows.length ? undefined : 'tabel kosong' }); return rows.length ? rows : templateCadanganFile() })
     .catch((e: any) => { Object.assign(SUMBER_TEMPLATE_SANDBOX, { sumber: 'file', galat: String(e?.message || e) }); return templateCadanganFile() })
-  const [bom, relevan, template] = await Promise.all([bacaTabel('bom_master', '*', urutId), bacaTabel('bom_proses_relevan', '*', urutId), bacaTemplate])
+  // (A1.3, 24 Des 2026) tanda "tidak diperlukan" ikut disalin - generator FCS membacanya setiap penjalanan (fail-closed).
+  // Gagal disalin -> tabel tidak ada di salinan -> Simulasi FCS berhenti dgn pesan (sama dgn generator asli); bagian lain sandbox tetap jalan.
+  const bacaTanda = bacaTabel('v_komponen_dikecualikan_aktif', 'status_id,panel_id,kode_komponen,proses,status', { urut: { kolom: 'status_id', naik: true } })
+    .catch((e: unknown) => { console.error('[Sandbox] salinan tanda "tidak diperlukan" gagal dimuat:', e); return null })
+  const [bom, relevan, template, tanda] = await Promise.all([bacaTabel('bom_master', '*', urutId), bacaTabel('bom_proses_relevan', '*', urutId), bacaTemplate, bacaTanda])
   const [raw, panels, wo, pt, ov, timer, urutan, qty, notif, pekerja] = await Promise.all([
     bacaTabel('raw_schedule'), bacaTabel('panels'), bacaTabel('work_orders'), bacaTabel('fcs_process_time'),
     bacaTabel('fcs_kapasitas_override'), bacaTabel('fcs_timer_kerja'), bacaTabel('raw_schedule_panel_order'),
@@ -37,6 +41,7 @@ export async function muatSnapshotSandbox(): Promise<MemoryDb> {
     raw_schedule_panel_order: urutan, qty_change_log: qty, fcs_notifikasi: notif, pekerja,
     bom_master: bom, bom_proses_relevan: relevan, template_jadwal_wp: template,
     renhar: [], activity_log: [], // sandbox: rencana harian & log tidak disalin; tulis ke sini hanya di memori
+    ...(tanda ? { v_komponen_dikecualikan_aktif: tanda } : {}),
   })
 }
 

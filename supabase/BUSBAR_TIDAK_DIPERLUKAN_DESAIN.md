@@ -181,5 +181,7 @@ berubah - Edge Function punya salinan aturan tanda sendiri); tempel BUSBAR; `jad
 SUDAH terjadwal tidak dibuang (riwayat). Belum: isi renhar yang sudah dirilis & HP operator (Rilis B), baris skeleton tetap dibuat.
 Uji: `scripts/uji-gerbang-baca-a12.mjs` (peta kosong identik lama vs baru; peta berisi menyaring benar).
 
+**A1.3 (24 Des 2026) - perbaikan temuan A1.2:** (K1) generator FCS membaca ulang tanda (view `v_komponen_dikecualikan_aktif`, paginasi 1000) di awal SETIAP penjalanan ke peta lokal; gagal baca = generator BERHENTI tanpa menulis, pesan "Gagal memuat tanda ... Jadwal tidak dibuat." (fail-closed; Edge Function auto-geser tetap fail-open). Salinan Simulasi (sandbox) ikut menyalin view itu. (K2) tempel/pindah accordion mengecek tanda memakai panel_id baris tujuan walau data panel tidak termuat. (K4) chip komponen di ModalJadwalSel bertanda tidak bisa dipilih utk dipindah (berlabel "tidak diperlukan"); header BUSBAR accordion sudah tersaring lewat `kodeBusbarBisaDipindah` (A1) - kini diuji. K5/K6 hanya diverifikasi (identik dgn 49031c1 tanpa tanda). Uji: `node scripts/uji-gerbang-baca-a12.mjs [basis]` (default = commit induk).
+
 **Tahap berikutnya (belum):** `'*'` untuk PASANG KOMPONEN / QC TEST / PACKING; WIRING per kode; sisi tulis A3 (FCS generator,
 renhar, ModalJadwalSel, tempel); Rilis B vista-pekerja (kunci Mulai & kartu); deploy auto-geser & pengingat wiring.

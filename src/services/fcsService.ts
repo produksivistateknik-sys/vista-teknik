@@ -1,7 +1,8 @@
 import { supabase as supabaseAsli } from '../lib/supabase'
 import { ALL_PROSES } from '../constants/panelTypes'
 import { kebutuhanOrangWiring, WIRING_BOBOT_TABLE, getBusbarKomponen, prosesBerlakuUntukTipe } from '../lib/panelHelpers'
-import { kodeDikecualikan, daftarBusbarAktif } from '../lib/kodeDikecualikan'
+import { kodeDikecualikan, daftarBusbarAktif, bangunPetaDikecualikan, type PetaDikecualikan } from '../lib/kodeDikecualikan'
+import { bacaKomponenDikecualikan } from '../lib/muatKodeDikecualikan'
 import { activityLogService as activityLogServiceAsli } from './activityLogService'
 import { fetchAllPaged } from '../lib/fetchAllPaged'
 import { kodeJadwalAktif } from '../lib/kodeJadwalAktif'
@@ -51,6 +52,9 @@ export interface RebalanceShiftResult {
   keTanggal: string
   overflow: boolean
 }
+
+// (A1.3) pesan generator berhenti krn tanda "tidak diperlukan" gagal dibaca (ditampilkan pemanggil apa adanya)
+export const PESAN_GAGAL_MUAT_TANDA = 'Gagal memuat tanda "tidak diperlukan" - coba lagi. Jadwal tidak dibuat.'
 
 export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, activityLogService: { insert: (e: any) => Promise<any> } = activityLogServiceAsli) {
 
@@ -1262,6 +1266,18 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
         return { success: false, count: 0, error: '__ALREADY_EXISTS__' }
       }
 
+      // (A1.3, 24 Des 2026, keputusan user) tanda "tidak diperlukan" DIBACA ULANG setiap penjalanan (peta global App bisa basi:
+      // dimuat saat buka/tab aktif saja). Satu pembacaan semua baris aktif (paginasi .range 1000, lib/muatKodeDikecualikan) ke
+      // peta LOKAL - peta global App tidak diubah. FAIL-CLOSED: gagal dibaca -> generator BERHENTI sebelum menulis apa pun
+      // (Edge Function auto-geser tetap fail-open). Sumber = klien generator ini (sandbox: salinan di memori).
+      let petaTanda: PetaDikecualikan
+      try {
+        petaTanda = bangunPetaDikecualikan(await bacaKomponenDikecualikan(supabase))
+      } catch (errTanda: unknown) {
+        console.error('[FCS] gagal memuat tanda "tidak diperlukan" - generator dihentikan:', errTanda)
+        return { success: false, count: 0, error: PESAN_GAGAL_MUAT_TANDA }
+      }
+
       const tipeSet = [...new Set(panels.map((p: any) => p.tipe))]
 
       const bomRows = await bacaBomMaster('*', tipeSet)
@@ -1372,7 +1388,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
             ;(e.komponen || []).forEach((kode: string) => {
               // Jejak (digeserKe) itu histori read-only - gak dihitung kapasitas terpakai.
               if (e.digeserKe && e.digeserKe[kode]) return
-              if (kodeDikecualikan(row.panel_id, row.proses, kode)) return // (A1.2) bertanda tidak diperlukan / '*' - bukan beban
+              if (kodeDikecualikan(row.panel_id, row.proses, kode, petaTanda)) return // (A1.2) bertanda tidak diperlukan / '*' - bukan beban
               const p = (panels as any[]).find((pp: any) => pp.id === row.panel_id)
               const tipe = p ? p.tipe : tipeSet[0]
               const qtyKomp = p?.checklist?.[kode]?.qty || 0
@@ -1482,7 +1498,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
       // tetapi ditandai estafet OK supaya proses SESUDAHNYA (mis. WIRING POWER setelah WIRING CONTROL '*') tidak ikut tertahan.
       // Kode yang SUDAH terjadwal dibiarkan (riwayat; tampilan & beban sudah menyaringnya). Tanpa tanda = daftar yang sama.
       const buangDikecualikan = (panelId: number, proses: string, kodes: string[]) => kodes.filter((k) => {
-        if (!kodeDikecualikan(panelId, proses, k)) return true
+        if (!kodeDikecualikan(panelId, proses, k, petaTanda)) return true
         scheduledOk.add(panelId + '|' + k + '|' + proses)
         return false
       })
@@ -1762,7 +1778,7 @@ export function buatFcsService(supabase: typeof supabaseAsli = supabaseAsli, act
           const pas = penata.hariPasangAwal(tt)
           const rb = (barisP || []).find((r: any) => r.proses === 'BUSBAR')
           // (A1.2, 24 Des 2026) template BUSBAR hanya kode yang masih DIPAKAI (lib/kodeDikecualikan); '*' / semua bertanda -> tidak diisi.
-          const kodeBB = daftarBusbarAktif(getBusbarKomponen(panel.tipe), panel.id)
+          const kodeBB = daftarBusbarAktif(getBusbarKomponen(panel.tipe), panel.id, petaTanda)
           if (rb && pas && kodeBB.length > 0 && kosong(rb.busbar_schedule) && kosong(rb.schedule)) {
             const { error } = await supabase.from('raw_schedule').update({ busbar_schedule: { [pas.tanggal]: kodeBB } }).eq('id', rb.id)
             if (error) throw new Error(`simpan BUSBAR panel ${panel.nama}: ${error.message}`)

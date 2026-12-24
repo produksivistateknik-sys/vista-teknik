@@ -49,7 +49,7 @@ export function rencanakanTempel(sel: SelSalinan[], targetRawId: number, targetD
     const bersih = (cell.entries || []).map((e: any) => ({ wp: e.wp, komponen: (e.komponen || []).filter((k: string) => !e.digeserKe?.[k]) }))
       .filter((e: any) => e.komponen.some((k: string) => !k.startsWith('__')))
     const pid = Number(destRow.panel_id || destRow.panelId)
-    const h = saringKomponenRelevan(bersih, ctx.panelById(pid), destRow.proses, { izinkanTidakRelevan: opsi.tanpaSaring })
+    const h = saringKomponenRelevan(bersih, ctx.panelById(pid), destRow.proses, { izinkanTidakRelevan: opsi.tanpaSaring, panelId: pid }) // (A1.3 K2) tanda via panel_id tujuan
     const entri = h.entri
     h.dilewati.forEach(d => dilewati.push({ ...d, proses: destRow.proses, panelId: pid }))
     if (entri.length > 0) {

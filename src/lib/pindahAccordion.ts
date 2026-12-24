@@ -159,7 +159,8 @@ export function rencanakanPindahAccordion(kunciPilihan: string[], offset: number
         // "Tambahkan juga" (tanpaSaring) hanya meloloskan yang tidak relevan; tidak ada di panel / qty 0 tetap tertahan.
         const panelRow = ctx.panelBaris?.(row)
         const pilih = pilihSemua.filter((k: string) => {
-          let a = panelRow ? alasanTaruhKomponen(k, panelRow, row.proses) : null // (A1.2) termasuk tanda tidak diperlukan
+          // (A1.3 K2) tanda dicek via panel_id baris walau panelRow tidak termuat; aturan dasar tetap hanya bila panelRow ada (perilaku lama)
+          let a = alasanTaruhKomponen(k, panelRow, row.proses, Number(row.panel_id || row.panelId))
           if (a === 'tidak_relevan' && opsi.tanpaSaring) a = null
           if (a) dilewati.push({ rawId: row.id, panelId: Number(row.panel_id || row.panelId), proses: row.proses, wp: e.wp, kode: k, dari, alasan: a,
             grup: units.find(u => u.kode === k && u.wp === e.wp)?.grup || e.wp })
