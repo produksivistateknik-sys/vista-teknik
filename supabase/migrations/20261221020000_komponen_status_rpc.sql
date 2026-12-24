@@ -22,8 +22,8 @@
 --    admin melihat angkanya -> tandai_komponen_tidak_diperlukan(..., p_timer_diharapkan = angka pratinjau).
 --    '*' tanpa p_timer_diharapkan DITOLAK; jumlah timer jalan (dihitung setelah kunci dipegang) > p_timer_diharapkan
 --    DITOLAK tanpa menulis apa pun. Kode tunggal: p_timer_diharapkan boleh null (perilaku lama).
---  - (24 Des 2026, peninjau S8) keempat RPC tulis punya klausa fungsi lock_timeout = '3s': kunci advisory panel x
---    proses / baris yang ditahan admin lain > 3 dtk -> galat "lock timeout" (coba lagi), bukan menggantung.
+--  - (24 Des 2026, peninjau S8) keempat RPC tulis punya klausa fungsi lock_timeout = '1s' (user 24 Des: < statement_timeout anon 3 dtk): kunci advisory panel x
+--    proses / baris yang ditahan admin lain > 1 dtk -> galat "lock timeout" (coba lagi), bukan menggantung.
 --  - (24 Des 2026, peninjau S4) atur_daftar_busbar: panel_id ganda di satu daftar ditolak utuh sebelum diproses;
 --    maksimal 20 panel per panggilan.
 -- Hak akses: pola catatan_aktor (20261108010000) - p_aktor {"admin": username} dicocokkan ke tabel admins (aktif,
@@ -226,7 +226,7 @@ end $$;
 drop function if exists public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text);
 create or replace function public.tandai_komponen_tidak_diperlukan(p_aktor jsonb, p_panel_id bigint, p_kode text, p_proses text,
   p_alasan text, p_catatan text default null, p_timer_diharapkan int default null)
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '3s' as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '1s' as $$
 declare a record; c record; v_j jsonb; v_timer bigint[]; v_ada record; v_status text; v_id bigint; v_obj text; v_n int; v_pk int;
 begin
   select * into a from public._pks_aktor(p_aktor);
@@ -292,7 +292,7 @@ end $$;
 
 -- ── RPC 2: batalkan tanda aktif (riwayat tetap; timer yang dihentikan TIDAK dijalankan ulang) ──────
 create or replace function public.batalkan_tanda_komponen(p_aktor jsonb, p_panel_id bigint, p_kode text, p_proses text, p_alasan text)
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '3s' as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '1s' as $$
 declare a record; c record; v_ada record;
 begin
   select * into a from public._pks_aktor(p_aktor);
@@ -324,7 +324,7 @@ end $$;
 -- Atomik PER PANEL: satu kode ditolak -> seluruh perubahan panel itu tidak ditulis; panel lain tetap diproses.
 -- Hasil: [{"panel_id", "hasil": ok|ditolak|gagal, "dicabut", "dipasang", "tidak_berubah", "ditolak": [{kode, alasan}], "pesan"}]
 create or replace function public.atur_daftar_busbar(p_aktor jsonb, p_daftar jsonb, p_alasan text)
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '3s' as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '1s' as $$
 declare
   a record; c record; it jsonb; v_panel bigint; v_cabut text[]; v_pasang text[]; k text; v_j jsonb; v_ada record;
   v_dicabut text[]; v_dipasang text[]; v_tetap text[]; v_tolak jsonb; v_jejak jsonb; v_hasil jsonb := '[]'::jsonb;
@@ -423,7 +423,7 @@ end $$;
 
 -- ── RPC 4: konfirmasi daftar per panel x proses ────────────────────────────────────────────────────
 create or replace function public.konfirmasi_daftar_busbar(p_aktor jsonb, p_panel_id bigint, p_proses text default 'BUSBAR')
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '3s' as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public set lock_timeout = '1s' as $$
 declare a record; c record; v_waktu timestamptz; v_n int; v_semua boolean;
 begin
   select * into a from public._pks_aktor(p_aktor);
@@ -482,11 +482,11 @@ begin
    where n.nspname = 'public' and p.proname in ('pratinjau_tandai_komponen', 'tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar', 'konfirmasi_daftar_busbar')
      and (not p.prosecdef or not has_function_privilege('anon', p.oid, 'EXECUTE'));
   if v_salah is not null then raise exception 'Pasca-cek: RPC bukan SECURITY DEFINER / tanpa EXECUTE anon: %', v_salah; end if;
-  -- (peninjau S8) 4 RPC tulis: klausa lock_timeout=3s (di samping search_path); pratinjau = STABLE (dijamin tanpa tulis)
+  -- (peninjau S8) 4 RPC tulis: klausa lock_timeout=1s (di samping search_path); pratinjau = STABLE (dijamin tanpa tulis)
   select string_agg(p.proname, ', ') into v_salah from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.proname in ('tandai_komponen_tidak_diperlukan', 'batalkan_tanda_komponen', 'atur_daftar_busbar', 'konfirmasi_daftar_busbar')
-     and not coalesce(p.proconfig @> array['lock_timeout=3s'], false);
-  if v_salah is not null then raise exception 'Pasca-cek: RPC tulis tanpa lock_timeout=3s: %', v_salah; end if;
+     and not coalesce(p.proconfig @> array['lock_timeout=1s'], false);
+  if v_salah is not null then raise exception 'Pasca-cek: RPC tulis tanpa lock_timeout=1s: %', v_salah; end if;
   if exists (select 1 from pg_proc where oid = to_regprocedure('public.pratinjau_tandai_komponen(jsonb, bigint, text, text)') and provolatile <> 's')
      or to_regprocedure('public.tandai_komponen_tidak_diperlukan(jsonb, bigint, text, text, text, text, integer)') is null then
     raise exception 'Pasca-cek: pratinjau bukan STABLE / tandai tanpa p_timer_diharapkan.';

@@ -34,7 +34,7 @@ from public.panels where deleted_at is null and jsonb_typeof(checklist::jsonb) =
 --     Harapan: 12 baris (lebih = overload, mis. tandai versi 6 argumen tertinggal).
 --     5 RPC (pratinjau/tandai/batalkan/atur/konfirmasi): anon_exec = true, public_exec = false, prosecdef = true.
 --     7 helper (_pks_*): anon_exec = false, auth_exec = false, public_exec = false, prosecdef = false (SECURITY INVOKER).
---     proconfig: 4 RPC tulis tampil sbg {"search_path=pg_catalog, public",lock_timeout=3s}; pratinjau & helper sbg {"search_path=pg_catalog, public"}.
+--     proconfig: 4 RPC tulis tampil sbg {"search_path=pg_catalog, public",lock_timeout=1s}; pratinjau & helper sbg {"search_path=pg_catalog, public"}.
 --     volatil: pratinjau = s (STABLE, tidak bisa menulis); tandai memuat argumen terakhir p_timer_diharapkan integer.
 select p.oid::regprocedure as fungsi, p.prosecdef, p.proconfig, p.provolatile as volatil,
        has_function_privilege('anon', p.oid, 'EXECUTE')          as anon_exec,
