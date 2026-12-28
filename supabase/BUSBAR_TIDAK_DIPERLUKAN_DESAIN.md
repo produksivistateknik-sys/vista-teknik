@@ -187,5 +187,37 @@ Uji: `scripts/uji-gerbang-baca-a12.mjs` (peta kosong identik lama vs baru; peta 
 
 **A1.5 (28 Des 2026):** (1) Simpan qty: tanda dibaca di awal HANYA bila simpanan memuat jalur pembuat jadwal (qty dari 0 / naik); gagal = berhenti tanpa menulis (simpanan campuran turun+naik ikut berhenti seluruhnya). Simpanan yang hanya qty turun / jadi 0 tidak bergantung pada tanda (seperti sebelum A1.3); "lengkapi proses" di akhir membaca tanda sendiri dan bila gagal DILEWATI + dicatat activity_log "LENGKAPI PROSES JADWAL DILEWATI". (2) Pindahin: pilihan direset bila modal dibuka utk sel (baris+tanggal) lain dari sel asal pilihan (`pilihanPerluDireset`); saringan A1.4 tetap.
 
+**A1.6 (28 Des 2026):** `sinkronJadwalSetelahUbahQty` mengembalikan `lengkapiDilewati` + `panelNama` (langkah "lengkapi proses"
+dilewati karena tanda gagal dibaca); `savePanels`/`saveWOWithSplit` mengembalikan `{ peringatanJadwal }` (ganti tipe), ditampilkan
+pemanggil (ManajemenWO, WO Digital, `usePanelQtyEditor` setelah "Qty berhasil disimpan!"). Simpanan yang memuat jalur pembuat jadwal
+dan tanda gagal dibaca berhenti dengan pesan "qty tersimpan, jadwal belum disinkron" + cara memulihkan (`pesanSinkronTandaBerhenti`).
+Logika pembagian jalur & logActivity tidak diubah. Uji K2 memakai `nowIso` tetap.
+
+**A1.7 (28 Des 2026):** (1) regresi A1.6: dua `return` kosong di cabang "WO KOSONG DIPERTAHANKAN" (`saveWOWithSplit`) -> undefined
+-> TypeError di Edit WO; kini `return { peringatanJadwal }` (uji G: Edit WO normal, WO kosong + gambar / + permintaan / dihapus,
+ganti tipe, `savePanels`; uji mutasi menangkapnya). (2) teks pesan: nama panel (bukan id), "qty" sekali, ⏱ FCS hanya utk kode naik
+dari 0 yang belum pernah terjadwal + efek tambahan Generate ulang, kode lain diperiksa manual (modal sel tidak mengubah qty per sel);
+Edit WO Manajemen WO SATU alert gabungan dengan peringatan unik.
+
+**A1.8 (28 Des 2026, penutup):** (M1) modal ⏱ FCS membuka dengan SEMUA panel tercentang -> langkah pesan: tekan "Kosongkan", centang
+HANYA panel X, Generate; template hanya mengisi bila tipe panel punya template. (K1) kode naik dari 0: modal sel Raw Schedule disebut
+sebagai jalan yang efeknya paling kecil (bila baris proses sudah ada), ⏱ FCS sebagai alternatif. (K3) Edit WO di WO Digital SATU alert
+gabungan. (M2) dibuktikan uji G2: ganti tipe tidak pernah memakai jalur pembuat jadwal (kode tipe baru diberi qty 0 oleh
+`sesuaikanChecklistKeTipe`), TETAPI "lengkapi proses" dapat membuat baris baru karena relevansi proses dikunci per `kode|tipe`
+(kode yang tetap ada dapat relevan ke proses lain di tipe baru) -> peringatan "lengkapi dilewati" sah, dipertahankan.
+
+**Backlog (dicatat A1.7/A1.8, belum dikerjakan):**
+- `noImplicitReturns`: 63 temuan TS7030 di kode lama (`tsc -p tsconfig.app.json --noImplicitReturns`; terbanyak
+  `usePanelQtyEditor.ts` 9, `RawSchedule.tsx` 6). tsconfig belum diubah.
+- M3: Edit WO yang mengganti tipe DAN qty panel sekaligus - sinkron qty memakai kode tipe lama yang sudah dinolkan (pesan/jadwal
+  bisa tidak konsisten). DUGAAN, belum dibuktikan.
+- M4: throw di tengah `saveWOWithSplit` (mis. sinkron ganti tipe gagal) - peringatan terkumpul hilang, modal tetap terbuka, simpan ulang
+  dapat menskala qty dua kali; pesan galat ganti tipe tidak menyebut nama panel.
+- K2: popup busbar (`tanyaBusbar`) dapat tampil di belakang alert akhir Edit WO (urutan tampilan saja).
+- K4: `usePanelQtyEditor` verifikasi baca-balik gagal -> qty tersimpan tetapi sinkron jadwal/log dilewati; saran "simpan ulang" tidak
+  menyinkronkan (old == new).
+- Select/insert tanpa cek `error` (lama, aturan A.2): `workOrderService.ts` ~292 & ~345, `WoDigitalTab.tsx` ~259,
+  insert `qty_change_log` di `usePanelQtyEditor.ts` ~258.
+
 **Tahap berikutnya (belum):** `'*'` untuk PASANG KOMPONEN / QC TEST / PACKING; WIRING per kode; sisi tulis A3 (FCS generator,
 renhar, ModalJadwalSel, tempel); Rilis B vista-pekerja (kunci Mulai & kartu); deploy auto-geser & pengingat wiring.
