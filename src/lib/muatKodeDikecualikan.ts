@@ -3,7 +3,7 @@
 // GAGAL-AMAN: query gagal = dianggap TIDAK ADA pengecualian (semua kode dipakai, sama dgn perilaku sebelum fitur ini) + catat galat.
 // Logika saring murni: lib/kodeDikecualikan.ts.
 import { supabase as supabaseAsli } from './supabase'
-import { bangunPetaDikecualikan, setPetaDikecualikanGlobal, type BarisDikecualikan } from './kodeDikecualikan'
+import { bangunPetaDikecualikan, bangunStatusDikecualikan, setPetaDikecualikanGlobal, type BarisDikecualikan } from './kodeDikecualikan'
 
 const VIEW = 'v_komponen_dikecualikan_aktif'
 const HALAMAN = 1000
@@ -45,7 +45,7 @@ export async function muatKodeDikecualikanGlobal(db: any = supabaseAsli, opsi: {
   try {
     const baris = await bacaKomponenDikecualikan(db)
     if (!boleh()) return true
-    setPetaDikecualikanGlobal(bangunPetaDikecualikan(baris))
+    setPetaDikecualikanGlobal(bangunPetaDikecualikan(baris), bangunStatusDikecualikan(baris)) // (A2) + status utk label tampilan
     PERNAH_BERHASIL = true
     return true
   } catch (err) {

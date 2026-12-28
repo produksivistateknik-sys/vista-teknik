@@ -16,10 +16,17 @@ export type PetaDikecualikan = Map<string, Set<string>>
 
 export const KODE_SELURUH_PROSES = '*'
 export const PROSES_BOLEH_SEMUA: readonly string[] = ['BUSBAR', 'WIRING CONTROL', 'WIRING POWER']
+// (A2, 28 Des 2026) 9 kode BUSBAR resmi yang boleh ditandai per kode = _pks_kode_resmi('BUSBAR') di RPC 20261221020000 (ubah bersamaan).
+// Hanya dipakai menu "Tidak diperlukan" Detail Progress utk menentukan kode yang diberi tombol tandai (server tetap memeriksa sendiri).
+export const KODE_BUSBAR_RESMI: readonly string[] = ['H-BUS', 'LINE', 'INCOMING', 'OUTGOING', 'NETRAL', 'GROUND', 'COUPLER', 'BUSDUCT', 'COUPLE-AN']
 
 const kunci = (panelId: unknown, proses: string) => `${Number(panelId)}|${proses}`
 
 let PETA_GLOBAL: PetaDikecualikan = new Map()
+// (A2) status tanda aktif (tidak_diperlukan / tidak_dipakai) per `${panelId}|${proses}|${kode}` - HANYA utk label tampilan menu
+// "Tidak diperlukan" Detail Progress. Penghitungan progres TIDAK membaca peta ini.
+export type PetaStatusDikecualikan = Map<string, string>
+let STATUS_GLOBAL: PetaStatusDikecualikan = new Map()
 let VERSI_GLOBAL = 0
 const PENDENGAR = new Set<() => void>()
 
@@ -37,11 +44,32 @@ export function bangunPetaDikecualikan(rows: BarisDikecualikan[] | null | undefi
   return peta
 }
 
+// (A2) status tiap baris tanda (dari view yang sama, tanpa query baru). Baris yang ditolak bangunPetaDikecualikan juga dilewati di sini.
+export function bangunStatusDikecualikan(rows: BarisDikecualikan[] | null | undefined): PetaStatusDikecualikan {
+  const m: PetaStatusDikecualikan = new Map()
+  for (const r of rows || []) {
+    const id = Number(r?.panel_id)
+    if (!Number.isFinite(id) || !r?.kode_komponen || !r?.proses || !r?.status) continue
+    if (r.kode_komponen === KODE_SELURUH_PROSES && !PROSES_BOLEH_SEMUA.includes(r.proses)) continue
+    m.set(`${id}|${r.proses}|${r.kode_komponen}`, String(r.status))
+  }
+  return m
+}
+// Status tanda aktif kode ini SENDIRI (bukan '*'); kode '*' = status tanda seluruh proses. Tanpa tanda -> null.
+export const statusTandaGlobal = (panelId: unknown, proses: string, kode: string): string | null =>
+  STATUS_GLOBAL.get(`${Number(panelId)}|${proses}|${kode}`) ?? null
+// Ada tanda aktif utk kode ini SENDIRI (bukan lewat '*').
+export const kodeBertandaSendiri = (panelId: unknown, proses: string, kode: string, peta: PetaDikecualikan = PETA_GLOBAL): boolean =>
+  !!peta.get(kunci(panelId, proses))?.has(kode)
+
 // Versi hanya naik bila ISI peta berubah - muat ulang yang hasilnya sama (mis. tabel tetap kosong) tidak memicu render ulang.
-const sidik = (peta: PetaDikecualikan) => [...peta].map(([k, s]) => k + ':' + [...s].sort().join(',')).sort().join(';')
-export function setPetaDikecualikanGlobal(peta: PetaDikecualikan): void {
-  const berubah = sidik(peta) !== sidik(PETA_GLOBAL)
+// (A2) status ikut sidik: tanda dibatalkan lalu ditandai ulang dgn status lain tetap memicu render ulang label. Tanpa status = sidik lama.
+const sidik = (peta: PetaDikecualikan, status: PetaStatusDikecualikan = new Map()) =>
+  [...peta].map(([k, s]) => k + ':' + [...s].sort().join(',')).sort().join(';') + (status.size ? '#' + [...status].map(([k, v]) => k + '=' + v).sort().join(';') : '')
+export function setPetaDikecualikanGlobal(peta: PetaDikecualikan, status: PetaStatusDikecualikan = new Map()): void {
+  const berubah = sidik(peta, status) !== sidik(PETA_GLOBAL, STATUS_GLOBAL)
   PETA_GLOBAL = peta
+  STATUS_GLOBAL = status
   if (berubah) { VERSI_GLOBAL++; PENDENGAR.forEach((f) => { try { f() } catch (e) { console.error('[Komponen dikecualikan] pendengar gagal:', e) } }) }
 }
 export const petaDikecualikanGlobal = (): PetaDikecualikan => PETA_GLOBAL
