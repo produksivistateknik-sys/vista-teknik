@@ -355,7 +355,7 @@ const VIEW_G = [{ status_id: 1, panel_id: 1, kode_komponen: '*', proses: 'WIRING
   cek(h.dilewati.length > 0 && h.dilewati.every((x) => x.alasan === 'tidak_diperlukan'), 'K2 tempel dilewati tidak_diperlukan')
   // tanpa tanda + panel tak termuat -> identik dgn lama
   B.setPetaDikecualikanGlobal(new Map())
-  sama(B.rencanakanTempel([{ rawId: src.id, date: d0, entries: src.schedule[d0], busbar: [] }], r.id, d0, ctxTak), L.rencanakanTempel([{ rawId: src.id, date: d0, entries: src.schedule[d0], busbar: [] }], r.id, d0, ctxTak), 'K2 tanpa tanda identik')
+  sama(B.rencanakanTempel([{ rawId: src.id, date: d0, entries: src.schedule[d0], busbar: [] }], r.id, d0, ctxTak, { nowIso: '2026-12-24T01:00:00.000Z' }), L.rencanakanTempel([{ rawId: src.id, date: d0, entries: src.schedule[d0], busbar: [] }], r.id, d0, ctxTak, { nowIso: '2026-12-24T01:00:00.000Z' }), 'K2 tanpa tanda identik') // (A1.6) nowIso tetap: manualPin tidak beda milidetik
 }
 {
   // K2/K4 accordion: header WP baris WIRING CONTROL 1000 & header BUSBAR 1001 (LINE bertanda)
