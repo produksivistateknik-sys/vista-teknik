@@ -522,7 +522,7 @@ async function sinkronE(M, db, perubahan = PERUBAHAN, panelId = 1) {
   if (B.pesanLengkapiDilewati) {
     const p = B.pesanLengkapiDilewati('LVMDP-1')
     cek(!/qty/i.test(p), 'E2 pesanLengkapiDilewati tanpa kata qty (tampil setelah "Qty berhasil disimpan!")')
-    for (const pola of ['PERINGATAN', 'LVMDP-1 BELUM dibuat', 'DILEWATI', 'turun/jadi 0 sudah disinkron', 'Manajemen WO -> tombol ⏱ FCS', 'Generate ulang', 'dihapus planner', 'BUSBAR/QC TEST/PACKING yang masih kosong', 'tekan "Kosongkan"', 'centang HANYA panel LVMDP-1', 'tipe panel punya template'])
+    for (const pola of ['PERINGATAN', 'LVMDP-1 BELUM dibuat', 'DILEWATI', 'turun/jadi 0 sudah disinkron', 'Manajemen WO -> tombol ⏱ FCS', 'Generate ulang', 'dihapus planner', 'BUSBAR/QC TEST/PACKING yang masih kosong', 'tekan "Kosongkan"', 'centang HANYA panel LVMDP-1', 'template yang dipilih pada dropdown panel itu'])
       cek(p.includes(pola), 'E2 pesanLengkapiDilewati memuat "' + pola + '"')
   }
   if (B.pilihanPerluDireset) {
@@ -561,7 +561,7 @@ async function sinkronE(M, db, perubahan = PERUBAHAN, panelId = 1) {
         cek(ch.every((c) => gt.includes('- ' + c.kode + ': ' + c.oldQty + ' -> ' + c.newQty)), `E2 ${nama}: pesan menyebut kode & qty lama -> baru`)
         cek(!/#1\b/.test(gt), `E2 ${nama}: tanpa id panel`)
         const adaDariNol = ch.some((c) => c.oldQty <= 0 && c.newQty > 0), adaLain = ch.some((c) => !(c.oldQty <= 0 && c.newQty > 0))
-        cek(gt.includes('tombol ⏱ FCS') === adaDariNol && (!adaDariNol || (gt.includes('HANYA bila belum pernah terjadwal') && gt.includes('dihapus planner') && gt.includes('BUSBAR/QC TEST/PACKING yang masih kosong') && gt.includes('tekan "Kosongkan"') && gt.includes('centang HANYA panel D1') && gt.includes('tipe panel punya template') && gt.includes('Jalan yang efeknya paling kecil: Raw Schedule -> klik sel panel D1') && gt.indexOf('klik sel panel') < gt.indexOf('tombol ⏱ FCS'))), `E2 ${nama}: FCS hanya utk 0->n + efek tambahan`)
+        cek(gt.includes('tombol ⏱ FCS') === adaDariNol && (!adaDariNol || (gt.includes('HANYA bila belum pernah terjadwal') && gt.includes('dihapus planner') && gt.includes('BUSBAR/QC TEST/PACKING yang masih kosong') && gt.includes('tekan "Kosongkan"') && gt.includes('centang HANYA panel D1') && gt.includes('template yang dipilih pada dropdown panel itu') && gt.includes('Jalan yang efeknya paling kecil: Raw Schedule -> klik sel panel D1') && gt.includes('ulangi untuk SETIAP proses yang relevan') && gt.includes('lewat "✏️ Edit" pada entri itu, bukan tombol WP') && gt.includes('ditaruh menurut hari template sehingga kapasitas bisa bentrok') && !gt.includes('semua panel tercentang') && gt.indexOf('klik sel panel') < gt.indexOf('tombol ⏱ FCS'))), `E2 ${nama}: FCS hanya utk 0->n + efek tambahan`)
         cek(gt.includes('periksa dan sesuaikan manual di Raw Schedule') === adaLain && (!adaLain || gt.includes('tidak mengubah qty per sel')), `E2 ${nama}: kode lain diperiksa manual, tanpa janji ubah qty`)
       }
     }
@@ -737,6 +737,48 @@ if (B.workOrderService) {
     const rG = await simpanG2(dbG, tipe)
     cek(!rG.galat && rG.hasil?.peringatanJadwal?.length === 1 && !prosesAktif(dbG).includes('STEL'), `G2 ${tipe} + tanda gagal: lengkapi dilewati, 1 peringatan, STEL tidak ditulis ${rG.galat || j(rG.hasil).slice(0, 120)}`)
   }
+}
+
+// ── G3. A1.9 (PEMBUKTIAN, logika tidak diubah): ganti tipe yang TIDAK membuang kode apa pun ──
+// FS (FS.1, FS.2 relevan POTONG) -> FSW (bom FS.1, FS.2; FS.1|FSW relevan juga ke STEL). Tidak ada kode dibuang/dinolkan/ditambah
+// -> daftar perubahan kosong -> sinkronJadwalGantiTipe berhenti dini -> "lengkapi proses" tidak jalan?
+console.log('G3. A1.9 - ganti tipe tanpa kode dibuang: apakah lengkapi proses dilewati (pembuktian)')
+if (B.workOrderService && B.rawScheduleService) {
+  const relG3 = [['FS', 'FS.1', 'POTONG'], ['FS', 'FS.2', 'POTONG'], ['FSW', 'FS.1', 'POTONG'], ['FSW', 'FS.1', 'STEL'], ['FSW', 'FS.2', 'POTONG']]
+  const dbG3 = () => {
+    const kap = []; let k = 1
+    for (const d of HARI_KAP) for (const p of ['POTONG', 'STEL']) kap.push({ id: k++, tanggal: d, jenis_pekerjaan: p, kapasitas_menit: 240 })
+    return new B.MemoryDb({
+      work_orders: [{ id: 10, wo: 'W10', proyek: 'UJI', target: '2027-02-15' }],
+      panels: [{ id: 1, wo_id: 10, no_pnl: 1, nama: 'P1', tipe: 'FS', qty: 1, checklist: { 'FS.1': { qty: 2, progress: {} }, 'FS.2': { qty: 1, progress: {} } } }],
+      raw_schedule: [{ id: 50, wo_id: 10, panel_id: 1, panel: 'P1', proses: 'POTONG', schedule: { [HARI_INI_UJI]: [{ wp: 'WP1', komponen: ['FS.1', 'FS.2'] }] }, busbar_schedule: {} }],
+      renhar: [], work_instructions: [], permintaan: [], fcs_tracking_komponen: [], activity_log: [], fcs_timer_kerja: [], template_jadwal_wp: [], wo_dilihat: [],
+      bom_master: [['FS', 'FS.1'], ['FS', 'FS.2'], ['FSW', 'FS.1'], ['FSW', 'FS.2']].map(([tp, kd], n) => ({ id: n + 1, tipe_panel: tp, kode_komponen: kd, wp: 'WP1', nama: kd })),
+      bom_proses_relevan: relG3.map(([tp, kd, p], n) => ({ id: n + 1, tipe_panel: tp, kode_komponen: kd, jenis_pekerjaan: p })),
+      fcs_process_time: relG3.map(([tp, kd, p], n) => ({ id: n + 1, tipe_panel: tp, kode_komponen: kd, jenis_pekerjaan: p, menit_per_pcs: 20 })),
+      fcs_kapasitas_override: kap, v_komponen_dikecualikan_aktif: [],
+    })
+  }
+  const diam = async (db, fn) => {
+    globalThis.__ujiDb = db
+    const l = console.log, w = console.warn, e = console.error; console.log = () => {}; console.warn = () => {}; console.error = () => {}
+    let hasil, galat = null
+    try { hasil = await fn() } catch (x) { galat = String(x?.message || x) }
+    console.log = l; console.warn = w; console.error = e; globalThis.__ujiDb = undefined
+    return { hasil, galat }
+  }
+  const stel = (db) => db.baris('raw_schedule').find((r) => r.panel_id === 1 && r.proses === 'STEL' && !r.deleted_at)
+  const db = dbG3()
+  const r = await diam(db, () => B.workOrderService.savePanels(10, [{ id: 1, noPnl: 1, nama: 'P1', tipe: 'FSW', qty: 1 }], 'uji'))
+  const aksi = db.baris('activity_log').map((x) => x.action)
+  cek(!r.galat && db.baris('panels')[0].tipe === 'FSW', 'G3 ganti tipe FS->FSW tersimpan ' + (r.galat || ''))
+  cek(aksi.includes('GANTI TIPE PANEL') && !aksi.includes('LENGKAPI PROSES JADWAL') && !stel(db) && r.hasil?.peringatanJadwal?.length === 0,
+    'G3 TERBUKTI: tanpa kode dibuang -> perubahan kosong -> lengkapi proses TIDAK jalan, baris STEL tidak dibuat, tanpa peringatan ' + j(aksi))
+  // pembanding: lengkapi proses yang dijalankan langsung PADA DATA YANG SAMA membuat baris STEL berisi FS.1 -> baris memang diperlukan
+  const r2 = await diam(db, () => B.rawScheduleService.lengkapiProsesPanel(10, [1], 'uji'))
+  const isiStel = JSON.stringify(stel(db)?.schedule || {})
+  cek(!r2.galat && r2.hasil?.count > 0 && isiStel.includes('FS.1') && !isiStel.includes('FS.2'),
+    'G3 pembanding: lengkapi langsung membuat baris STEL berisi FS.1 (proses itu memang baru diperlukan tipe FSW) ' + (r2.galat || j(r2.hasil) + ' ' + isiStel.slice(0, 120)))
 }
 
 console.log(`\n${lulus} lulus, ${gagal} gagal`)
