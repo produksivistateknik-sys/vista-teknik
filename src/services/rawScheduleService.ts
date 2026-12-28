@@ -220,11 +220,16 @@ export const rawScheduleService = {
     // jadwal ini (pesan sama dgn generator). Peta yang sama diteruskan ke SEMUA panggilan generator di bawah (bukan 3x baca).
     // Catatan: qty panel sendiri sudah disimpan pemanggil sebelum fungsi ini. Panel tanpa wo_id = tidak ada panggilan generator
     // -> tanda tidak dibaca (perilaku lama). Baca panel dipindah ke atas (hanya SELECT, tanpa efek).
+    // (A1.5, 28 Des 2026, keputusan user) tanda HANYA dibaca di awal bila simpanan memuat jalur yang MEMBUAT/MENAMBAH jadwal
+    // (qty dari 0, qty naik) -> gagal = berhenti tanpa menulis (tidak diubah; simpanan campuran turun+naik ikut berhenti seluruhnya).
+    // Simpanan yang HANYA qty turun / jadi 0 tidak bergantung pada tanda (sama seperti sebelum A1.3); langkah "lengkapi proses" di
+    // akhir membaca tanda sendiri (generator) dan bila gagal DILEWATI dgn catatan log (lengkapiProsesPanel opsi lewatiBilaTandaGagal).
     const { data: panel, error: pErr } = await supabase.from('panels').select('id,nama,wo_id').eq('id', panelId).single()
     if (pErr) throw new Error('baca panel: ' + pErr.message)
+    const membuatJadwal = changes.some(c => c.newQty > 0 && c.newQty > c.oldQty) // = dariNol + naik di bawah
     let petaTanda: PetaDikecualikan | undefined
     let gagalTanda = false
-    if (panel.wo_id) try {
+    if (panel.wo_id && membuatJadwal) try {
       petaTanda = bangunPetaDikecualikan(await bacaKomponenDikecualikan(supabase))
     } catch (errTanda: unknown) {
       console.error('[sinkronJadwalSetelahUbahQty] gagal memuat tanda - sinkron jadwal dihentikan sebelum menulis:', errTanda)
@@ -288,7 +293,8 @@ export const rawScheduleService = {
     }
     // Setiap perubahan qty juga MELENGKAPI proses yang belum punya baris di panel ini (mis. qty Box
     // naik dari 0 di tipe yang butuh STEL, padahal baris STEL belum pernah ada).
-    if (panel.wo_id) await this.lengkapiProsesPanel(panel.wo_id, [panelId], uname, petaTanda)
+    // (A1.5) tanpa jalur pembuat jadwal, petaTanda belum dibaca -> generator membaca sendiri; gagal = lewati + log (bukan berhenti).
+    if (panel.wo_id) await this.lengkapiProsesPanel(panel.wo_id, [panelId], uname, petaTanda, { lewatiBilaTandaGagal: !membuatJadwal, panelNama: panel.nama })
     return { belumFcs: false }
   },
 
@@ -302,10 +308,17 @@ export const rawScheduleService = {
   // LENGKAPI proses yang belum punya baris (generator FCS mode hanyaProsesBaru - baris yang sudah
   // ada, termasuk yang isinya dihapus planner, TIDAK disentuh). Mulai hari ini.
   // petaTanda (A1.4): peta tanda yang sudah dibaca pemanggil; tanpa = generator membaca sendiri.
-  async lengkapiProsesPanel(woId: number, panelIds: number[], uname: string, petaTanda?: PetaDikecualikan): Promise<number> {
+  // lewatiBilaTandaGagal (A1.5): jalur qty turun/jadi 0 - tanda gagal dibaca -> langkah ini DILEWATI (generator berhenti sebelum
+  // menulis, lihat fcsService) & dicatat di activity_log, bukan dilempar.
+  async lengkapiProsesPanel(woId: number, panelIds: number[], uname: string, petaTanda?: PetaDikecualikan, opsiL: { lewatiBilaTandaGagal?: boolean; panelNama?: string } = {}): Promise<number> {
     if (!panelIds.length) return 0
     const hariIni = getLocalDateStr()
     const hasil = await generateAndSaveToRawSchedule(woId, hariIni, '__force__' + uname, panelIds, undefined, { hanyaProsesBaru: true, petaTanda })
+    if (!hasil.success && hasil.error === PESAN_GAGAL_MUAT_TANDA && opsiL.lewatiBilaTandaGagal) {
+      console.warn('[lengkapiProsesPanel] tanda "tidak diperlukan" gagal dibaca - lengkapi proses DILEWATI (qty turun/jadi 0 tetap tersinkron) panel #' + panelIds.join(', #'))
+      await logActivity(uname, 'LENGKAPI PROSES JADWAL DILEWATI', `Tanda "tidak diperlukan" gagal dibaca - proses yang belum punya baris TIDAK dilengkapi untuk panel ${opsiL.panelNama || '#' + panelIds.join(', #')} (perubahan qty turun/jadi 0 tetap disinkronkan). Lengkapi lewat tombol FCS panel ini setelah koneksi pulih.`, opsiL.panelNama ? { panel: opsiL.panelNama } : undefined)
+      return 0
+    }
     if (!hasil.success && hasil.error !== 'Tidak ada panel yang dipilih') throw new Error('lengkapi proses jadwal: ' + (hasil.error || 'gagal'))
     if (hasil.count > 0) await logActivity(uname, 'LENGKAPI PROSES JADWAL', `Proses yang belum punya baris dilengkapi mulai ${hariIni} untuk panel #${panelIds.join(', #')} (${hasil.count} entri)`)
     return hasil.count

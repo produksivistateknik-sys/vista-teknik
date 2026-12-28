@@ -234,6 +234,14 @@ export function saringPilihanPindah(row: { schedule?: Jadwal | null; panel_id?: 
   }
   return { boleh, ditandai, tidakAda }
 }
+// (A1.5, 28 Des 2026) pilihan "Pindahin" DIRESET bila modal dibuka utk sel (baris+tanggal) yang BERBEDA dari sel asal pilihan.
+// asal = sel tempat aksi pilih terakhir (semua pilihan selalu milik sel yang sedang terbuka, karena buka sel lain = reset).
+// Asal tidak diketahui padahal ada pilihan -> reset (aman). Saringan A1.4 (saringPilihanPindah) tetap berlaku.
+export type SelAsalPilihan = { rawId: number; date: string }
+export function pilihanPerluDireset(asal: SelAsalPilihan | null, rawId: number, date: string, jumlahPilihan: number): boolean {
+  if (jumlahPilihan <= 0) return false
+  return !asal || asal.rawId !== rawId || asal.date !== date
+}
 export function pesanPilihanDilepas(ditandai: PilihanPindah[], tidakAda: PilihanPindah[]): string {
   const f = (xs: PilihanPindah[]) => xs.map((x) => x.wp + ' ' + x.kode).join(', ')
   return [ditandai.length ? 'Ditandai "tidak diperlukan" - dilepas dari pilihan, tidak dipindah: ' + f(ditandai) : '',

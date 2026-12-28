@@ -18,7 +18,7 @@ import { isiRenharDirilis } from '../services/renharService'
 import { getBusbarKomponen, getProgressAsOfDate, getQtyProsesAsOfDate, WIRING_BOBOT_LIST, WIRING_BOBOT_LABEL, WIRING_BOBOT_COLOR, WIRING_BOBOT_TABLE, kebutuhanOrangWiring } from '../lib/panelHelpers'
 import { markRenharDirty as markRenharDirtyAsli, markRawDirty as markRawDirtyAsli } from '../lib/globalState'
 import { tanganiGagalSinkronRenhar, pindahKomponenRenhar } from '../lib/renharSinkron'
-import { jejakMenujuTanggal, aktifkanJejak, buangJejak, tanggalNyataDariJejak, lepasDariAsal, taruhDiTujuan, denganQtyAsal, saringPilihanPindah, pesanPilihanDilepas } from '../lib/jadwalPindah'
+import { jejakMenujuTanggal, aktifkanJejak, buangJejak, tanggalNyataDariJejak, lepasDariAsal, taruhDiTujuan, denganQtyAsal, saringPilihanPindah, pesanPilihanDilepas, pilihanPerluDireset, type SelAsalPilihan } from '../lib/jadwalPindah'
 import { supabase as supabaseAsli } from '../lib/supabase'
 import { TODAY, fmtDate, getDayLabel } from '../lib/dateHelpers'
 import { Modal, Lbl, Btn } from './ui/Primitives'
@@ -111,7 +111,11 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
   // semua WP" utk melepas). Hanya TAMPILAN - cek data (WP sudah ada, Tambah WP) tetap pakai seluruh isi sel.
   // kunciWp (B2, 28 Okt 2026, Raw Schedule per WP): modal TERKUNCI ke 1 WP - tanpa kisi "Tambah WP", WP langsung terpilih, semua
   // komponen BOM WP itu tampil dgn statusnya (lib/tambahKomponen); "Lihat semua WP" = modal biasa. Tampilan lama tidak mengirimnya.
+  // (A1.5) sel asal pilihan "Pindahin": dicatat di setiap aksi pilih; buka sel lain = pilihan direset (lib/jadwalPindah.pilihanPerluDireset).
+  const [asalPilihan,setAsalPilihan]=useState<SelAsalPilihan|null>(null);
+  const catatAsalPilihan=()=>{if(cellModal)setAsalPilihan({rawId:cellModal.rawId,date:cellModal.date});};
   const openCellModal=(rawId,date,fokusWp?:string,opsi?:{kunciWp?:string})=>{
+    if(pilihanPerluDireset(asalPilihan,rawId,date,selectedForMove.length)){setSelectedForMove([]);setAsalPilihan(null);}
     setCellModal(opsi?.kunciWp?{rawId,date,fokusWp:opsi.kunciWp,kunciWp:opsi.kunciWp}:fokusWp?{rawId,date,fokusWp}:{rawId,date});
     setModalWp(opsi?.kunciWp||"");
     setModalKomponen([]);
@@ -586,7 +590,7 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
                 const aturWp=(e:any,on:boolean)=>{
                   const ks=aktifWp(e);
                   const sisa=selectedForMove.filter(x=>x.wp!==e.wp);
-                  setSelectedForMove(on?[...sisa,...ks.map((k:string)=>({wp:e.wp,kode:k}))]:sisa);
+                  catatAsalPilihan();setSelectedForMove(on?[...sisa,...ks.map((k:string)=>({wp:e.wp,kode:k}))]:sisa);
                 };
                 return(
                   <div style={{display:"flex",alignItems:"center",flexWrap:"wrap" as const,gap:8,background:"#f8fafc",border:"1px dashed #93c5fd",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11}}>
@@ -599,7 +603,7 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
                         </label>
                       );
                     })}
-                    <button onClick={()=>setSelectedForMove(entriTampil.flatMap((e:any)=>aktifWp(e).map((k:string)=>({wp:e.wp,kode:k}))))}
+                    <button onClick={()=>{catatAsalPilihan();setSelectedForMove(entriTampil.flatMap((e:any)=>aktifWp(e).map((k:string)=>({wp:e.wp,kode:k}))));}}
                       style={{padding:"2px 8px",borderRadius:6,border:"1px solid #bfdbfe",background:"#eff6ff",color:"#1d4ed8",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Pilih semua</button>
                   </div>
                 );
@@ -677,7 +681,7 @@ export function useModalJadwalSel(deps:DepsModalJadwalSel){
                         // (A1.3, 24 Des 2026) kode bertanda tidak diperlukan / '*' tidak bisa dipilih utk dipindah (CLAUDE.md B.3b) & berlabel.
                         const tdkKomp=kodeDikecualikan(rawRow?.panel_id??rawRow?.panelId,rawRow?.proses||"",k);
                         const bisaPilihKomp=bisaPilihPindah&&!tdkKomp;
-                        return <span key={k} onClick={bisaPilihKomp?()=>toggleSelectForMove(e.wp,k):undefined} title={bisaPilihKomp?(isKompDone?"Sudah selesai · Klik buat pilih/batal pilih buat dipindah":"Klik buat pilih/batal pilih buat dipindah"):(isKompDone?"Sudah selesai":undefined)}
+                        return <span key={k} onClick={bisaPilihKomp?()=>{catatAsalPilihan();toggleSelectForMove(e.wp,k);}:undefined} title={bisaPilihKomp?(isKompDone?"Sudah selesai · Klik buat pilih/batal pilih buat dipindah":"Klik buat pilih/batal pilih buat dipindah"):(isKompDone?"Sudah selesai":undefined)}
                           style={{background:isSelMove?pc:pc+"18",color:isSelMove?"#fff":pc,border:`1px solid ${isSelMove?pc:pc+"33"}`,borderRadius:4,padding:"2px 8px",fontSize:10,fontWeight:600,cursor:bisaPilihKomp?"pointer":"default"}}>{statusIconKomp}{item?.nama?`${k} - ${item.nama}`:k} {labelQtyPct}{bobotLabelKomp}{tdkKomp?" · tidak diperlukan":""}</span>;
                       })}
                     </div>
