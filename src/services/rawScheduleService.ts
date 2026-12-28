@@ -25,8 +25,10 @@ export function pesanPanelBelumFcs(nama: string[]): string {
 // konfirmasi "Generate ulang" = komponen yang sudah pernah dijadwalkan dilewati, proses tanpa baris dibuat) dan modal sel Raw Schedule
 // (klik sel -> tambah/hapus WP & komponen).
 // Efek tambahan "Generate ulang" (A1.7, temuan bug-detector A1.6): generator paksa tanpa mode lengkapi.
-const EFEK_FCS_ULANG = 'Efek tambahan: komponen yang sengaja dihapus planner dari jadwal dapat dijadwalkan lagi, dan baris BUSBAR/QC TEST/PACKING yang masih kosong ikut terisi lewat template (per hari template) bila "Tata dengan template WP" dicentang (bawaan).'
-const LANGKAH_FCS = (panelNama: string) => 'Manajemen WO -> tombol ⏱ FCS pada WO panel ini -> centang panel ' + panelNama + ' -> Generate -> setujui "Generate ulang" (komponen yang sudah pernah dijadwalkan tidak diubah).'
+// (A1.8, M1) modal FCS membuka dgn SEMUA panel tercentang (ManajemenWO, setQuickGenSelectedPanelIds) -> pesan menyuruh tekan "Kosongkan"
+// dulu; template hanya mengisi bila tipe panel punya template.
+const EFEK_FCS_ULANG = 'Efek tambahan pada panel yang dicentang: komponen yang sengaja dihapus planner dari jadwal dapat dijadwalkan lagi, dan baris BUSBAR/QC TEST/PACKING yang masih kosong ikut terisi lewat template (per hari template) bila "Tata dengan template WP" dicentang (bawaan) DAN tipe panel punya template.'
+const LANGKAH_FCS = (panelNama: string) => 'Manajemen WO -> tombol ⏱ FCS pada WO panel ini -> tekan "Kosongkan" (semua panel tercentang saat modal dibuka) -> centang HANYA panel ' + panelNama + ' -> Generate -> setujui "Generate ulang" (komponen yang sudah pernah dijadwalkan tidak diubah).'
 export function pesanLengkapiDilewati(panelNama: string): string {
   return '⚠ PERINGATAN - proses baru panel ' + panelNama + ' BELUM dibuat: tanda "tidak diperlukan" gagal dibaca, jadi langkah melengkapi proses yang belum punya baris jadwal DILEWATI. Perubahan turun/jadi 0 sudah disinkron ke jadwal.'
     + '\n\nCara melengkapi: ' + LANGKAH_FCS(panelNama) + '\n' + EFEK_FCS_ULANG
@@ -40,7 +42,7 @@ export function pesanSinkronTandaBerhenti(changes: { kode: string; oldQty: numbe
     + '\n\nPanel ' + panelNama + ': perubahan qty SUDAH tersimpan, tetapi jadwal BELUM disinkron sama sekali (tidak ada perubahan jadwal):'
     + '\n' + changes.map(c => '- ' + c.kode + ': ' + c.oldQty + ' -> ' + c.newQty).join('\n')
     + '\n\nCara memulihkan setelah koneksi pulih:'
-    + (dariNol.length ? '\n• ' + dariNol.join(', ') + ' (naik dari 0) - HANYA bila belum pernah terjadwal: ' + LANGKAH_FCS(panelNama) + ' ' + EFEK_FCS_ULANG : '')
+    + (dariNol.length ? '\n• ' + dariNol.join(', ') + ' (naik dari 0) - HANYA bila belum pernah terjadwal. Jalan yang efeknya paling kecil: Raw Schedule -> klik sel panel ' + panelNama + ' pada proses & tanggal yang diinginkan -> tambah komponen tsb (hanya sel itu yang berubah; bisa bila baris proses itu sudah ada). Alternatif (lebih luas, juga membuat baris proses yang belum ada): ' + LANGKAH_FCS(panelNama) + ' ' + EFEK_FCS_ULANG : '')
     + (lain.length ? '\n• ' + lain.join(', ') + ' - periksa dan sesuaikan manual di Raw Schedule (termasuk entri hasil pecahan dan kode yang sudah terjadwal di tanggal lain). Modal sel hanya bisa menambah/menghapus komponen, tidak mengubah qty per sel.' : '')
     + '\n• Menyimpan ulang angka yang sama tidak menyinkronkan apa pun.'
 }

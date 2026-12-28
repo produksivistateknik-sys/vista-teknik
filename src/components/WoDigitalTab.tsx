@@ -203,7 +203,10 @@ export function WoDigitalTab({user,livePanelTypes}:{user?:any;livePanelTypes?:an
         if(panelLamaErr)console.error("[WO Digital Edit WO] gagal membaca panel lama (penanda revisi dilewati):",panelLamaErr);
         const hasilSimpan=await workOrderService.saveWOWithSplit(formEditId,form.wo,form.proyek,form.target,groupedReal,uname);
         // (A1.6) ganti tipe: langkah lengkapi proses dilewati (tanda gagal dibaca) -> peringatan setelah tersimpan
-        if(hasilSimpan.peringatanJadwal.length>0)alert("WO BERHASIL disimpan.\n\n"+hasilSimpan.peringatanJadwal.join("\n\n"));
+        // (A1.8, K3) SATU alert di akhir seperti Edit WO Manajemen WO: peringatan jadwal (unik) + panel belum FCS / galat cek
+        const pesanAkhir:string[]=[];
+        const peringatanUnik=[...new Set(hasilSimpan.peringatanJadwal)];
+        if(peringatanUnik.length>0)pesanAkhir.push(peringatanUnik.join("\n\n"));
         // Form ini TIDAK menyimpan header WO (saveWOWithSplit tidak update work_orders; target beda = split) - perilaku lama,
         // jadi hanya perubahan PANEL (qty/tambah/hapus) yang dihitung revisi di sini.
         if(origWo&&!panelLamaErr){
@@ -215,11 +218,12 @@ export function WoDigitalTab({user,livePanelTypes}:{user?:any;livePanelTypes?:an
         // diberi tahu; planner menjalankan ⏱ FCS di Manajemen WO.
         try{
           const belumFcs=await rawScheduleService.panelBaruBelumFcsSetelahEditWo(form.wo,form.proyek);
-          if(belumFcs.length>0)alert(pesanPanelBelumFcs(belumFcs));
+          if(belumFcs.length>0)pesanAkhir.push(pesanPanelBelumFcs(belumFcs));
         }catch(err:any){
           console.error('[WO Digital Edit WO] WO tersimpan, cek panel belum FCS gagal:',err);
-          alert('WO BERHASIL disimpan, tapi cek panel yang belum dijadwalkan GAGAL: '+(err?.message||err)+'\n\nCek tombol ⏱ FCS di Manajemen WO.');
+          pesanAkhir.push('Cek panel yang belum dijadwalkan GAGAL: '+(err?.message||err)+'\n\nCek tombol ⏱ FCS di Manajemen WO.');
         }
+        if(pesanAkhir.length>0)alert('WO BERHASIL disimpan.\n\n'+pesanAkhir.join('\n\n────────\n\n'));
         if(user?.divisi==="engineering"){
           try{
             await broadcastWoEngineeringEvent({woId:formEditId,woNumber:form.wo,proyek:form.proyek,jenisPerubahan:"edit",dilakukanOleh:uname});
