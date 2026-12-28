@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { supabase } from './supabase'
 import { activityLogService } from '../services/activityLogService'
-import { rawScheduleService } from '../services/rawScheduleService'
+import { rawScheduleService, pesanLengkapiDilewati } from '../services/rawScheduleService'
+import { PESAN_GAGAL_MUAT_TANDA } from '../services/fcsService'
 import { ALL_PROSES } from '../constants/panelTypes'
 import { checklistEntryPunyaKerja } from './panelHelpers'
 import { sesuaikanProgressKeQtyBaru } from './progressQtyHelpers'
@@ -281,18 +282,23 @@ export function usePanelQtyEditor({
       }
     }
     let belumFcs = false
+    let lengkapiDilewati = false
     if (qtyChangesForRaw.length > 0) {
       try {
         const sj = await rawScheduleService.sinkronJadwalSetelahUbahQty(panel.id, qtyChangesForRaw, uname)
         belumFcs = sj.belumFcs
+        lengkapiDilewati = !!sj.lengkapiDilewati
       } catch (err: any) {
         console.error('[saveQtyEdit] qty tersimpan, sinkron jadwal gagal:', err)
+        // (A1.6) tanda gagal dibaca: pesan sudah memuat "qty tersimpan, jadwal belum disinkron" + cara memulihkan (simpan ulang tidak menolong)
+        if (String(err?.message || '').startsWith(PESAN_GAGAL_MUAT_TANDA)) { alert('Qty BERHASIL disimpan, tapi sinkron ke jadwal GAGAL.\n\n' + err.message); return { ringkasan: changes.join(', ') } }
         alert('Qty BERHASIL disimpan, tapi sinkron ke jadwal GAGAL: ' + (err?.message || err) + '\n\nCek Raw Schedule untuk komponen ini, atau simpan ulang qty-nya.')
         return { ringkasan: changes.join(', ') }
       }
     }
     // FCS cukup sekali (3 Okt 2026): panel yang belum punya jadwal tidak dijadwalkan otomatis.
-    alert(belumFcs ? 'Qty berhasil disimpan!\n\nPanel ini BELUM punya jadwal di Raw Schedule - jalankan tombol FCS sekali untuk membuat jadwal lengkap. Setelah itu perubahan qty berikutnya otomatis tersambung ke jadwal.' : 'Qty berhasil disimpan!')
+    // (A1.6) peringatan "lengkapi proses dilewati" ditampilkan SETELAH "Qty berhasil disimpan!" di alert yang sama
+    alert(belumFcs ? 'Qty berhasil disimpan!\n\nPanel ini BELUM punya jadwal di Raw Schedule - jalankan tombol FCS sekali untuk membuat jadwal lengkap. Setelah itu perubahan qty berikutnya otomatis tersambung ke jadwal.' : 'Qty berhasil disimpan!' + (lengkapiDilewati ? '\n\n' + pesanLengkapiDilewati(panel.nama || '#' + panel.id) : ''))
     // Dikembalikan HANYA kalau qty benar-benar tersimpan (2 Okt 2026) - dipakai Manajemen WO untuk
     // memunculkan popup Penyesuaian Busbar; pemanggil lain (WoDigitalTab) boleh mengabaikan.
     return { ringkasan: changes.join(', ') }

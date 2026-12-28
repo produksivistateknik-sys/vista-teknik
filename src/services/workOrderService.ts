@@ -1,6 +1,6 @@
 ﻿import { supabase } from '../lib/supabase'
 import { sesuaikanChecklistKeTipe } from '../lib/panelHelpers'
-import { rawScheduleService } from './rawScheduleService'
+import { rawScheduleService, pesanLengkapiDilewati } from './rawScheduleService'
 import { fetchAllPagedPerPotongan } from '../lib/fetchAllPaged'
 import { simpanChecklistSelisih } from '../lib/checklistMerge'
 import { amankan, catatWoDibuat } from '../lib/woDilihat'
@@ -85,10 +85,13 @@ async function sesuaikanChecklistJikaTipeBerubah(panels: any[], uname: string): 
 // GANTI TIPE -> JADWAL (3 Okt 2026, "FCS cukup sekali") - kode tipe lama dihapus dari jadwal hari ini
 // & ke depan, kode tipe baru dijadwalkan, proses yang belum punya baris dilengkapi. Satu pintu
 // sinkronJadwalSetelahUbahQty (panel yang belum di-FCS otomatis dilewati di sana).
-async function sinkronJadwalGantiTipe(panelId: number, changes: PerubahanQty[] | undefined, uname: string) {
-  if (!changes || !changes.length) return
+// (A1.6) mengembalikan peringatan "lengkapi proses dilewati" (rawScheduleService.pesanLengkapiDilewati) atau null - dikumpulkan
+// saveWOWithSplit/savePanels ke peringatanJadwal utk ditampilkan pemanggil.
+async function sinkronJadwalGantiTipe(panelId: number, changes: PerubahanQty[] | undefined, uname: string): Promise<string | null> {
+  if (!changes || !changes.length) return null
   try {
-    await rawScheduleService.sinkronJadwalSetelahUbahQty(panelId, changes, uname)
+    const sj = await rawScheduleService.sinkronJadwalSetelahUbahQty(panelId, changes, uname)
+    return sj.lengkapiDilewati ? pesanLengkapiDilewati(sj.panelNama || '#' + panelId) : null
   } catch (err: any) {
     throw new Error('Panel tersimpan, tapi sinkron jadwal setelah ganti tipe GAGAL: ' + (err?.message || err) + ' - cek Raw Schedule panel ini.')
   }
@@ -232,7 +235,9 @@ export const workOrderService = {
     return (data || []).map((p: any) => p.id).filter((id: number) => !keep.has(id))
   },
 
-  async savePanels(woId: number, panels: any[], uname = 'Admin') {
+  // (A1.6) mengembalikan { peringatanJadwal } (lengkapi proses dilewati saat ganti tipe) - pemanggil boleh mengabaikan.
+  async savePanels(woId: number, panels: any[], uname = 'Admin'): Promise<{ peringatanJadwal: string[] }> {
+    const peringatanJadwal: string[] = []
     const { data: existingRows, error: existingErr } = await supabase.from('panels').select('id').eq('wo_id', woId)
     if (existingErr) throw new Error('Gagal membaca panel WO: ' + existingErr.message)
     const existingIds = new Set((existingRows || []).map((p: any) => p.id))
@@ -262,7 +267,7 @@ export const workOrderService = {
         tingkat_kesulitan: p.tingkatKesulitan || p.tingkat_kesulitan || "EASY",
         jumlah_cell: p.jumlahCell ?? p.jumlah_cell ?? 0,
       }, p.id in perubahanTipe)
-      await sinkronJadwalGantiTipe(p.id, perubahanTipe[p.id], uname)
+      const pj = await sinkronJadwalGantiTipe(p.id, perubahanTipe[p.id], uname); if (pj) peringatanJadwal.push(pj)
     }
 
     if (withoutId.length > 0) {
@@ -280,6 +285,7 @@ export const workOrderService = {
       const { error } = await supabase.from('panels').insert(rows)
       if (error) throw new Error(error.message)
     }
+    return { peringatanJadwal }
   },
 
   async findOrCreateSiblingWO(wo: string, proyek: string, target: string, uname = 'Admin') {
@@ -302,7 +308,8 @@ export const workOrderService = {
     mainTarget: string,
     groupedPanels: { tanggal: string; panels: any[] }[],
     uname = 'Admin'
-  ) {
+  ): Promise<{ peringatanJadwal: string[] }> {
+    const peringatanJadwal: string[] = [] // (A1.6) lihat savePanels
     const { data: existingRows, error: existingErr } = await supabase.from('panels').select('id').eq('wo_id', editWoId)
     if (existingErr) throw new Error('Gagal membaca panel WO: ' + existingErr.message)
     const existingIds = new Set((existingRows || []).map((p: any) => p.id))
@@ -365,7 +372,7 @@ export const workOrderService = {
           // Panel existing tanpa checklist dari pemanggil -> kolom checklist TIDAK ditulis; dgn checklistDasar ->
           // cuma selisihnya (lihat tulisPanelExisting).
           await tulisPanelExisting(p, row, p.id in perubahanTipe)
-          await sinkronJadwalGantiTipe(p.id, perubahanTipe[p.id], uname)
+          const pj = await sinkronJadwalGantiTipe(p.id, perubahanTipe[p.id], uname); if (pj) peringatanJadwal.push(pj)
           // FIX (5 Agu 2026): raw_schedule/renhar/fcs_schedule nyimpen wo_id-nya SENDIRI, cache
           // terpisah dari panels.wo_id di atas (panel_id-nya sendiri gak pernah berubah, cuma
           // wo_id yang barusan di-update). Dulu cache ini gak pernah ikut disinkronkan pas panel
@@ -504,5 +511,6 @@ export const workOrderService = {
         console.error('[saveWOWithSplit] Gagal auto-delete WO kosong id=' + editWoId + ': ' + delWoErr.message + ' - kemungkinan masih ada tabel lain yang FK ke work_orders belum ke-cover cleanup di atas.')
       }
     }
+    return { peringatanJadwal }
   }
 }

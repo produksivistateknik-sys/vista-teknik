@@ -98,6 +98,7 @@ const B = await bundel(AKAR, 'baru', [
   "export { alasanTaruhKomponen } from './src/lib/relevansiJadwal.ts'",
   "export { PESAN_GAGAL_MUAT_TANDA } from './src/services/fcsService.ts'",
   "export { saringPilihanPindah, pesanPilihanDilepas, pilihanPerluDireset } from './src/lib/jadwalPindah.ts'",
+  "export { pesanLengkapiDilewati, pesanSinkronTandaBerhenti } from './src/services/rawScheduleService.ts'",
 ])
 
 // ── data tiruan ──
@@ -486,21 +487,22 @@ async function sinkronE(M, db, perubahan = PERUBAHAN, panelId = 1) {
   const dasar = await siapE([])
   const lama = await sinkronE(L, salinDb(dasar)), baru = await sinkronE(B, salinDb(dasar))
   cek(!lama.galat && !baru.galat, 'E sinkron jalan ' + lama.galat + ' / ' + baru.galat)
-  sama(baru.hasil, lama.hasil, 'E hasil sinkron')
+  sama(baru.hasil?.belumFcs, lama.hasil?.belumFcs, 'E hasil sinkron (belumFcs)') // (A1.6) hasil kini + lengkapiDilewati/panelNama
   sama(baru.keadaan, lama.keadaan, 'E view kosong: raw_schedule/renhar/log/panels identik dgn basis')
   cek(JSON.stringify(baru.keadaan.raw) !== JSON.stringify(normalE(dasar).raw), 'E sinkron memang mengubah jadwal (uji bermakna)')
   cek(baru.baca === 1, 'E tanda dibaca SEKALI (baru=' + baru.baca + ', basis=' + lama.baca + ')')
   // view gagal dibaca -> berhenti, tidak ada tulisan apa pun
   const db2 = salinDb(dasar, true), sebelum = JSON.stringify(normalE(db2))
   const gagalE = await sinkronE(B, db2)
-  cek(gagalE.galat === B.PESAN_GAGAL_MUAT_TANDA, 'E gagal baca -> galat pesan generator ' + gagalE.galat)
+  cek(String(gagalE.galat || '').startsWith(B.PESAN_GAGAL_MUAT_TANDA), 'E gagal baca -> galat diawali pesan generator ' + gagalE.galat) // (A1.6) + rincian pemulihan
   cek(JSON.stringify(gagalE.keadaan) === sebelum, 'E gagal baca -> tidak ada tulisan sama sekali')
   const gagalLama = await sinkronE(L, salinDb(dasar, true))
   console.log('  (info) basis saat view gagal: galat=' + j(gagalLama.galat) + ', menulis sebagian=' + (JSON.stringify(gagalLama.keadaan) !== sebelum))
   // hanya turun / hanya jadi 0 -> tetap identik
   for (const ch of [[PERUBAHAN[0]], [PERUBAHAN[2]], [PERUBAHAN[1]], [PERUBAHAN[3]]]) {
     const a = await sinkronE(L, salinDb(dasar), ch), b = await sinkronE(B, salinDb(dasar), ch)
-    sama([b.galat, b.hasil, b.keadaan], [a.galat, a.hasil, a.keadaan], 'E perubahan tunggal ' + ch[0].kode)
+    sama([b.galat, b.hasil?.belumFcs, b.keadaan], [a.galat, a.hasil?.belumFcs, a.keadaan], 'E perubahan tunggal ' + ch[0].kode)
+    cek(b.hasil?.lengkapiDilewati === false, 'E perubahan tunggal ' + ch[0].kode + ': tanda terbaca -> lengkapi tidak dilewati')
   }
   // panel belum di-FCS: tidak membaca apa pun
   const db3 = dbD([]); const b3 = await sinkronE(B, db3)
@@ -512,7 +514,12 @@ async function sinkronE(M, db, perubahan = PERUBAHAN, panelId = 1) {
   const benKaki = Object.values(t.keadaan.raw.find((x) => x.p === 1 && x.pr === 'BENDING')?.s || {}).flat().some((e) => e.komponen.includes('Kaki'))
   cek(!t.galat && !potKaki && benKaki, 'E tanda Kaki POTONG dihormati, BENDING tetap ' + t.galat)
   // ── (A1.5) qty TURUN / jadi 0 tidak bergantung pada tanda; naik / dari 0 tetap berhenti tanpa tulis ──
-  console.log('E2. A1.5 - turun/jadi 0 jalan walau tanda gagal dibaca; naik/dari 0 berhenti')
+  console.log('E2. A1.5/A1.6 - turun/jadi 0 jalan walau tanda gagal (tanda dilewati ke pemanggil); naik/dari 0 berhenti dgn pesan pemulihan')
+  if (B.pesanLengkapiDilewati) {
+    const p = B.pesanLengkapiDilewati('LVMDP-1')
+    for (const pola of ['PERINGATAN', 'LVMDP-1 BELUM dibuat', 'DILEWATI', 'qty turun/jadi 0 sudah disinkron', 'Manajemen WO -> tombol ⏱ FCS', 'centang panel LVMDP-1', 'Generate ulang'])
+      cek(p.includes(pola), 'E2 pesanLengkapiDilewati memuat "' + pola + '"')
+  }
   if (B.pilihanPerluDireset) {
     // panel 1 kehilangan baris STEL -> "lengkapi proses" punya pekerjaan (uji bermakna)
     const dasarL = salinDb(dasar); dasarL.ganti('raw_schedule', dasarL.baris('raw_schedule').filter((r) => !(r.panel_id === 1 && r.proses === 'STEL')))
@@ -525,6 +532,11 @@ async function sinkronE(M, db, perubahan = PERUBAHAN, panelId = 1) {
       const tanpaStel = (k) => ({ ...k, raw: k.raw.filter((x) => !(x.p === 1 && x.pr === 'STEL')), log: k.log.filter((l) => !/^LENGKAPI PROSES JADWAL/.test(l)) })
       sama(tanpaStel(gagalV.keadaan), tanpaStel(ok.keadaan), `E2 ${nama}: perubahan qty turun/jadi 0 tersinkron sama persis walau tanda gagal`)
       cek(gagalV.keadaan.log.some((l) => /^LENGKAPI PROSES JADWAL DILEWATI\|/.test(l) && /gagal dibaca/.test(l)), `E2 ${nama}: catatan log lengkapi dilewati ` + j(gagalV.keadaan.log.filter((l) => /LENGKAPI/.test(l))))
+      if (B.pesanLengkapiDilewati) {
+        // (A1.6) tanda dilewati dikembalikan ke pemanggil; tanda terbaca -> tidak dilewati
+        sama([gagalV.hasil?.lengkapiDilewati, gagalV.hasil?.panelNama], [true, 'D1'], `E2 ${nama}: hasil.lengkapiDilewati=true saat tanda gagal`)
+        cek(ok.hasil?.lengkapiDilewati === false, `E2 ${nama}: hasil.lengkapiDilewati=false saat tanda terbaca ` + j(ok.hasil))
+      }
       cek(JSON.stringify(gagalV.keadaan.raw) !== JSON.stringify(normalE(dasarL).raw), `E2 ${nama}: sinkron memang menulis (uji bermakna)`)
       // perilaku sebelum A1.3 (49031c1 tidak membaca tanda): sama dgn jalur tanda-terbaca bila basis = 49031c1
       if (basis.startsWith('49031c1')) { const l = await sinkronE(L, tanpaView(dasarL), ch); sama(gagalV.keadaan.raw.filter((x) => !(x.p === 1 && x.pr === 'STEL')), l.keadaan.raw.filter((x) => !(x.p === 1 && x.pr === 'STEL')), `E2 ${nama}: identik dgn sebelum A1.3`) }
@@ -532,7 +544,13 @@ async function sinkronE(M, db, perubahan = PERUBAHAN, panelId = 1) {
     for (const [nama, ch] of [['naik', [PERUBAHAN[1]]], ['dari 0', [PERUBAHAN[3]]], ['campuran turun+naik', [PERUBAHAN[0], PERUBAHAN[1]]]]) {
       const db = tanpaView(dasarL), sebelum = JSON.stringify(normalE(db))
       const g = await sinkronE(B, db, ch)
-      cek(g.galat === B.PESAN_GAGAL_MUAT_TANDA && JSON.stringify(g.keadaan) === sebelum, `E2 ${nama}: tanda gagal -> berhenti tanpa tulis (${g.galat})`)
+      cek(String(g.galat || '').startsWith(B.PESAN_GAGAL_MUAT_TANDA) && JSON.stringify(g.keadaan) === sebelum, `E2 ${nama}: tanda gagal -> berhenti tanpa tulis (${g.galat})`)
+      // (A1.6) pesan ke layar: qty tersimpan, jadwal belum disinkron, cara memulihkan (jalur yang ada), daftar kode
+      if (B.pesanSinkronTandaBerhenti) {
+        for (const pola of ['Qty SUDAH tersimpan', 'BELUM disinkron', 'Raw Schedule (klik sel -> tambah/hapus komponen)', 'Manajemen WO -> tombol ⏱ FCS', 'Menyimpan ulang qty yang sama TIDAK'])
+          cek(String(g.galat).includes(pola), `E2 ${nama}: pesan memuat "${pola}"`)
+        cek(ch.every((c) => String(g.galat).includes(c.kode + ' ' + c.oldQty + '→' + c.newQty)), `E2 ${nama}: pesan menyebut kode & qty`)
+      }
     }
   }
   globalThis.__ujiDb = undefined

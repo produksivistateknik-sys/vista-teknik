@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { activityLogService } from '../services/activityLogService'
 import { workOrderService } from '../services/workOrderService'
 import { konfirmasiHapusPanel } from '../lib/konfirmasiHapusPanel'
-import { rawScheduleService, pesanPanelBelumFcs, type StatusFcsWo } from '../services/rawScheduleService'
+import { rawScheduleService, pesanPanelBelumFcs, pesanLengkapiDilewati, type StatusFcsWo } from '../services/rawScheduleService'
 import { generateAndSaveToRawSchedule } from '../services/fcsService'
 import { PANEL_TYPES } from '../constants/panelTypes'
 import { initChecklist, checklistEntryPunyaKerja, isKomponenRelevant, getRelevantProsesForKode, woOverallCcpAware, panelOverallCcpAware } from '../lib/panelHelpers'
@@ -447,7 +447,8 @@ export function ManajemenWO({woDilihat,bukaWo,woData,setWoData,createWO,updateWO
         if(idHapus.length>0)await workOrderService.hapusPanelAman(idHapus,uname,form.wo,form.proyek);
         const result=await updateWO(editId,{wo:form.wo,proyek:form.proyek,target:form.target});
         if(!result.success)throw new Error('Header WO gagal disimpan: '+(result.error||'tidak diketahui')+(idHapus.length>0?' (panel yang dihapus sudah terhapus)':''));
-        await workOrderService.saveWOWithSplit(editId,form.wo,form.proyek,form.target,groupedPanels,uname);
+        // (A1.6) peringatan jadwal (lengkapi proses dilewati saat ganti tipe / ubah qty) dikumpulkan & ditampilkan setelah simpan
+        const peringatanJadwal:string[]=[...(await workOrderService.saveWOWithSplit(editId,form.wo,form.proyek,form.target,groupedPanels,uname)).peringatanJadwal];
         // FITUR (8 Agu 2026): sync qtyPerKomponen di raw_schedule yang udah ada - sama seperti
         // saveQtyEdit, biar jalur qty PANEL ini juga gak ninggalin raw_schedule basi.
         // REVISI (1 Okt 2026): lewat pintu sinkron bersama - qty jadi 0 dihapus dari jadwal ke
@@ -457,13 +458,15 @@ export function ManajemenWO({woDilihat,bukaWo,woData,setWoData,createWO,updateWO
           try{
             // Persen di component_process_progress ikut disesuaikan (2 Okt 2026) - sama dgn grid Edit Qty.
             await sinkronCcpSetelahUbahQty(Number(panelIdStr),qtyChangeSinkPanel[panelIdStr],uname);
-            await rawScheduleService.sinkronJadwalSetelahUbahQty(Number(panelIdStr),qtyChangeSinkPanel[panelIdStr],uname);
+            const sj=await rawScheduleService.sinkronJadwalSetelahUbahQty(Number(panelIdStr),qtyChangeSinkPanel[panelIdStr],uname);
+            if(sj.lengkapiDilewati)peringatanJadwal.push(pesanLengkapiDilewati(sj.panelNama||"#"+panelIdStr));
           }catch(err:any){
             console.error('[Edit WO] sinkron jadwal gagal panel '+panelIdStr+':',err);
             gagalSinkron.push(panelIdStr+': '+(err?.message||err));
           }
         }
         if(gagalSinkron.length>0)alert('WO BERHASIL disimpan, tapi sinkron qty ke jadwal GAGAL untuk:\n'+gagalSinkron.join('\n')+'\n\nCek Raw Schedule panel tersebut.');
+        if(peringatanJadwal.length>0)alert('WO BERHASIL disimpan.\n\n'+peringatanJadwal.join('\n\n'));
         Object.keys(qtyChangeSinkPanel).forEach(pid=>tanyaBusbar(Number(pid),'qty panel diubah lewat Edit WO'));
         // Panel BARU di WO yang sudah di-FCS TIDAK lagi dijadwalkan otomatis (12 Nov 2026, keputusan user) - hanya
         // diberi tahu; planner menjalankan ⏱ FCS (panel yang belum di-FCS sudah dicentang otomatis di modal FCS).

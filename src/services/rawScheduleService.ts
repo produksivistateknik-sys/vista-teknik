@@ -20,6 +20,20 @@ export function pesanPanelBelumFcs(nama: string[]): string {
     + '\n\nPlanner perlu menjalankan ⏱ FCS untuk panel ini di Manajemen WO (panel yang belum di-FCS sudah dicentang otomatis).'
 }
 
+// (A1.6, 28 Des 2026) PESAN ke layar utk sinkron qty yang terkena tanda "tidak diperlukan" gagal dibaca. Jalur pemulihan yang
+// disebut HANYA yang memang ada: Manajemen WO -> tombol "⏱ FCS" (modal "Generate ke Raw Schedule"; panel yang sudah punya jadwal ->
+// konfirmasi "Generate ulang" = komponen yang sudah pernah dijadwalkan dilewati, proses tanpa baris dibuat) dan modal sel Raw Schedule
+// (klik sel -> tambah/hapus WP & komponen).
+export function pesanLengkapiDilewati(panelNama: string): string {
+  return '⚠ PERINGATAN - proses baru panel ' + panelNama + ' BELUM dibuat: tanda "tidak diperlukan" gagal dibaca, jadi langkah melengkapi proses yang belum punya baris jadwal DILEWATI. Perubahan qty turun/jadi 0 sudah disinkron ke jadwal.'
+    + '\n\nCara melengkapi: Manajemen WO -> tombol ⏱ FCS pada WO panel ini -> centang panel ' + panelNama + ' -> Generate -> setujui "Generate ulang" (komponen yang sudah pernah dijadwalkan tidak diubah).'
+}
+export function pesanSinkronTandaBerhenti(changes: { kode: string; oldQty: number; newQty: number }[]): string {
+  return PESAN_GAGAL_MUAT_TANDA
+    + '\n\nQty SUDAH tersimpan, tetapi jadwal panel ini BELUM disinkron sama sekali (tidak ada perubahan jadwal) untuk: ' + changes.map(c => c.kode + ' ' + c.oldQty + '→' + c.newQty).join(', ') + '.'
+    + '\n\nCara memulihkan setelah koneksi pulih: sesuaikan jadwal komponen di atas lewat Raw Schedule (klik sel -> tambah/hapus komponen). Komponen yang sebelumnya qty 0 juga bisa dijadwalkan lewat Manajemen WO -> tombol ⏱ FCS (komponen yang sudah pernah dijadwalkan tidak diubah). Menyimpan ulang qty yang sama TIDAK menyinkronkan apa pun.'
+}
+
 const logActivity = async (user_name: string, action: string, description: string, extra?: any) => {
   await supabase.from('activity_log').insert({
     user_name, action, description,
@@ -209,7 +223,8 @@ export const rawScheduleService = {
   //                  Tarik (sapu tanggal lampau) tidak menarik entri lama itu lagi = tidak dobel.
   //                  Persen progres kode itu sudah dihitung ulang SEBELUM ini oleh pemanggil
   //                  (lib/progressQtyHelpers.ts) - generator butuh persen yang benar (skip proses 100%).
-  async sinkronJadwalSetelahUbahQty(panelId: number, changes: { kode: string; oldQty: number; newQty: number }[], uname = 'Admin'): Promise<{ belumFcs: boolean }> {
+  // lengkapiDilewati (A1.6): true bila langkah "lengkapi proses" dilewati karena tanda gagal dibaca -> pemanggil menampilkan pesanLengkapiDilewati.
+  async sinkronJadwalSetelahUbahQty(panelId: number, changes: { kode: string; oldQty: number; newQty: number }[], uname = 'Admin'): Promise<{ belumFcs: boolean; lengkapiDilewati?: boolean; panelNama?: string }> {
     // FCS CUKUP SEKALI (3 Okt 2026, insiden WO 053 HOTEL JAMBOOLAND: 19 panel baru di-edit qty SEBELUM
     // FCS -> jadwal otomatis cuma utk kode yang qty-nya berubah, baris STEL/FINISHING/QC TEST/PACKING
     // tidak pernah dibuat). Panel yang BELUM punya baris raw_schedule sama sekali = belum di-FCS ->
@@ -235,7 +250,7 @@ export const rawScheduleService = {
       console.error('[sinkronJadwalSetelahUbahQty] gagal memuat tanda - sinkron jadwal dihentikan sebelum menulis:', errTanda)
       gagalTanda = true
     }
-    if (gagalTanda) throw new Error(PESAN_GAGAL_MUAT_TANDA)
+    if (gagalTanda) throw new Error(pesanSinkronTandaBerhenti(changes)) // (A1.6) pesan memuat qty tersimpan + cara memulihkan
     const jadiNol = changes.filter(c => c.oldQty > 0 && c.newQty <= 0).map(c => c.kode)
     const dariNol = changes.filter(c => c.oldQty <= 0 && c.newQty > 0).map(c => c.kode)
     const tetap = changes.filter(c => c.oldQty > 0 && c.newQty > 0 && c.newQty < c.oldQty)
@@ -294,8 +309,8 @@ export const rawScheduleService = {
     // Setiap perubahan qty juga MELENGKAPI proses yang belum punya baris di panel ini (mis. qty Box
     // naik dari 0 di tipe yang butuh STEL, padahal baris STEL belum pernah ada).
     // (A1.5) tanpa jalur pembuat jadwal, petaTanda belum dibaca -> generator membaca sendiri; gagal = lewati + log (bukan berhenti).
-    if (panel.wo_id) await this.lengkapiProsesPanel(panel.wo_id, [panelId], uname, petaTanda, { lewatiBilaTandaGagal: !membuatJadwal, panelNama: panel.nama })
-    return { belumFcs: false }
+    const lengkapi = panel.wo_id ? await this.lengkapiProsesPanel(panel.wo_id, [panelId], uname, petaTanda, { lewatiBilaTandaGagal: !membuatJadwal, panelNama: panel.nama }) : null
+    return { belumFcs: false, lengkapiDilewati: !!lengkapi?.dilewati, panelNama: panel.nama }
   },
 
   // Panel sudah di-FCS = sudah punya minimal 1 baris raw_schedule (aktif maupun terhapus).
@@ -310,18 +325,18 @@ export const rawScheduleService = {
   // petaTanda (A1.4): peta tanda yang sudah dibaca pemanggil; tanpa = generator membaca sendiri.
   // lewatiBilaTandaGagal (A1.5): jalur qty turun/jadi 0 - tanda gagal dibaca -> langkah ini DILEWATI (generator berhenti sebelum
   // menulis, lihat fcsService) & dicatat di activity_log, bukan dilempar.
-  async lengkapiProsesPanel(woId: number, panelIds: number[], uname: string, petaTanda?: PetaDikecualikan, opsiL: { lewatiBilaTandaGagal?: boolean; panelNama?: string } = {}): Promise<number> {
-    if (!panelIds.length) return 0
+  async lengkapiProsesPanel(woId: number, panelIds: number[], uname: string, petaTanda?: PetaDikecualikan, opsiL: { lewatiBilaTandaGagal?: boolean; panelNama?: string } = {}): Promise<{ count: number; dilewati: boolean }> {
+    if (!panelIds.length) return { count: 0, dilewati: false }
     const hariIni = getLocalDateStr()
     const hasil = await generateAndSaveToRawSchedule(woId, hariIni, '__force__' + uname, panelIds, undefined, { hanyaProsesBaru: true, petaTanda })
     if (!hasil.success && hasil.error === PESAN_GAGAL_MUAT_TANDA && opsiL.lewatiBilaTandaGagal) {
       console.warn('[lengkapiProsesPanel] tanda "tidak diperlukan" gagal dibaca - lengkapi proses DILEWATI (qty turun/jadi 0 tetap tersinkron) panel #' + panelIds.join(', #'))
       await logActivity(uname, 'LENGKAPI PROSES JADWAL DILEWATI', `Tanda "tidak diperlukan" gagal dibaca - proses yang belum punya baris TIDAK dilengkapi untuk panel ${opsiL.panelNama || '#' + panelIds.join(', #')} (perubahan qty turun/jadi 0 tetap disinkronkan). Lengkapi lewat tombol FCS panel ini setelah koneksi pulih.`, opsiL.panelNama ? { panel: opsiL.panelNama } : undefined)
-      return 0
+      return { count: 0, dilewati: true }
     }
     if (!hasil.success && hasil.error !== 'Tidak ada panel yang dipilih') throw new Error('lengkapi proses jadwal: ' + (hasil.error || 'gagal'))
     if (hasil.count > 0) await logActivity(uname, 'LENGKAPI PROSES JADWAL', `Proses yang belum punya baris dilengkapi mulai ${hariIni} untuk panel #${panelIds.join(', #')} (${hasil.count} entri)`)
-    return hasil.count
+    return { count: hasil.count, dilewati: false }
   },
 
   // Status FCS per record WO (lihat StatusFcsWo di atas). Hanya membaca; paginasi + potongan id (data bisa > 1000 baris).

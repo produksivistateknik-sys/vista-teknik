@@ -201,7 +201,9 @@ export function WoDigitalTab({user,livePanelTypes}:{user?:any;livePanelTypes?:an
         // Penanda REVISI (23 Okt 2026, lib/woDilihat): panel SEBELUM simpan (woList tidak memuat panel).
         const{data:panelLama,error:panelLamaErr}=await supabase.from("panels").select("id,nama,qty").eq("wo_id",formEditId).order("id").range(0,999);
         if(panelLamaErr)console.error("[WO Digital Edit WO] gagal membaca panel lama (penanda revisi dilewati):",panelLamaErr);
-        await workOrderService.saveWOWithSplit(formEditId,form.wo,form.proyek,form.target,groupedReal,uname);
+        const hasilSimpan=await workOrderService.saveWOWithSplit(formEditId,form.wo,form.proyek,form.target,groupedReal,uname);
+        // (A1.6) ganti tipe: langkah lengkapi proses dilewati (tanda gagal dibaca) -> peringatan setelah tersimpan
+        if(hasilSimpan.peringatanJadwal.length>0)alert("WO BERHASIL disimpan.\n\n"+hasilSimpan.peringatanJadwal.join("\n\n"));
         // Form ini TIDAK menyimpan header WO (saveWOWithSplit tidak update work_orders; target beda = split) - perilaku lama,
         // jadi hanya perubahan PANEL (qty/tambah/hapus) yang dihitung revisi di sini.
         if(origWo&&!panelLamaErr){
