@@ -291,7 +291,7 @@ export function usePanelQtyEditor({
       } catch (err: any) {
         console.error('[saveQtyEdit] qty tersimpan, sinkron jadwal gagal:', err)
         // (A1.6) tanda gagal dibaca: pesan sudah memuat "qty tersimpan, jadwal belum disinkron" + cara memulihkan (simpan ulang tidak menolong)
-        if (String(err?.message || '').startsWith(PESAN_GAGAL_MUAT_TANDA)) { alert('Qty BERHASIL disimpan, tapi sinkron ke jadwal GAGAL.\n\n' + err.message); return { ringkasan: changes.join(', ') } }
+        if (String(err?.message || '').startsWith(PESAN_GAGAL_MUAT_TANDA)) { alert(err.message); return { ringkasan: changes.join(', ') } } // (A1.7) pesan sudah menyebut qty tersimpan - tanpa awalan ganda
         alert('Qty BERHASIL disimpan, tapi sinkron ke jadwal GAGAL: ' + (err?.message || err) + '\n\nCek Raw Schedule untuk komponen ini, atau simpan ulang qty-nya.')
         return { ringkasan: changes.join(', ') }
       }

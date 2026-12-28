@@ -24,14 +24,25 @@ export function pesanPanelBelumFcs(nama: string[]): string {
 // disebut HANYA yang memang ada: Manajemen WO -> tombol "⏱ FCS" (modal "Generate ke Raw Schedule"; panel yang sudah punya jadwal ->
 // konfirmasi "Generate ulang" = komponen yang sudah pernah dijadwalkan dilewati, proses tanpa baris dibuat) dan modal sel Raw Schedule
 // (klik sel -> tambah/hapus WP & komponen).
+// Efek tambahan "Generate ulang" (A1.7, temuan bug-detector A1.6): generator paksa tanpa mode lengkapi.
+const EFEK_FCS_ULANG = 'Efek tambahan: komponen yang sengaja dihapus planner dari jadwal dapat dijadwalkan lagi, dan baris BUSBAR/QC TEST/PACKING yang masih kosong ikut terisi lewat template (per hari template) bila "Tata dengan template WP" dicentang (bawaan).'
+const LANGKAH_FCS = (panelNama: string) => 'Manajemen WO -> tombol ⏱ FCS pada WO panel ini -> centang panel ' + panelNama + ' -> Generate -> setujui "Generate ulang" (komponen yang sudah pernah dijadwalkan tidak diubah).'
 export function pesanLengkapiDilewati(panelNama: string): string {
-  return '⚠ PERINGATAN - proses baru panel ' + panelNama + ' BELUM dibuat: tanda "tidak diperlukan" gagal dibaca, jadi langkah melengkapi proses yang belum punya baris jadwal DILEWATI. Perubahan qty turun/jadi 0 sudah disinkron ke jadwal.'
-    + '\n\nCara melengkapi: Manajemen WO -> tombol ⏱ FCS pada WO panel ini -> centang panel ' + panelNama + ' -> Generate -> setujui "Generate ulang" (komponen yang sudah pernah dijadwalkan tidak diubah).'
+  return '⚠ PERINGATAN - proses baru panel ' + panelNama + ' BELUM dibuat: tanda "tidak diperlukan" gagal dibaca, jadi langkah melengkapi proses yang belum punya baris jadwal DILEWATI. Perubahan turun/jadi 0 sudah disinkron ke jadwal.'
+    + '\n\nCara melengkapi: ' + LANGKAH_FCS(panelNama) + '\n' + EFEK_FCS_ULANG
 }
-export function pesanSinkronTandaBerhenti(changes: { kode: string; oldQty: number; newQty: number }[]): string {
+// (A1.7) nama panel (bukan id); "qty" sekali; ⏱ FCS HANYA utk kode 0 -> n yang belum pernah terjadwal (+ efek tambahannya); kode lain
+// (turun/naik, entri hasil pecahan, sudah terjadwal di tanggal lain) diperiksa manual - modal sel tidak bisa mengubah qty per sel.
+export function pesanSinkronTandaBerhenti(changes: { kode: string; oldQty: number; newQty: number }[], panelNama: string): string {
+  const dariNol = changes.filter(c => (Number(c.oldQty) || 0) <= 0 && c.newQty > 0).map(c => c.kode)
+  const lain = changes.filter(c => !dariNol.includes(c.kode)).map(c => c.kode)
   return PESAN_GAGAL_MUAT_TANDA
-    + '\n\nQty SUDAH tersimpan, tetapi jadwal panel ini BELUM disinkron sama sekali (tidak ada perubahan jadwal) untuk: ' + changes.map(c => c.kode + ' ' + c.oldQty + '→' + c.newQty).join(', ') + '.'
-    + '\n\nCara memulihkan setelah koneksi pulih: sesuaikan jadwal komponen di atas lewat Raw Schedule (klik sel -> tambah/hapus komponen). Komponen yang sebelumnya qty 0 juga bisa dijadwalkan lewat Manajemen WO -> tombol ⏱ FCS (komponen yang sudah pernah dijadwalkan tidak diubah). Menyimpan ulang qty yang sama TIDAK menyinkronkan apa pun.'
+    + '\n\nPanel ' + panelNama + ': perubahan qty SUDAH tersimpan, tetapi jadwal BELUM disinkron sama sekali (tidak ada perubahan jadwal):'
+    + '\n' + changes.map(c => '- ' + c.kode + ': ' + c.oldQty + ' -> ' + c.newQty).join('\n')
+    + '\n\nCara memulihkan setelah koneksi pulih:'
+    + (dariNol.length ? '\n• ' + dariNol.join(', ') + ' (naik dari 0) - HANYA bila belum pernah terjadwal: ' + LANGKAH_FCS(panelNama) + ' ' + EFEK_FCS_ULANG : '')
+    + (lain.length ? '\n• ' + lain.join(', ') + ' - periksa dan sesuaikan manual di Raw Schedule (termasuk entri hasil pecahan dan kode yang sudah terjadwal di tanggal lain). Modal sel hanya bisa menambah/menghapus komponen, tidak mengubah qty per sel.' : '')
+    + '\n• Menyimpan ulang angka yang sama tidak menyinkronkan apa pun.'
 }
 
 const logActivity = async (user_name: string, action: string, description: string, extra?: any) => {
@@ -250,7 +261,7 @@ export const rawScheduleService = {
       console.error('[sinkronJadwalSetelahUbahQty] gagal memuat tanda - sinkron jadwal dihentikan sebelum menulis:', errTanda)
       gagalTanda = true
     }
-    if (gagalTanda) throw new Error(pesanSinkronTandaBerhenti(changes)) // (A1.6) pesan memuat qty tersimpan + cara memulihkan
+    if (gagalTanda) throw new Error(pesanSinkronTandaBerhenti(changes, panel.nama || '#' + panelId)) // (A1.6/A1.7) pesan memuat qty tersimpan + cara memulihkan
     const jadiNol = changes.filter(c => c.oldQty > 0 && c.newQty <= 0).map(c => c.kode)
     const dariNol = changes.filter(c => c.oldQty <= 0 && c.newQty > 0).map(c => c.kode)
     const tetap = changes.filter(c => c.oldQty > 0 && c.newQty > 0 && c.newQty < c.oldQty)

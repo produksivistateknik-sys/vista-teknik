@@ -5,7 +5,7 @@ import { activityLogService } from '../services/activityLogService'
 import { workOrderService } from '../services/workOrderService'
 import { konfirmasiHapusPanel } from '../lib/konfirmasiHapusPanel'
 import { rawScheduleService, pesanPanelBelumFcs, pesanLengkapiDilewati, type StatusFcsWo } from '../services/rawScheduleService'
-import { generateAndSaveToRawSchedule } from '../services/fcsService'
+import { generateAndSaveToRawSchedule, PESAN_GAGAL_MUAT_TANDA } from '../services/fcsService'
 import { PANEL_TYPES } from '../constants/panelTypes'
 import { initChecklist, checklistEntryPunyaKerja, isKomponenRelevant, getRelevantProsesForKode, woOverallCcpAware, panelOverallCcpAware } from '../lib/panelHelpers'
 import { sesuaikanProgressKeQtyBaru } from '../lib/progressQtyHelpers'
@@ -462,21 +462,28 @@ export function ManajemenWO({woDilihat,bukaWo,woData,setWoData,createWO,updateWO
             if(sj.lengkapiDilewati)peringatanJadwal.push(pesanLengkapiDilewati(sj.panelNama||"#"+panelIdStr));
           }catch(err:any){
             console.error('[Edit WO] sinkron jadwal gagal panel '+panelIdStr+':',err);
-            gagalSinkron.push(panelIdStr+': '+(err?.message||err));
+            // (A1.7) nama panel, bukan id; pesan tanda sudah memuat nama panel
+            const namaP=groupedPanels.flatMap(g=>g.panels).find(p=>'id' in p&&String(p.id)===panelIdStr)?.nama||('#'+panelIdStr);
+            const pesanErr=String(err?.message||err);
+            gagalSinkron.push(pesanErr.startsWith(PESAN_GAGAL_MUAT_TANDA)?pesanErr:'Panel '+namaP+': '+pesanErr);
           }
         }
-        if(gagalSinkron.length>0)alert('WO BERHASIL disimpan, tapi sinkron qty ke jadwal GAGAL untuk:\n'+gagalSinkron.join('\n')+'\n\nCek Raw Schedule panel tersebut.');
-        if(peringatanJadwal.length>0)alert('WO BERHASIL disimpan.\n\n'+peringatanJadwal.join('\n\n'));
+        // (A1.7) SATU alert di akhir: gagal sinkron + peringatan jadwal (unik - tipe & qty berubah dlm 1 simpanan = sinkron 2x, pesan sama) + panel belum FCS
+        const pesanAkhir:string[]=[];
+        if(gagalSinkron.length>0)pesanAkhir.push('Sinkron jadwal GAGAL:\n\n'+gagalSinkron.join('\n\n'));
+        const peringatanUnik=[...new Set(peringatanJadwal)];
+        if(peringatanUnik.length>0)pesanAkhir.push(peringatanUnik.join('\n\n'));
         Object.keys(qtyChangeSinkPanel).forEach(pid=>tanyaBusbar(Number(pid),'qty panel diubah lewat Edit WO'));
         // Panel BARU di WO yang sudah di-FCS TIDAK lagi dijadwalkan otomatis (12 Nov 2026, keputusan user) - hanya
         // diberi tahu; planner menjalankan ⏱ FCS (panel yang belum di-FCS sudah dicentang otomatis di modal FCS).
         try{
           const belumFcs=await rawScheduleService.panelBaruBelumFcsSetelahEditWo(form.wo,form.proyek);
-          if(belumFcs.length>0)alert(pesanPanelBelumFcs(belumFcs));
+          if(belumFcs.length>0)pesanAkhir.push(pesanPanelBelumFcs(belumFcs));
         }catch(err:any){
           console.error('[Edit WO] WO tersimpan, cek panel belum FCS gagal:',err);
-          alert('WO BERHASIL disimpan, tapi cek panel yang belum dijadwalkan GAGAL: '+(err?.message||err)+'\n\nCek tombol ⏱ FCS di Manajemen WO.');
+          pesanAkhir.push('Cek panel yang belum dijadwalkan GAGAL: '+(err?.message||err)+'\n\nCek tombol ⏱ FCS di Manajemen WO.');
         }
+        if(pesanAkhir.length>0)alert('WO BERHASIL disimpan.\n\n'+pesanAkhir.join('\n\n────────\n\n'));
         setMuatStatusFcs(n=>n+1);
         if(refetchWO)await refetchWO();
         if(log) await log("EDIT WO","Edit WO "+form.wo+" - "+form.proyek,"work_orders",{module:"wo",action_type:"update",proyek:form.proyek,wo_number:form.wo,halaman:"Manajemen WO"});

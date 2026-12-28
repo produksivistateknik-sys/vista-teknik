@@ -518,9 +518,11 @@ async function sinkronE(M, db, perubahan = PERUBAHAN, panelId = 1) {
   cek(!t.galat && !potKaki && benKaki, 'E tanda Kaki POTONG dihormati, BENDING tetap ' + t.galat)
   // ── (A1.5) qty TURUN / jadi 0 tidak bergantung pada tanda; naik / dari 0 tetap berhenti tanpa tulis ──
   console.log('E2. A1.5/A1.6 - turun/jadi 0 jalan walau tanda gagal (tanda dilewati ke pemanggil); naik/dari 0 berhenti dgn pesan pemulihan')
+  const PESAN_KOSONG = B.PESAN_GAGAL_MUAT_TANDA
   if (B.pesanLengkapiDilewati) {
     const p = B.pesanLengkapiDilewati('LVMDP-1')
-    for (const pola of ['PERINGATAN', 'LVMDP-1 BELUM dibuat', 'DILEWATI', 'qty turun/jadi 0 sudah disinkron', 'Manajemen WO -> tombol ⏱ FCS', 'centang panel LVMDP-1', 'Generate ulang'])
+    cek(!/qty/i.test(p), 'E2 pesanLengkapiDilewati tanpa kata qty (tampil setelah "Qty berhasil disimpan!")')
+    for (const pola of ['PERINGATAN', 'LVMDP-1 BELUM dibuat', 'DILEWATI', 'turun/jadi 0 sudah disinkron', 'Manajemen WO -> tombol ⏱ FCS', 'centang panel LVMDP-1', 'Generate ulang', 'dihapus planner', 'BUSBAR/QC TEST/PACKING yang masih kosong'])
       cek(p.includes(pola), 'E2 pesanLengkapiDilewati memuat "' + pola + '"')
   }
   if (B.pilihanPerluDireset) {
@@ -550,9 +552,17 @@ async function sinkronE(M, db, perubahan = PERUBAHAN, panelId = 1) {
       cek(String(g.galat || '').startsWith(B.PESAN_GAGAL_MUAT_TANDA) && JSON.stringify(g.keadaan) === sebelum, `E2 ${nama}: tanda gagal -> berhenti tanpa tulis (${g.galat})`)
       // (A1.6) pesan ke layar: qty tersimpan, jadwal belum disinkron, cara memulihkan (jalur yang ada), daftar kode
       if (B.pesanSinkronTandaBerhenti) {
-        for (const pola of ['Qty SUDAH tersimpan', 'BELUM disinkron', 'Raw Schedule (klik sel -> tambah/hapus komponen)', 'Manajemen WO -> tombol ⏱ FCS', 'Menyimpan ulang qty yang sama TIDAK'])
-          cek(String(g.galat).includes(pola), `E2 ${nama}: pesan memuat "${pola}"`)
-        cek(ch.every((c) => String(g.galat).includes(c.kode + ' ' + c.oldQty + '→' + c.newQty)), `E2 ${nama}: pesan menyebut kode & qty`)
+        // (A1.7) teks: nama panel, qty sekali, FCS hanya utk 0->n belum pernah terjadwal + efek, sisanya periksa manual
+        const gt = String(g.galat)
+        for (const pola of ['Panel D1: perubahan qty SUDAH tersimpan', 'BELUM disinkron', 'Menyimpan ulang angka yang sama tidak menyinkronkan'])
+          cek(gt.includes(pola), `E2 ${nama}: pesan memuat "${pola}"`)
+        const harapQty = 1 + (ch.some((c) => !(c.oldQty <= 0 && c.newQty > 0)) ? 1 : 0) // 'perubahan qty' + ('qty per sel' bila ada kode lain)
+        cek((gt.match(/qty/gi) || []).length === harapQty && !/Qty/.test(gt.replace(PESAN_KOSONG, '')), `E2 ${nama}: kata qty tidak ganda ` + (gt.match(/qty/gi) || []).length)
+        cek(ch.every((c) => gt.includes('- ' + c.kode + ': ' + c.oldQty + ' -> ' + c.newQty)), `E2 ${nama}: pesan menyebut kode & qty lama -> baru`)
+        cek(!/#1\b/.test(gt), `E2 ${nama}: tanpa id panel`)
+        const adaDariNol = ch.some((c) => c.oldQty <= 0 && c.newQty > 0), adaLain = ch.some((c) => !(c.oldQty <= 0 && c.newQty > 0))
+        cek(gt.includes('tombol ⏱ FCS') === adaDariNol && (!adaDariNol || (gt.includes('HANYA bila belum pernah terjadwal') && gt.includes('dihapus planner') && gt.includes('BUSBAR/QC TEST/PACKING yang masih kosong'))), `E2 ${nama}: FCS hanya utk 0->n + efek tambahan`)
+        cek(gt.includes('periksa dan sesuaikan manual di Raw Schedule') === adaLain && (!adaLain || gt.includes('tidak mengubah qty per sel')), `E2 ${nama}: kode lain diperiksa manual, tanpa janji ubah qty`)
       }
     }
   }
