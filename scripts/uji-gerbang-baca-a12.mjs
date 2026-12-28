@@ -16,6 +16,8 @@
 //   E. (A1.4) sinkron qty: tanda dibaca sekali di awal; gagal = berhenti tanpa tulisan. F. (A1.4) Pindahin: saringan & bug sel A -> sel B.
 //   E2/F2. (A1.5) qty turun/jadi 0 jalan walau tanda gagal (lengkapi dilewati + log); naik/dari 0/campuran berhenti tanpa tulis;
 //      pilihan Pindahin direset saat modal dibuka utk sel lain.
+//   G. (A1.7) workOrderService.saveWOWithSplit/savePanels selalu { peringatanJadwal }: Edit WO normal, WO kosong dipertahankan
+//      (dokumen gambar / permintaan), WO kosong dihapus, ganti tipe (tanda gagal/terbaca, menambah kode).
 //   C. (A1.3) K1 generator membaca ulang tanda (peta global basi tidak dipakai; gagal baca = berhenti tanpa tulis);
 //      K2 tempel/pindah ke panel yang datanya tidak termuat; K4 header BUSBAR/chip WP accordion tidak memindah kode bertanda.
 import fs from 'node:fs'
@@ -42,7 +44,7 @@ const stubSupabase = {
   name: 'stub-supabase',
   setup(b) {
     b.onResolve({ filter: /(^|\/)supabase$/ }, (a) => !a.path.startsWith('@') ? { path: 'stub', namespace: 'stub' } : undefined)
-    b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'const db = new Proxy({}, { get: (_, k) => { const d = globalThis.__ujiDb; if (!d) throw new Error("stub supabase: tidak ada db uji"); const v = d[k]; return typeof v === "function" ? v.bind(d) : v } }); export const supabase = db; export const supabaseRead = db; export default db', loader: 'js' }))
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'const db = new Proxy({}, { get: (_, k) => { const d = globalThis.__ujiDb; if (!d) throw new Error("stub supabase: tidak ada db uji"); const v = d[k]; return typeof v === "function" ? v.bind(d) : v } }); export const supabase = db; export const supabaseRead = db; export const supabaseUrl = "http://uji.invalid"; export const supabaseAnonKey = "uji-tiruan"; export default db', loader: 'js' }))
   },
 }
 const EKSPOR = [
@@ -99,6 +101,7 @@ const B = await bundel(AKAR, 'baru', [
   "export { PESAN_GAGAL_MUAT_TANDA } from './src/services/fcsService.ts'",
   "export { saringPilihanPindah, pesanPilihanDilepas, pilihanPerluDireset } from './src/lib/jadwalPindah.ts'",
   "export { pesanLengkapiDilewati, pesanSinkronTandaBerhenti } from './src/services/rawScheduleService.ts'",
+  "export { workOrderService } from './src/services/workOrderService.ts'",
 ])
 
 // ── data tiruan ──
@@ -604,6 +607,76 @@ console.log('F. A1.4 - Pindahin: saringPilihanPindah + reproduksi bug sel A -> s
     cek(B.saringPilihanPindah(rowB2, d1, pilihanA).boleh.length === 1 && P({ rawId: rowA.id, date: d1 }, rowB2.id, d1, pilihanA.length), 'F2 varian kode sama di sel lain: saringan A1.4 meloloskan, reset A1.5 menutup')
   }
   B.setPetaDikecualikanGlobal(new Map())
+}
+
+// ── G. A1.7: saveWOWithSplit / savePanels selalu mengembalikan { peringatanJadwal } (pemanggil membaca .peringatanJadwal) ──
+console.log('G. A1.7 - workOrderService.saveWOWithSplit/savePanels: nilai kembali utk semua jalur')
+if (B.workOrderService) {
+  const TGL = '2027-02-15'
+  const dbW = (tambah = {}, view = []) => {
+    const cl = { 'FS.1': { qty: 2, progress: {} }, 'FS.2': { qty: 1, progress: {} }, Pintu: { qty: 1, progress: {} } }
+    const t = {
+      work_orders: [{ id: 10, wo: 'W10', proyek: 'UJI', target: TGL }],
+      panels: [{ id: 1, wo_id: 10, no_pnl: 1, nama: 'P1', tipe: 'FS', qty: 1, checklist: cl }, { id: 2, wo_id: 10, no_pnl: 2, nama: 'P2', tipe: 'FS', qty: 1, checklist: cl }],
+      raw_schedule: [], renhar: [], work_instructions: [], permintaan: [], fcs_tracking_komponen: [], activity_log: [],
+      bom_master: [['FS', 'FS.1'], ['FS', 'FS.2'], ['FS', 'Pintu'], ['FSX', 'FS.1'], ['FSY', 'FS.1'], ['FSY', 'Kaki']].map(([tp, k], i) => ({ id: i + 1, tipe_panel: tp, kode_komponen: k, wp: 'WP1', nama: k })),
+      bom_proses_relevan: [], fcs_process_time: [], fcs_kapasitas_override: [], fcs_timer_kerja: [], template_jadwal_wp: [], wo_dilihat: [],
+      ...(view ? { v_komponen_dikecualikan_aktif: view } : {}),
+      ...tambah,
+    }
+    return new B.MemoryDb(t)
+  }
+  const pnl = (db, id, ubah = {}) => { const p = db.baris('panels').find((x) => x.id === id); return { id: p.id, noPnl: p.no_pnl, nama: p.nama, tipe: p.tipe, qty: p.qty, ...ubah } }
+  async function simpanW(db, fn) {
+    globalThis.__ujiDb = db
+    const logLama = console.log, warnLama = console.warn, errLama = console.error; console.log = () => {}; console.warn = () => {}; console.error = () => {}
+    let hasil, galat = null
+    try { hasil = await fn() } catch (e) { galat = String(e?.message || e) }
+    console.log = logLama; console.warn = warnLama; console.error = errLama
+    globalThis.__ujiDb = undefined
+    return { hasil, galat }
+  }
+  const bentukBenar = (h) => !!h && typeof h === 'object' && Array.isArray(h.peringatanJadwal)
+  // (1) Edit WO normal (tanggal sama, tanpa ganti tipe)
+  {
+    const db = dbW(); const r = await simpanW(db, () => B.workOrderService.saveWOWithSplit(10, 'W10', 'UJI', TGL, [{ tanggal: TGL, panels: [pnl(db, 1), pnl(db, 2)] }], 'uji'))
+    cek(!r.galat && bentukBenar(r.hasil) && r.hasil.peringatanJadwal.length === 0, 'G Edit WO normal -> { peringatanJadwal: [] } ' + j(r))
+  }
+  // (2)-(4) semua panel pindah tanggal -> WO asal kosong: dipertahankan krn dokumen gambar / permintaan, atau dihapus
+  for (const [nama, tambah, dipertahankan] of [
+    ['WO kosong + dokumen gambar', { work_instructions: [{ id: 1, wo_id: 10, panel_id: null }] }, true],
+    ['WO kosong + permintaan barang', { permintaan: [{ id: 1, wo_id: 10, panel_id: null }] }, true],
+    ['WO kosong tanpa dokumen/permintaan', {}, false],
+  ]) {
+    const db = dbW(tambah)
+    const r = await simpanW(db, () => B.workOrderService.saveWOWithSplit(10, 'W10', 'UJI', TGL, [{ tanggal: '2027-03-01', panels: [pnl(db, 1), pnl(db, 2)] }], 'uji'))
+    cek(!r.galat && bentukBenar(r.hasil), `G ${nama} -> objek { peringatanJadwal } (${r.galat || j(r.hasil)})`)
+    cek(db.baris('panels').every((p) => p.wo_id !== 10), `G ${nama}: panel pindah ke WO pecahan`)
+    cek(db.baris('work_orders').some((w) => w.id === 10) === dipertahankan, `G ${nama}: WO asal ${dipertahankan ? 'dipertahankan' : 'dihapus'}`)
+    if (dipertahankan) cek(db.baris('activity_log').some((l) => l.action === 'WO KOSONG DIPERTAHANKAN'), `G ${nama}: log WO KOSONG DIPERTAHANKAN`)
+  }
+  // (5) ganti tipe: panel 1 sudah di-FCS. FSX = hanya membuang kode (tanpa kode baru) -> jalur tanpa pembuat jadwal
+  const rawFcs = { raw_schedule: [{ id: 50, wo_id: 10, panel_id: 1, panel: 'P1', proses: 'POTONG', schedule: {}, busbar_schedule: {} }] }
+  {
+    const db = dbW(rawFcs, null) // tanda TIDAK bisa dibaca
+    const r = await simpanW(db, () => B.workOrderService.saveWOWithSplit(10, 'W10', 'UJI', TGL, [{ tanggal: TGL, panels: [pnl(db, 1, { tipe: 'FSX' }), pnl(db, 2)] }], 'uji'))
+    cek(!r.galat && bentukBenar(r.hasil) && r.hasil.peringatanJadwal.length === 1 && r.hasil.peringatanJadwal[0].includes('panel P1 BELUM dibuat'), 'G ganti tipe (hanya buang kode) + tanda gagal -> 1 peringatan bernama panel ' + j(r).slice(0, 300))
+    const db2 = dbW(rawFcs, [])
+    const r2 = await simpanW(db2, () => B.workOrderService.saveWOWithSplit(10, 'W10', 'UJI', TGL, [{ tanggal: TGL, panels: [pnl(db2, 1, { tipe: 'FSX' }), pnl(db2, 2)] }], 'uji'))
+    cek(!r2.galat && bentukBenar(r2.hasil) && r2.hasil.peringatanJadwal.length === 0, 'G ganti tipe + tanda terbaca -> tanpa peringatan ' + j(r2).slice(0, 300))
+    // FSY menambah kode baru (Kaki): sesuaikanChecklistKeTipe memberi qty 0 -> BUKAN jalur pembuat jadwal -> tidak berhenti, lengkapi dilewati
+    const db3 = dbW(rawFcs, null)
+    const r3 = await simpanW(db3, () => B.workOrderService.saveWOWithSplit(10, 'W10', 'UJI', TGL, [{ tanggal: TGL, panels: [pnl(db3, 1, { tipe: 'FSY' }), pnl(db3, 2)] }], 'uji'))
+    cek(!r3.galat && bentukBenar(r3.hasil) && r3.hasil.peringatanJadwal.length === 1, 'G ganti tipe menambah kode (qty 0) + tanda gagal -> tidak berhenti, 1 peringatan ' + j(r3).slice(0, 300))
+    cek(db3.baris('panels').find((p) => p.id === 1)?.checklist?.Kaki?.qty === 0, 'G ganti tipe: kode baru tipe baru ber-qty 0')
+    // savePanels (jalur sama dipakai simpan panel WO)
+    const db4 = dbW(rawFcs, null)
+    const r4 = await simpanW(db4, () => B.workOrderService.savePanels(10, [pnl(db4, 1, { tipe: 'FSX' }), pnl(db4, 2)], 'uji'))
+    cek(!r4.galat && bentukBenar(r4.hasil) && r4.hasil.peringatanJadwal.length === 1, 'G savePanels ganti tipe + tanda gagal -> objek + 1 peringatan ' + j(r4).slice(0, 300))
+    const db5 = dbW()
+    const r5 = await simpanW(db5, () => B.workOrderService.savePanels(10, [pnl(db5, 1), pnl(db5, 2)], 'uji'))
+    cek(!r5.galat && bentukBenar(r5.hasil) && r5.hasil.peringatanJadwal.length === 0, 'G savePanels normal -> { peringatanJadwal: [] } ' + j(r5))
+  }
 }
 
 console.log(`\n${lulus} lulus, ${gagal} gagal`)

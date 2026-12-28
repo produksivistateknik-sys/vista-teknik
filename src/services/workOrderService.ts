@@ -477,7 +477,7 @@ export const workOrderService = {
       if ((jmlGambar || 0) > 0) {
         console.warn('[saveWOWithSplit] WO kosong id=' + editWoId + ' TIDAK dihapus otomatis: masih punya ' + jmlGambar + ' dokumen gambar.')
         await logActivity(uname, 'WO KOSONG DIPERTAHANKAN', `WO ${wo} - ${proyek} (id ${editWoId}) tidak lagi punya panel tapi TIDAK dihapus otomatis karena masih punya ${jmlGambar} dokumen gambar WO Digital.`, { proyek, wo_number: wo })
-        return
+        return { peringatanJadwal } // (A1.7) WO kosong dipertahankan - tetap kembalikan nilai yang diharapkan pemanggil (dulu return kosong -> TypeError di Edit WO)
       }
       // cekYatimPiatu('fcs_schedule') DIHAPUS (20 Sep 2026, retirement Fase 1) - tabel sudah kosong & di-drop
       // BUG FIX (29 Agu 2026): fcs_tracking_komponen & permintaan punya FK constraint ASLI ke
@@ -497,7 +497,7 @@ export const workOrderService = {
       if ((jmlPerm || 0) > 0) {
         console.warn('[saveWOWithSplit] WO kosong id=' + editWoId + ' TIDAK dihapus otomatis: masih punya ' + jmlPerm + ' permintaan barang.')
         await logActivity(uname, 'WO KOSONG DIPERTAHANKAN', `WO ${wo} - ${proyek} (id ${editWoId}) tidak lagi punya panel tapi TIDAK dihapus otomatis karena masih punya ${jmlPerm} permintaan barang.`, { proyek, wo_number: wo })
-        return
+        return { peringatanJadwal } // (A1.7) WO kosong dipertahankan - tetap kembalikan nilai yang diharapkan pemanggil (dulu return kosong -> TypeError di Edit WO)
       }
       await cekYatimPiatu('fcs_tracking_komponen')
       const { error: delWoErr } = await supabase.from('work_orders').delete().eq('id', editWoId)
