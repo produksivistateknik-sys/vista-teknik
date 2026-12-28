@@ -1,11 +1,16 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { PANEL_TYPES, PROSES_COLOR, WP_COLOR, ALL_PROSES } from '../constants/panelTypes'
-import { getBestProgress, isKomponenRelevant, getPanelBusbarKomponen, getBusbarKomponen, getBusbarProgress, calcPanelProgressCcpAware, panelOverallCcpAware, getCcpAwareValue, statusPenandaPanel, prosesBerlakuUntukTipe } from '../lib/panelHelpers'
+import { getBestProgress, isKomponenRelevant, getPanelBusbarKomponen, getPanelBusbarKomponenMentah, isProsesApplicableForPanel, getBusbarKomponen, getBusbarProgress, calcPanelProgressCcpAware, panelOverallCcpAware, getCcpAwareValue, statusPenandaPanel, prosesBerlakuUntukTipe } from '../lib/panelHelpers'
 import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 import { useCcpMap } from '../lib/componentProcessProgress'
 import { ringkasPerTanggal, formatOperator, fmtTanggalPendek } from '../lib/operatorProgres'
 import { BUSBAR_TAHAP_LABEL } from '../lib/panelHelpers'
-import { prosesDikecualikan, busbarSemuaDitandai } from '../lib/kodeDikecualikan'
+import { prosesDikecualikan, busbarSemuaDitandai, kodeBertandaSendiri, statusTandaGlobal, KODE_SELURUH_PROSES, PROSES_BOLEH_SEMUA } from '../lib/kodeDikecualikan'
+import { fiturTidakDiperlukanAktif, bolehTandaiTidakDiperlukan, sasaranDidukung, labelStatus, rilisKeHp, type Banner, type ModeAlur, type Sasaran } from '../lib/tandaKomponen'
+import { muatKodeDikecualikanGlobal } from '../lib/muatKodeDikecualikan'
+import { DialogTandaKomponen, BannerTanda, type InfoTambahan } from './DialogTandaKomponen'
+import { supabase } from '../lib/supabase'
+import { getLocalDateStr } from '../lib/dateHelpers'
 import { mintaMuatOperator, useOperatorPanel, timerOperator, ringkasRiwayat, namaOperatorEntri } from '../lib/operatorPanelLoader'
 import { isDelayed, isUrgent, daysUntil } from '../lib/dateHelpers'
 import { useKoreksiProgres, PROSES_BISA_DIKOREKSI, PROSES_KOREKSI_PERSEN } from './ModalKoreksiProgres'
@@ -60,15 +65,16 @@ const OperatorBusbar=({panelId,kode}:{panelId:any,kode:string})=>{
   );
 };
 // onKoreksi (22 Okt 2026): ikon ✎ koreksi progres - hanya dikirim utk Admin Produksi & proses yang bisa dikoreksi.
-const ProsesPctCell=({pct,proses,cl,nama,panelId,kode,onKoreksi}:{pct:number|undefined,proses:string,cl?:any,nama?:string,panelId?:any,kode?:string,onKoreksi?:()=>void})=>{
+// redup (A2): kolom proses bertanda "tidak diperlukan" (hanya saat flag fitur menyala) - nilai tetap tampil, diredupkan, tanpa koreksi.
+const ProsesPctCell=({pct,proses,cl,nama,panelId,kode,onKoreksi,redup}:{pct:number|undefined,proses:string,cl?:any,nama?:string,panelId?:any,kode?:string,onKoreksi?:()=>void,redup?:boolean})=>{
   const[hover,setHover]=useState(false);
-  if(pct===undefined||pct===null) return <td style={{...tdS,color:"#e2e8f0",fontSize:9}}>—</td>;
+  if(pct===undefined||pct===null) return <td style={redup?{...tdS,color:"#e2e8f0",fontSize:9,opacity:.45}:{...tdS,color:"#e2e8f0",fontSize:9}}>—</td>;
   const color=(PROSES_COLOR as any)[proses]||"#94a3b8";
   const isDone=pct===100;
   const history=cl?.history?.[proses]||[];
   const pctFinal=pct!==undefined&&pct!==null?pct:getBestProgress(cl,proses);
   return(
-    <td style={tdS} className="hist-cell" onMouseEnter={history.length>0?()=>{setHover(true);if(panelId!=null&&kode)mintaMuatOperator(panelId);}:undefined} onMouseLeave={hover?()=>setHover(false):undefined}>
+    <td style={redup?{...tdS,opacity:.45}:tdS} className="hist-cell" onMouseEnter={history.length>0?()=>{setHover(true);if(panelId!=null&&kode)mintaMuatOperator(panelId);}:undefined} onMouseLeave={hover?()=>setHover(false):undefined}>
       <div style={{display:"flex",flexDirection:"column" as const,alignItems:"center",gap:2,position:"relative" as const}}>
         <div style={{width:44,height:3,background:"#e2e8f0",borderRadius:99,overflow:"hidden"}}>
           <div style={{width:pct+"%",height:"100%",background:isDone?"#16a34a":color,borderRadius:99}}/>
@@ -123,8 +129,16 @@ const KartuMalas=({langsung,tinggiPerkiraan,children}:{langsung:boolean,tinggiPe
   return <div ref={ref} className="vkb-kartu vkb-pk" style={{height:tinggiPerkiraan,borderRadius:8,border:"1px solid var(--border-color,#eaecf0)",background:"var(--card-bg,#fff)"}}/>;
 };
 
-export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[],rawData:any[],livePanelTypes?:any,user?:any}){
+export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerja}:{woData:any[],rawData:any[],livePanelTypes?:any,user?:any,renhar?:unknown[],pekerja?:unknown[]}){
   const koreksi=useKoreksiProgres(user);
+  // MENU "TIDAK DIPERLUKAN" (A2, 28 Des 2026) - flag build VITE_FITUR_TIDAK_DIPERLUKAN='1' (default MATI). Flag mati = halaman identik
+  // dgn sebelumnya. Flag nyala: proses/kode bertanda tampil REDUP (bukan disembunyikan); titik masuk tandai/batal hanya divisi 'admin'.
+  // Penghitungan progres TIDAK diubah (sisi baca A1). renhar & pekerja = data yang sudah dimuat App (tanpa query baru).
+  const fiturTanda=fiturTidakDiperlukanAktif();
+  const bisaTandai=bolehTandaiTidakDiperlukan(user,fiturTanda);
+  const [dialogTanda,setDialogTanda]=useState<{key:number,mode:ModeAlur,sasaran:Sasaran,statusAktif:string|null,info:InfoTambahan}|null>(null);
+  const [bannerTanda,setBannerTanda]=useState<Banner|null>(null);
+  const urutanDialogTanda=useRef(0); // key dialog baru tiap dibuka (alur bersih)
   const getEffCfg=(tipe:string)=>(livePanelTypes?.[tipe]?.wps?.length>0)?livePanelTypes[tipe]:(PANEL_TYPES as any)[tipe];
   const [search,setSearch]=useState("");
   const [woFilter,setWoFilter]=useState("semua");
@@ -179,6 +193,42 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
   }).sort((a,b)=>(a.target||"9999-99-99").localeCompare(b.target||"9999-99-99"));
 
 
+  // (A2) dampak & info dialog dihitung dari helper yang SUDAH ada (isProsesApplicableForPanel, getPanelBusbarKomponen).
+  const bukaTanda=(p:(typeof allPanels)[number],mode:ModeAlur,kode:string,proses:string)=>{
+    if(!bisaTandai)return;
+    let dampak:string;
+    if(kode===KODE_SELURUH_PROSES){
+      const n=ALL_PROSES.filter(pr=>isProsesApplicableForPanel(p,pr)).length;
+      dampak=isProsesApplicableForPanel(p,proses)?`Proses ${proses} tidak dihitung di panel ini: ${n} -> ${n-1} dari ${ALL_PROSES.length} proses.`
+        :`Proses ${proses} saat ini sudah tidak dihitung di panel ini (${n} dari ${ALL_PROSES.length} proses dihitung).`;
+    }else{
+      const daftar=getPanelBusbarKomponen(p,rawData);
+      dampak=daftar.includes(kode)?`Kode BUSBAR yang dihitung: ${daftar.length} -> ${daftar.length-1}.`:`Kode ${kode} saat ini tidak dihitung; kode BUSBAR yang dihitung tetap ${daftar.length}.`;
+    }
+    const statusAktif=mode==="batal"?statusTandaGlobal(p.id,proses,kode):null;
+    setBannerTanda(null);
+    urutanDialogTanda.current+=1;
+    setDialogTanda({key:urutanDialogTanda.current,mode,statusAktif,sasaran:{panelId:Number(p.id),panelNama:String(p.nama||"").trim()||("#"+p.id),woNumber:String(p.wo??""),kode,proses},
+      info:{dampak,rilis:mode==="tandai"?rilisKeHp(renhar,rawData,Number(p.id),proses,kode,getLocalDateStr()):[],pekerja}});
+  };
+  const saatTandaBerhasil=(h:{teks:string})=>{
+    setDialogTanda(null);
+    setBannerTanda({warna:"hijau",teks:h.teks,aksi:null});
+    // muat ulang daftar tanda -> versi naik -> progres/tampilan dihitung ulang (useVersiDikecualikan). Gagal = data lama + pesan.
+    void muatKodeDikecualikanGlobal().then(ok=>{if(!ok)setBannerTanda({warna:"kuning",teks:h.teks+" Daftar tanda gagal dimuat ulang - muat ulang halaman untuk melihat tampilan terbaru.",aksi:"tutupPesan"});});
+  };
+  // Tombol kecil titik masuk (hanya dirender bila bisaTandai). gelap = di kepala tabel berlatar biru tua.
+  const tombolTanda=(label:string,judul:string,onClick:()=>void,gelap:boolean)=>(
+    <button type="button" onClick={(e)=>{e.stopPropagation();onClick();}} title={judul} aria-label={judul}
+      style={{marginLeft:4,border:gelap?"1px solid rgba(255,255,255,.55)":"1px solid #cbd5e1",background:gelap?"transparent":"var(--card-bg,#fff)",color:gelap?"#fff":"#475569",
+        borderRadius:4,padding:"0 5px",fontSize:9,fontWeight:600,cursor:"pointer",lineHeight:"15px",fontFamily:"inherit",textTransform:"none" as const,letterSpacing:0}}>{label}</button>
+  );
+  // status tanda dari peta status (A2); tidak diketahui -> 'ditandai' (bukan status karangan)
+  const teksStatus=(s:string|null)=>s?labelStatus(s):"ditandai";
+  const labelTanda=(teks:string,gelap:boolean)=>(
+    <span style={{marginLeft:4,borderRadius:4,padding:"0 5px",fontSize:9,fontWeight:600,background:gelap?"rgba(255,255,255,.22)":"#e2e8f0",color:gelap?"#fff":"#475569",textTransform:"none" as const,letterSpacing:0,whiteSpace:"nowrap" as const}}>{teks}</span>
+  );
+
   if(!woData.length) return(
     <div style={{textAlign:"center",padding:"60px 20px",color:"#94a3b8"}}>
       <div style={{fontSize:40,marginBottom:12}}>🔍</div>
@@ -196,6 +246,7 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
 
   return(
     <div style={{display:"flex",flexDirection:"column",gap:10}}>
+      {bannerTanda&&<BannerTanda banner={bannerTanda} onTutup={()=>setBannerTanda(null)}/>}
 
       {/* Stat row */}
       <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8}}>
@@ -289,11 +340,14 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
         const prosesPanel=PROSES_LIST.filter(pr=>{
           if(pr==="QC TEST"||pr==="PACKING") return false;
           // (A1.1) proses bertanda "tidak diperlukan" ('*' / BUSBAR semua kode master) = tidak berlaku -> kolom tidak tampil (bukan 0%)
-          if(prosesDikecualikan(p.id,pr)) return false;
-          if(pr==="BUSBAR") return hasBusbar&&!busbarSemuaDitandai(p.id,getBusbarKomponen(p.tipe));
+          // (A2) flag fitur menyala: kolom tetap tampil tetapi REDUP (klik label = batalkan); flag mati = perilaku A1.1 persis.
+          if(prosesDikecualikan(p.id,pr)) return fiturTanda;
+          if(pr==="BUSBAR") return hasBusbar&&(fiturTanda||!busbarSemuaDitandai(p.id,getBusbarKomponen(p.tipe)));
           return p.pd[pr]!==undefined&&p.pd[pr]>=0;
         });
 
+        // (A2) kolom redup = proses bertanda (hanya bisa terjadi saat flag menyala, lihat filter di atas).
+        const prosesRedup=(pr:string)=>fiturTanda&&(prosesDikecualikan(p.id,pr)||(pr==="BUSBAR"&&busbarSemuaDitandai(p.id,getBusbarKomponen(p.tipe))));
         // Perkiraan tinggi kartu utk kotak pengganti (header ±42 + kepala tabel ±36 + baris ±33).
         const nBarisKomp=wps.reduce((n:number,wp:any)=>n+wp.items.filter((it:any)=>(p.checklist?.[it.kode]?.qty||0)>0).length,0);
         const nBarisBusbar=getPanelBusbarKomponen(p,rawData).length;
@@ -344,7 +398,14 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
                     <th style={{...thS,minWidth:50}}>QTY 🔒</th>
                     {prosesPanel.map(pr=>(
                       <th key={pr} style={{...thS,minWidth:70,borderTop:"3px solid "+((PROSES_COLOR as any)[pr]||"#94a3b8")}}>
-                        {pr}
+                        {fiturTanda&&prosesRedup(pr)?<span style={{opacity:.6}}>{pr}</span>:pr}
+                        {fiturTanda&&PROSES_BOLEH_SEMUA.includes(pr)&&(()=>{
+                          const adaSemua=prosesDikecualikan(p.id,pr);
+                          if(adaSemua){const t=teksStatus(statusTandaGlobal(p.id,pr,KODE_SELURUH_PROSES));
+                            return bisaTandai?tombolTanda(t,`Batalkan tanda "${t}" seluruh proses ${pr} - ${p.nama||""}`,()=>bukaTanda(p,"batal",KODE_SELURUH_PROSES,pr),true):labelTanda(t,true);}
+                          if(prosesRedup(pr))return <>{labelTanda("semua kode ditandai",true)}{bisaTandai&&tombolTanda("⊘",`Tandai seluruh proses ${pr} tidak diperlukan - ${p.nama||""}`,()=>bukaTanda(p,"tandai",KODE_SELURUH_PROSES,pr),true)}</>;
+                          return bisaTandai?tombolTanda("⊘",`Tandai seluruh proses ${pr} tidak diperlukan - ${p.nama||""}`,()=>bukaTanda(p,"tandai",KODE_SELURUH_PROSES,pr),true):null;
+                        })()}
                       </th>
                     ))}
                     <th style={{...thS,minWidth:70,borderTop:"3px solid #0891b2"}}>NAMEPLATE</th>
@@ -388,12 +449,13 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
                           {prosesPanel.map(pr=>{
                             // BUSBAR bukan proses per-komponen-mekanikal - progress-nya di pseudo-komponen
                             // (section "KOMPONEN BUSBAR" di bawah). Baris mekanikal SELALU "—" di kolom ini.
-                            if(pr==="BUSBAR") return <ProsesPctCell key={pr} pct={undefined} proses={pr}/>;
+                            if(pr==="BUSBAR") return <ProsesPctCell key={pr} pct={undefined} proses={pr} redup={fiturTanda&&prosesRedup(pr)}/>;
                             const relevant=isKomponenRelevant(it.kode,p.tipe,pr);
+                            const redup=fiturTanda&&prosesRedup(pr);
                             const pct=relevant?ccpAwarePct(p.id,it.kode,pr,cl?.progress?.[pr]??cl?.qtyProses?.[pr]??0):undefined;
                             // (25 Nov 2026, Tahap 4.1) + WIRING CONTROL/POWER (buka kembali, mode persen) - hanya bila relevan utk komponen ini
-                            const bisaKoreksi=koreksi.bolehKoreksi&&(PROSES_BISA_DIKOREKSI.includes(pr)||(PROSES_KOREKSI_PERSEN.includes(pr)&&relevant))&&Number(qty)>0;
-                            return <ProsesPctCell key={pr} pct={pct} proses={pr} cl={cl} nama={it.nama||it.komponen||it.name} panelId={p.id} kode={it.kode}
+                            const bisaKoreksi=!redup&&koreksi.bolehKoreksi&&(PROSES_BISA_DIKOREKSI.includes(pr)||(PROSES_KOREKSI_PERSEN.includes(pr)&&relevant))&&Number(qty)>0;
+                            return <ProsesPctCell key={pr} pct={pct} proses={pr} cl={cl} nama={it.nama||it.komponen||it.name} panelId={p.id} kode={it.kode} redup={redup}
                               onKoreksi={bisaKoreksi?()=>koreksi.buka({panelId:p.id,panelNama:String(p.nama||"").trim(),kode:it.kode,nama:it.nama||it.komponen||it.name||it.kode,proses:pr,
                                 qtyKomponen:Number(qty)||0,qtySekarang:Number(cl?.qtyProses?.[pr])||0,pctSekarang:Number(cl?.progress?.[pr])||0}):undefined}/>;
                           })}
@@ -416,8 +478,10 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
                     // progress di checklist + key legacy busbar_progress. Nilai dibaca via
                     // getBusbarProgress (checklist per-tahap Vista Pekerja > busbar_progress legacy) -
                     // sumber SAMA yang dipakai Raw Schedule, biar sinkron.
-                    const busbarKomps=getPanelBusbarKomponen(p,rawData);
+                    // (A2) flag menyala: kode bertanda tetap tampil REDUP (daftar mentah = tampilan saja; progres tetap getPanelBusbarKomponen).
+                    const busbarKomps=fiturTanda?getPanelBusbarKomponenMentah(p,rawData):getPanelBusbarKomponen(p,rawData);
                     if(!busbarKomps.length) return null;
+                    const busbarSemua=fiturTanda&&prosesDikecualikan(p.id,"BUSBAR");
                     const busbarData=Object.fromEntries(busbarKomps.map((k:string)=>
                       [k,getBusbarProgress(p,k)]
                     ));
@@ -432,10 +496,17 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
                           </span>
                         </td>
                       </tr>
-                      {Object.entries(busbarData).map(([nama,pct]:any)=>(
-                        <tr key={"busbar-"+nama}>
+                      {Object.entries(busbarData).map(([nama,pct]:any)=>{
+                        const sendiri=fiturTanda&&!busbarSemua&&kodeBertandaSendiri(p.id,"BUSBAR",nama);
+                        const redupKode=busbarSemua||sendiri;
+                        return(
+                        <tr key={"busbar-"+nama} style={redupKode?{opacity:.5}:undefined}>
                           <td style={{...tdS,background:"#f0fdfe"}}></td>
-                          <td style={{...tdSL,background:"#f0fdfe",color:"#0e7490",fontWeight:600}}>{nama}</td>
+                          <td style={{...tdSL,background:"#f0fdfe",color:redupKode?"#64748b":"#0e7490",fontWeight:600}}>{nama}
+                            {busbarSemua&&(bisaTandai?tombolTanda("tercakup seluruh proses",`Batalkan tanda seluruh proses BUSBAR - ${p.nama||""}`,()=>bukaTanda(p,"batal",KODE_SELURUH_PROSES,"BUSBAR"),false):labelTanda("tercakup seluruh proses",false))}
+                            {sendiri&&(()=>{const t=teksStatus(statusTandaGlobal(p.id,"BUSBAR",nama));return bisaTandai?tombolTanda(t,`Batalkan tanda "${t}" ${nama} - ${p.nama||""}`,()=>bukaTanda(p,"batal",nama,"BUSBAR"),false):labelTanda(t,false);})()}
+                            {!redupKode&&bisaTandai&&sasaranDidukung(nama,"BUSBAR")&&tombolTanda("Tidak diperlukan",`Tandai ${nama} BUSBAR tidak diperlukan - ${p.nama||""}`,()=>bukaTanda(p,"tandai",nama,"BUSBAR"),false)}
+                          </td>
                           <td style={{...tdS,background:"#f0fdfe",color:"#94a3b8",fontSize:9}}>BUSBAR</td>
                           <td style={{...tdS,background:"#f0fdfe"}}>—</td>
                           {prosesPanel.map(pr=>{
@@ -477,7 +548,7 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
                             );
                           })}
                         </tr>
-                      ))}
+                        );})}
                     </>
                     );
                   })()}
@@ -489,6 +560,8 @@ export function DetailProgress({woData,rawData,livePanelTypes,user}:{woData:any[
         );
       })}
       {koreksi.elemen}
+      {dialogTanda&&<DialogTandaKomponen key={dialogTanda.key} db={supabase} user={user} mode={dialogTanda.mode} sasaran={dialogTanda.sasaran} statusAktif={dialogTanda.statusAktif}
+        info={dialogTanda.info} onTutup={()=>setDialogTanda(null)} onBerhasil={saatTandaBerhasil}/>}
     </div>
   );
 }

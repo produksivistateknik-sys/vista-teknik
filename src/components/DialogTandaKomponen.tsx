@@ -51,13 +51,13 @@ export function TampilanDialogTanda(p: {
     </>
   )
   if (mode === 'batal') {
-    const st = labelStatus(p.statusAktif)
+    const st = p.statusAktif ? ' ' + labelStatus(p.statusAktif) : '' // status tidak diketahui -> tanpa label (bukan karangan)
     return (
       <Modal title="Batalkan tanda" onClose={tutup} width={520}>
         <div style={{ fontSize: 12, color: '#475569', marginBottom: 10 }}>{sub}</div>
         {k.banner && <BannerTanda banner={k.banner} onTutup={p.onTutupPesan} />}
         <div style={{ fontSize: 12, color: '#334155', marginBottom: 12, lineHeight: 1.5 }}>
-          Tanda {st} dibatalkan: kode/proses kembali dihitung{sasaran.kode === KODE_SELURUH_PROSES ? ' (tanda per kode yang masih aktif berlaku lagi)' : ''}. Timer yang sudah ditutup tidak dijalankan ulang. Riwayat tanda tetap tersimpan.
+          Tanda{st} dibatalkan: kode/proses kembali dihitung{sasaran.kode === KODE_SELURUH_PROSES ? ' (tanda per kode yang masih aktif berlaku lagi)' : ''}. Timer yang sudah ditutup tidak dijalankan ulang. Riwayat tanda tetap tersimpan.
         </div>
         {kolomAlasan}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>

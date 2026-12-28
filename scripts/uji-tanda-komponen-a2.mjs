@@ -287,12 +287,102 @@ console.log('C. tampilan dialog (render statis)')
   cek(hB.includes('Batalkan tanda') && hB.includes('Tanda tidak diperlukan dibatalkan: kode/proses kembali dihitung (tanda per kode yang masih aktif berlaku lagi). Timer yang sudah ditutup tidak dijalankan ulang. Riwayat tanda tetap tersimpan.'), 'C dialog batal (*)')
   cek(j(tombol(hB)) === j(['✕', 'Kembali', 'Batalkan tanda']), 'C batal: tombol Kembali + Batalkan tanda ' + j(tombol(hB)))
   const hB2 = R({ mode: 'batal', sasaran: SAS_KODE, statusAktif: 'tidak_dipakai', keadaan: { tahap: 'siap', pratinjau: null, banner: null } })
+  const hB3 = R({ mode: 'batal', sasaran: SAS_KODE, statusAktif: null, keadaan: { tahap: 'siap', pratinjau: null, banner: null } })
+  cek(hB3.includes('Tanda dibatalkan: kode/proses kembali dihitung.'), 'C dialog batal status tidak diketahui -> tanpa status karangan')
   cek(hB2.includes('Tanda tidak dipakai dibatalkan: kode/proses kembali dihitung. Timer') && !hB2.includes('tanda per kode yang masih aktif'), 'C dialog batal per kode')
 }
 
-// D ditambahkan oleh commit integrasi Detail Progress (bila ada).
-const D = path.join(AKAR, 'scripts', 'uji-tanda-komponen-a2-detail.mjs')
-if (fs.existsSync(D)) { const m = await import(pathToFileURL(D).href); const r = await m.jalankan({ AKAR, CACHE, bundel, cek, j, execSync, basisArg: process.argv[2] }); void r }
+console.log('D. Detail Progress: identik dgn basis saat flag mati; titik masuk hanya admin + flag')
+{
+  const adaUbahanSrc = execSync('git status --porcelain -- src', { cwd: AKAR }).toString().trim() !== ''
+  const basis = process.argv[2] || process.env.UJI_BASIS || (adaUbahanSrc ? 'HEAD' : 'HEAD~1')
+  console.log(`   basis Detail Progress (versi LAMA): ${basis} = ${execSync(`git rev-parse --short ${basis}`, { cwd: AKAR }).toString().trim()}`)
+  const LAMA = path.join(CACHE, 'lama')
+  fs.rmSync(LAMA, { recursive: true, force: true }); fs.mkdirSync(LAMA, { recursive: true })
+  execSync(`git archive --format=tar ${basis} src | tar -x -C "${LAMA.replace(/\\/g, '/')}"`, { cwd: AKAR, shell: 'bash' })
+  const EKS_DP = [
+    "export { DetailProgress } from './src/components/DetailProgress.tsx'",
+    "export * as KD from './src/lib/kodeDikecualikan.ts'",
+    "export { renderToStaticMarkup } from 'react-dom/server'",
+    "export { createElement } from 'react'",
+  ]
+  const DL = await bundel(LAMA, 'dp-lama', EKS_DP)
+  const DM = await bundel(AKAR, 'dp-mati', EKS_DP)
+  const DN = await bundel(AKAR, 'dp-nyala', EKS_DP, { VITE_FITUR_TIDAK_DIPERLUKAN: '1' })
+  // data tiruan: 3 panel (FS dgn busbar & wiring, WM_MS, FS kedua), raw BUSBAR terjadwal; kode busbar resmi + satu kode non-resmi (legacy)
+  const PT = (await bundel(AKAR, 'pt', ["export { PANEL_TYPES } from './src/constants/panelTypes.ts'"])).PANEL_TYPES
+  const isiChecklist = (tipe, n) => {
+    const cl = {}
+    for (const wp of PT[tipe]?.wps || []) for (const [i, it] of wp.items.entries()) {
+      if ((i + n) % 3 === 2) continue
+      cl[it.kode] = { qty: 1 + ((i + n) % 2), progress: { POTONG: 100, BENDING: 50, 'WIRING CONTROL': (i * 20) % 100, 'WIRING POWER': 30 }, history: {}, progressByDate: {} }
+    }
+    for (const [k, v] of [['GROUND', 60], ['NETRAL', 20], ['LINE', 0]]) cl[k] = { qty: 1, progress: { BUSBAR: v }, busbarTahap: v ? { FABRIKASI: { progress: v } } : {} }
+    return cl
+  }
+  const woData = [
+    { id: 1, wo: '114', proyek: 'MBS', target: '2027-01-20', panels: [
+      { id: 634, nama: 'PP-ESC.P1', tipe: 'FS', checklist: isiChecklist('FS', 0), busbar_progress: { 'X-LEGACY': 40 }, nameplate_progress: 0, yellowmark_progress: 0 },
+      { id: 635, nama: 'PP-ESC.P2', tipe: 'WM_MS', checklist: isiChecklist('WM_MS', 1), nameplate_progress: 100, yellowmark_progress: 0 },
+    ] },
+    { id: 2, wo: '120', proyek: 'UJI', target: '2027-02-01', panels: [
+      { id: 700, nama: 'LVMDP', tipe: 'FS', checklist: isiChecklist('FS', 2), nameplate_progress: 0, yellowmark_progress: 0 },
+    ] },
+  ]
+  const rawData = [
+    { id: 1, panel_id: 634, proses: 'BUSBAR', schedule: {}, busbar_schedule: { '2026-12-28': ['GROUND', 'INCOMING'] } },
+    { id: 2, panel_id: 700, proses: 'BUSBAR', schedule: {}, busbar_schedule: { '2026-12-28': ['LINE'] } },
+    { id: 3, panel_id: 634, proses: 'WIRING CONTROL', schedule: { '2026-12-28': [{ wp: 'WP1', komponen: ['FS.1'] }] }, busbar_schedule: {} },
+  ]
+  const TANDA = [
+    { panel_id: 634, kode_komponen: '*', proses: 'WIRING CONTROL', status: 'tidak_dipakai' },
+    { panel_id: 634, kode_komponen: 'GROUND', proses: 'BUSBAR', status: 'tidak_diperlukan' },
+    { panel_id: 700, kode_komponen: '*', proses: 'BUSBAR', status: 'tidak_diperlukan' },
+  ]
+  const render = (M, user, tanda) => {
+    M.KD.setPetaDikecualikanGlobal(M.KD.bangunPetaDikecualikan(tanda), M.KD.bangunStatusDikecualikan ? M.KD.bangunStatusDikecualikan(tanda) : undefined)
+    const h = M.renderToStaticMarkup(M.createElement(M.DetailProgress, { woData, rawData, user, renhar: [], pekerja: [] }))
+    M.KD.setPetaDikecualikanGlobal(new Map())
+    return h
+  }
+  const NON = { username: 'eng', divisi: 'engineering' }
+  const kosong = render(DL, ADMIN, [])
+  cek(kosong.includes('WIRING CONTROL') && kosong.includes('Komponen Busbar') && kosong.includes('GROUND'), 'D fixture memuat kolom WIRING & baris busbar')
+  cek(render(DM, ADMIN, []) === kosong, 'D1 flag MATI + tabel kosong + admin -> IDENTIK dgn basis')
+  cek(render(DM, NON, []) === render(DL, NON, []), 'D1 flag MATI + tabel kosong + non-admin -> IDENTIK')
+  cek(render(DM, ADMIN, TANDA) === render(DL, ADMIN, TANDA), 'D2 flag MATI + ada tanda -> IDENTIK dgn basis (perilaku A1)')
+  const bedaDi = (x, y) => { let i = 0; while (i < x.length && x[i] === y[i]) i++; return i >= x.length && x.length === y.length ? '' : ' | lama: ' + x.slice(i - 60, i + 120) + ' | baru: ' + y.slice(i - 60, i + 120) }
+  { const h3 = render(DN, NON, []), l3 = render(DL, NON, []); cek(h3 === l3, 'D3 flag NYALA + tabel kosong + non-admin -> IDENTIK (tanpa titik masuk)' + bedaDi(l3, h3)) }
+  const tombol = (h) => [...h.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*>([^<]*)<\/button>/g)].map((m) => m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'))
+  cek(tombol(render(DM, ADMIN, TANDA)).filter((t) => /Tandai|Batalkan tanda/.test(t)).length === 0, 'D flag mati: admin tanpa titik masuk')
+  cek(tombol(render(DN, NON, TANDA)).filter((t) => /Tandai|Batalkan tanda/.test(t)).length === 0, 'D flag nyala: non-admin tanpa titik masuk')
+  for (const div of ['Admin', 'engineering', null]) cek(tombol(render(DN, { username: 'x', divisi: div }, TANDA)).filter((t) => /Tandai|Batalkan tanda/.test(t)).length === 0, 'D flag nyala: divisi ' + div + ' tanpa titik masuk')
+  // D4 admin + flag + tabel kosong: titik masuk seluruh proses (kolom BUSBAR/WIRING) + per kode BUSBAR resmi saja
+  const hA = render(DN, ADMIN, [])
+  const tA = tombol(hA)
+  cek(tA.some((t) => t.startsWith('Tandai seluruh proses WIRING CONTROL tidak diperlukan - PP-ESC.P1')) && tA.some((t) => t.startsWith('Tandai seluruh proses BUSBAR tidak diperlukan - PP-ESC.P1')), 'D4 tombol seluruh proses di kepala kolom ' + j(tA).slice(0, 300))
+  cek(tA.some((t) => t === 'Tandai GROUND BUSBAR tidak diperlukan - PP-ESC.P1') && !tA.some((t) => t.includes('X-LEGACY')), 'D4 tombol per kode hanya kode resmi (X-LEGACY tidak)')
+  cek(!tA.some((t) => /seluruh proses (POTONG|BENDING|STEL|RAKIT|QC TEST|PACKING)/.test(t)), 'D4 tidak ada tombol seluruh proses utk proses lain')
+  const tanpaTombol = (h) => h.replace(/<button type="button"[^>]*aria-label="(Tandai|Batalkan)[^"]*"[^>]*>[^<]*<\/button>/g, '')
+  cek(tanpaTombol(hA) === kosong, 'D4 admin + flag + tabel kosong: selain tombol titik masuk, keluaran IDENTIK')
+  // D5 admin + flag + tanda: redup + label + klik batal
+  const hT = render(DN, ADMIN, TANDA), tT = tombol(hT)
+  cek(tT.includes('Batalkan tanda "tidak dipakai" seluruh proses WIRING CONTROL - PP-ESC.P1'), 'D5 kolom WIRING CONTROL bertanda: label = tombol Batalkan')
+  cek(tT.includes('Batalkan tanda "tidak diperlukan" GROUND - PP-ESC.P1'), 'D5 GROUND bertanda: tombol Batalkan')
+  cek(tT.filter((t) => t === 'Batalkan tanda seluruh proses BUSBAR - LVMDP').length >= 1 && !tT.some((t) => t.startsWith('Tandai') && t.endsWith('LVMDP') && t.includes('BUSBAR') && !t.includes('seluruh')), "D5 BUSBAR '*' (LVMDP): kode tercakup, klik = batal '*', tanpa tombol tandai per kode")
+  cek(hT.includes('tercakup seluruh proses') && hT.includes('opacity:0.5'), 'D5 baris redup + label tercakup')
+  cek(!render(DM, ADMIN, TANDA).includes('Batalkan tanda'), 'D5 flag mati: tanpa label/tombol')
+  // status tidak diketahui (peta tanpa status) -> label netral 'ditandai', bukan status karangan
+  DN.KD.setPetaDikecualikanGlobal(DN.KD.bangunPetaDikecualikan(TANDA))
+  const hS = DN.renderToStaticMarkup(DN.createElement(DN.DetailProgress, { woData, rawData, user: ADMIN, renhar: [], pekerja: [] }))
+  DN.KD.setPetaDikecualikanGlobal(new Map())
+  cek(tombol(hS).includes('Batalkan tanda "ditandai" seluruh proses WIRING CONTROL - PP-ESC.P1'), 'D5 status tidak diketahui -> label ditandai')
+  const hTN = render(DN, NON, TANDA)
+  cek(hTN.includes('tidak dipakai') && hTN.includes('tercakup seluruh proses') && tombol(hTN).filter((t) => /Tandai|Batalkan/.test(t)).length === 0, 'D6 non-admin + flag: label tampil, tanpa tombol')
+  // penghitungan progres tidak berubah: angka % kepala kartu & stat sama antara flag mati vs nyala (tanda sama)
+  const angka = (h) => [...h.matchAll(/font-size:(?:13|20)px;font-weight:(?:800|700);color:[^"]*">(\d+%?)<\/(?:span|div)>/g)].map((m) => m[1])
+  cek(angka(hT).length > 0 && j(angka(hT)) === j(angka(render(DM, ADMIN, TANDA))) && j(angka(hT)) === j(angka(render(DL, ADMIN, TANDA))), 'D7 angka progres (stat & kartu) sama: flag nyala = flag mati = basis ' + j(angka(hT)))
+}
 
 console.log(`${lulus} lulus, ${gagal} gagal`)
 process.exit(gagal ? 1 : 0)
