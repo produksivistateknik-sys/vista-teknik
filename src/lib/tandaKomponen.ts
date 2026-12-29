@@ -55,11 +55,14 @@ export const objekTanda = (kode: string, proses: string): string => (kode === KO
 export const labelStatus = (status: string | null | undefined): string => (status === 'tidak_dipakai' ? 'tidak dipakai' : 'tidak diperlukan')
 
 // Validasi teks SAMA dgn server (btrim 5-500; catatan <= 2000). Mengembalikan pesan galat atau null.
+// (A2.1 K3) panjang dihitung PER KARAKTER (Array.from = code point), sama dgn length() PostgreSQL - bukan .length (unit UTF-16,
+// emoji = 2). Catatan diukur setelah trim karena yang dikirim adalah teks ter-trim.
+export const panjangKarakter = (teks: string): number => Array.from(teks || '').length
 export const galatAlasan = (alasan: string): string | null => {
-  const n = (alasan || '').trim().length
+  const n = panjangKarakter((alasan || '').trim())
   return n < 5 ? 'Alasan wajib diisi, minimal 5 huruf.' : n > 500 ? 'Alasan maksimal 500 huruf.' : null
 }
-export const galatCatatan = (catatan: string): string | null => ((catatan || '').length > 2000 ? 'Catatan maksimal 2000 huruf.' : null)
+export const galatCatatan = (catatan: string): string | null => (panjangKarakter((catatan || '').trim()) > 2000 ? 'Catatan maksimal 2000 huruf.' : null)
 
 export async function pratinjauTanda(db: any, user: any, s: Pick<Sasaran, 'panelId' | 'kode' | 'proses'>): Promise<HasilPratinjau> {
   const d = await panggil(db, 'pratinjau_tandai_komponen', { p_aktor: aktorAdmin(user), p_panel_id: s.panelId, p_kode: s.kode, p_proses: s.proses })
@@ -114,6 +117,9 @@ export type KeadaanAlur = {
   tahap: 'memuat' | 'siap' | 'galatMuat' | 'mengirim'
   pratinjau: HasilPratinjau | null
   banner: Banner | null
+  // (A2.1 K2) true setelah 55000 (timer berubah) / daftar timer hilang: daftar timer pratinjau sudah BASI. Tombol utama menjadi
+  // "Muat ulang pratinjau" dan kirim() menolak sampai pratinjau berhasil dimuat ulang.
+  perluMuatUlang: boolean
 }
 export type HasilBerhasil = { teks: string }
 // onBerhasil dipanggil SEKALI setelah server menyimpan (atau menyatakan sudah tersimpan) - pemanggil menutup dialog, menampilkan
@@ -121,7 +127,7 @@ export type HasilBerhasil = { teks: string }
 export function buatAlurTanda(opsi: { db: any; user: any; sasaran: Sasaran; mode: ModeAlur; statusAktif?: string | null; onBerhasil: (h: HasilBerhasil) => void }) {
   const { db, user, sasaran, mode } = opsi
   const kunci = buatKunciKirim()
-  let st: KeadaanAlur = { tahap: mode === 'tandai' ? 'memuat' : 'siap', pratinjau: null, banner: null }
+  let st: KeadaanAlur = { tahap: mode === 'tandai' ? 'memuat' : 'siap', pratinjau: null, banner: null, perluMuatUlang: false }
   const pendengar = new Set<() => void>()
   let urutanMuat = 0
   const set = (p: Partial<KeadaanAlur>) => { st = { ...st, ...p }; pendengar.forEach((f) => f()) }
@@ -134,20 +140,21 @@ export function buatAlurTanda(opsi: { db: any; user: any; sasaran: Sasaran; mode
     try {
       const p = await pratinjauTanda(db, user, sasaran)
       if (ke !== urutanMuat) return
-      set({ tahap: 'siap', pratinjau: p })
+      set({ tahap: 'siap', pratinjau: p, perluMuatUlang: false })
     } catch (e) {
       if (ke !== urutanMuat) return
-      set({ tahap: 'galatMuat', pratinjau: null, banner: { ...bannerGalat(e), aksi: 'muatUlangPratinjau' } })
+      // pratinjau null sudah memblokir kirim; perluMuatUlang dilepas supaya tombol "Muat ulang pratinjau" di banner tampil (A2.1)
+      set({ tahap: 'galatMuat', pratinjau: null, perluMuatUlang: false, banner: { ...bannerGalat(e), aksi: 'muatUlangPratinjau' } })
     }
   }
 
   async function kirim(isian: { alasan: string; catatan?: string }): Promise<'terkirim' | 'ditolakKlien' | 'sibuk'> {
     if (kunci.sibuk() || st.tahap === 'mengirim') return 'sibuk'
     if (galatAlasan(isian.alasan) || galatCatatan(isian.catatan || '')) return 'ditolakKlien'
-    if (mode === 'tandai' && (st.tahap !== 'siap' || st.pratinjau?.hasil !== 'akan_ditandai')) return 'ditolakKlien'
+    if (mode === 'tandai' && (st.tahap !== 'siap' || st.perluMuatUlang || st.pratinjau?.hasil !== 'akan_ditandai')) return 'ditolakKlien'
     const timerIds = st.pratinjau?.timer_ids
     if (mode === 'tandai' && sasaran.kode === KODE_SELURUH_PROSES && !Array.isArray(timerIds)) {
-      set({ banner: { warna: 'merah', teks: 'Daftar timer dari pratinjau tidak ada - muat ulang pratinjau. Tidak ada yang dikirim.', aksi: 'muatUlangPratinjau' } })
+      set({ perluMuatUlang: true, banner: { warna: 'merah', teks: 'Daftar timer dari pratinjau tidak ada - muat ulang pratinjau. Tidak ada yang dikirim.', aksi: 'muatUlangPratinjau' } })
       return 'ditolakKlien'
     }
     const r = await kunci.jalankan(async () => {
@@ -173,7 +180,9 @@ export function buatAlurTanda(opsi: { db: any; user: any; sasaran: Sasaran; mode
           else set({ tahap: 'siap', banner: { warna: 'merah', teks: 'Hasil batal tidak dikenal: ' + String(h.hasil) + '. Muat ulang halaman.', aksi: null } })
         }
       } catch (e) {
-        set({ tahap: 'siap', banner: bannerGalat(e) }) // TANPA kirim ulang otomatis
+        const b = bannerGalat(e)
+        // TANPA kirim ulang otomatis. 55000 (timer berubah sejak pratinjau): daftar timer lama basi -> wajib muat ulang pratinjau (K2).
+        set({ tahap: 'siap', banner: b, perluMuatUlang: st.perluMuatUlang || (mode === 'tandai' && b.aksi === 'muatUlangPratinjau') })
       }
     })
     return r.jalan ? 'terkirim' : 'sibuk'

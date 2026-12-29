@@ -73,7 +73,7 @@ export function TampilanDialogTanda(p: {
   return (
     <Modal title="Tandai tidak diperlukan" onClose={tutup} width={560}>
       <div style={{ fontSize: 12, color: '#475569', marginBottom: 10 }}>{sub}</div>
-      {k.banner && <BannerTanda banner={k.banner} onMuatUlang={p.onMuatUlang} onTutup={p.onTutupPesan} />}
+      {k.banner && <BannerTanda banner={k.banner} onMuatUlang={k.perluMuatUlang ? undefined : p.onMuatUlang} onTutup={p.onTutupPesan} />}
       {k.tahap === 'memuat' && <div role="status" style={{ fontSize: 12, color: '#64748b', padding: '12px 0' }}>Memuat pratinjau…</div>}
       {pr && k.tahap !== 'memuat' && (<>
         {hanyaTutup ? (
@@ -122,7 +122,11 @@ export function TampilanDialogTanda(p: {
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
         {hanyaTutup || !bisaTandai ? (
           <Btn outline color="#64748b" onClick={tutup} disabled={sibuk}>Tutup</Btn>
-        ) : (<>
+        ) : k.perluMuatUlang ? (<>
+          {/* (A2.1 K2) daftar timer pratinjau basi (55000): tombol utama memuat ulang pratinjau, TIDAK mengirim daftar lama */}
+          <Btn outline color="#64748b" onClick={tutup} disabled={sibuk}>Batal</Btn>
+          <Btn color="#2563eb" onClick={p.onMuatUlang} disabled={sibuk}>Muat ulang pratinjau</Btn>
+        </>) : (<>
           <Btn outline color="#64748b" onClick={tutup} disabled={sibuk}>Batal</Btn>
           <Btn color="#2563eb" onClick={p.onKirim} disabled={sibuk} aria-busy={sibuk}>{sibuk ? 'Menandai…' : 'Tandai'}</Btn>
         </>)}

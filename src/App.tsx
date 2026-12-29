@@ -41,8 +41,8 @@ import {
   markRenharDirty, markRawDirty,
 } from './lib/globalState'
 import { muatProsesRelevanGlobal } from './lib/prosesRelevan'
-import { muatKodeDikecualikanGlobal, pemuatPernahBerhasil } from './lib/muatKodeDikecualikan'
-import { versiDikecualikanGlobal } from './lib/kodeDikecualikan'
+import { muatKodeDikecualikanTerurut, pemuatPernahBerhasil } from './lib/muatKodeDikecualikan'
+import { useVersiDikecualikan } from './hooks/useVersiDikecualikan'
 import { muatAturanUrutan } from './lib/urutanProses'
 import { fetchAllPaged } from './lib/fetchAllPaged'
 import { GCss } from './styles/globalCss'
@@ -473,15 +473,17 @@ useEffect(()=>{
 // merender ulang (halaman lain lewat hooks/useVersiDikecualikan). Tabel belum masuk publikasi realtime.
 // (A1.1) Gagal: muat pertama -> tidak ada pengecualian; muat ulang -> data terakhir yang berhasil tetap dipakai. Keduanya diberi
 // toast SEKALI sampai ada muat yang berhasil lagi (tab bolak-balik tidak memunculkan toast berulang).
-const [,setVersiDikecualikan]=useState(0);
+// (A2.1 M1) App berlangganan versi peta (bukan state lokal yg hanya dinaikkan effect ini): muat ulang dari Detail Progress
+// (setelah tandai/batal) juga merender ulang App -> halaman tanpa useVersiDikecualikan (mis. Manajemen WO) ikut segar.
+useVersiDikecualikan();
 const [toastDikecualikan,setToastDikecualikan]=useState<string|null>(null);
 const toastDikecualikanRef=useRef<{sudah:boolean;timer:ReturnType<typeof setTimeout>|null}>({sudah:false,timer:null});
 useEffect(()=>{
   const ref=toastDikecualikanRef.current;
-  let urutan=0; // (bug-detector K1) muat ulang beruntun: hanya hasil panggilan TERAKHIR yang dipakai
-  const muat=()=>{const ke=++urutan;void muatKodeDikecualikanGlobal(undefined,{bolehPasang:()=>ke===urutan}).then((ok)=>{
-    if(ke!==urutan)return;
-    setVersiDikecualikan(versiDikecualikanGlobal());
+  // (bug-detector K1 -> A2.1 M1) muat ulang beruntun: hanya hasil panggilan TERAKHIR yang dipakai. Penghitung urutan kini di
+  // modul pemuat (muatKodeDikecualikanTerurut), dipakai bersama Detail Progress - hasil lama dari sumber mana pun tidak menimpa.
+  const muat=()=>{void muatKodeDikecualikanTerurut().then(({ok,terbaru})=>{
+    if(!terbaru)return;
     if(ok){ref.sudah=false;return;}
     if(ref.sudah)return;
     ref.sudah=true;

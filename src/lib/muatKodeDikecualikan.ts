@@ -58,3 +58,15 @@ export async function muatKodeDikecualikanGlobal(db: any = supabaseAsli, opsi: {
     return false
   }
 }
+
+// (A2.1 M1, 29 Des 2026) PENJAGA URUTAN BERSAMA - semua pemuat ulang aplikasi (App: buka/tab kembali aktif; Detail Progress:
+// setelah tandai/batal berhasil) WAJIB lewat sini, bukan muatKodeDikecualikanGlobal langsung. Satu penghitung di modul: hanya
+// panggilan TERAKHIR yang boleh memasang peta, jadi hasil muat lama (mis. SELECT App yang berangkat sebelum RPC commit) tidak
+// menimpa hasil yang lebih baru. Peta berubah -> versi naik -> App & semua pemakai useVersiDikecualikan dirender ulang.
+// terbaru=false: ada muat yang lebih baru; pemanggil mengabaikan hasil (termasuk pesan gagal) karena muat terbaru yang menentukan.
+let URUTAN_MUAT = 0
+export async function muatKodeDikecualikanTerurut(db: any = supabaseAsli): Promise<{ ok: boolean; terbaru: boolean }> {
+  const ke = ++URUTAN_MUAT
+  const ok = await muatKodeDikecualikanGlobal(db, { bolehPasang: () => ke === URUTAN_MUAT })
+  return { ok, terbaru: ke === URUTAN_MUAT }
+}

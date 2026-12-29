@@ -7,10 +7,10 @@ import { ringkasPerTanggal, formatOperator, fmtTanggalPendek } from '../lib/oper
 import { BUSBAR_TAHAP_LABEL } from '../lib/panelHelpers'
 import { prosesDikecualikan, busbarSemuaDitandai, kodeBertandaSendiri, statusTandaGlobal, KODE_SELURUH_PROSES, PROSES_BOLEH_SEMUA } from '../lib/kodeDikecualikan'
 import { fiturTidakDiperlukanAktif, bolehTandaiTidakDiperlukan, sasaranDidukung, labelStatus, rilisKeHp, type Banner, type ModeAlur, type Sasaran } from '../lib/tandaKomponen'
-import { muatKodeDikecualikanGlobal } from '../lib/muatKodeDikecualikan'
+import { muatKodeDikecualikanTerurut } from '../lib/muatKodeDikecualikan'
 import { DialogTandaKomponen, BannerTanda, type InfoTambahan } from './DialogTandaKomponen'
 import { supabase } from '../lib/supabase'
-import { getLocalDateStr } from '../lib/dateHelpers'
+import { hariKerjaWib } from '../lib/tanggalWib'
 import { mintaMuatOperator, useOperatorPanel, timerOperator, ringkasRiwayat, namaOperatorEntri } from '../lib/operatorPanelLoader'
 import { isDelayed, isUrgent, daysUntil } from '../lib/dateHelpers'
 import { useKoreksiProgres, PROSES_BISA_DIKOREKSI, PROSES_KOREKSI_PERSEN } from './ModalKoreksiProgres'
@@ -27,6 +27,9 @@ const tdS={padding:"6px 10px",borderBottom:"1px solid #f5f7fa",
   color:"#374151",verticalAlign:"middle" as const,fontSize:11,
   borderRight:"1px solid #f5f7fa",textAlign:"center" as const};
 const tdSL={...tdS,textAlign:"left" as const};
+// (A2.1) REDUP tanpa opacity (opacity ikut meredupkan tombol/label -> kontras < 3:1). Latar abu + teks abu tua: teks #475569 di
+// #f1f5f9 ~7:1 (>= 4.5:1). Bar progres abu (dekoratif). Latar tabel ini warna tetap (terang) di kedua tema, jadi bukan var(--...).
+const WARNA_REDUP={bg:"#f1f5f9",teks:"#475569",bar:"#94a3b8"};
 
 // PERFORMA (7 Okt 2026): tooltip histori dulu SELALU dirender (tersembunyi opacity/visibility) di
 // tiap sel ber-histori - 24.430 dari 62.592 elemen halaman ini (3.135 tooltip). Sekarang isinya baru
@@ -68,18 +71,18 @@ const OperatorBusbar=({panelId,kode}:{panelId:any,kode:string})=>{
 // redup (A2): kolom proses bertanda "tidak diperlukan" (hanya saat flag fitur menyala) - nilai tetap tampil, diredupkan, tanpa koreksi.
 const ProsesPctCell=({pct,proses,cl,nama,panelId,kode,onKoreksi,redup}:{pct:number|undefined,proses:string,cl?:any,nama?:string,panelId?:any,kode?:string,onKoreksi?:()=>void,redup?:boolean})=>{
   const[hover,setHover]=useState(false);
-  if(pct===undefined||pct===null) return <td style={redup?{...tdS,color:"#e2e8f0",fontSize:9,opacity:.45}:{...tdS,color:"#e2e8f0",fontSize:9}}>—</td>;
-  const color=(PROSES_COLOR as any)[proses]||"#94a3b8";
+  if(pct===undefined||pct===null) return <td style={redup?{...tdS,color:WARNA_REDUP.bar,fontSize:9,background:WARNA_REDUP.bg}:{...tdS,color:"#e2e8f0",fontSize:9}}>—</td>;
+  const color=redup?WARNA_REDUP.bar:((PROSES_COLOR as any)[proses]||"#94a3b8");
   const isDone=pct===100;
   const history=cl?.history?.[proses]||[];
   const pctFinal=pct!==undefined&&pct!==null?pct:getBestProgress(cl,proses);
   return(
-    <td style={redup?{...tdS,opacity:.45}:tdS} className="hist-cell" onMouseEnter={history.length>0?()=>{setHover(true);if(panelId!=null&&kode)mintaMuatOperator(panelId);}:undefined} onMouseLeave={hover?()=>setHover(false):undefined}>
+    <td style={redup?{...tdS,background:WARNA_REDUP.bg}:tdS} className="hist-cell" onMouseEnter={history.length>0?()=>{setHover(true);if(panelId!=null&&kode)mintaMuatOperator(panelId);}:undefined} onMouseLeave={hover?()=>setHover(false):undefined}>
       <div style={{display:"flex",flexDirection:"column" as const,alignItems:"center",gap:2,position:"relative" as const}}>
         <div style={{width:44,height:3,background:"#e2e8f0",borderRadius:99,overflow:"hidden"}}>
-          <div style={{width:pct+"%",height:"100%",background:isDone?"#16a34a":color,borderRadius:99}}/>
+          <div style={{width:pct+"%",height:"100%",background:redup?WARNA_REDUP.bar:isDone?"#16a34a":color,borderRadius:99}}/>
         </div>
-        <span style={{fontSize:9,fontWeight:700,color:isDone?"#16a34a":pct>0?color:"#94a3b8"}}>{pct}%{onKoreksi&&<button onClick={(e)=>{e.stopPropagation();onKoreksi();}} title="Koreksi progres (Admin Produksi)" style={{marginLeft:3,border:"none",background:"none",cursor:"pointer",fontSize:9,color:"#b45309",padding:0}}>✎</button>}</span>
+        <span style={{fontSize:9,fontWeight:700,color:redup?WARNA_REDUP.teks:isDone?"#16a34a":pct>0?color:"#94a3b8"}}>{pct}%{onKoreksi&&<button onClick={(e)=>{e.stopPropagation();onKoreksi();}} title="Koreksi progres (Admin Produksi)" style={{marginLeft:3,border:"none",background:"none",cursor:"pointer",fontSize:9,color:"#b45309",padding:0}}>✎</button>}</span>
         {hover&&history.length>0&&(
           <div className="hist-tooltip" style={{
             opacity:0,visibility:"hidden" as const,
@@ -203,30 +206,44 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
         :`Proses ${proses} saat ini sudah tidak dihitung di panel ini (${n} dari ${ALL_PROSES.length} proses dihitung).`;
     }else{
       const daftar=getPanelBusbarKomponen(p,rawData);
-      dampak=daftar.includes(kode)?`Kode BUSBAR yang dihitung: ${daftar.length} -> ${daftar.length-1}.`:`Kode ${kode} saat ini tidak dihitung; kode BUSBAR yang dihitung tetap ${daftar.length}.`;
+      if(daftar.includes(kode)){
+        // (A2.1 M2) teks saja - logika hitung TIDAK diubah. Kode master terakhir yang masih aktif -> busbarSemuaDitandai jadi true ->
+        // seluruh BUSBAR tidak dihitung (isProsesApplicableForPanel). Selain itu daftar kosong tetap dihitung = BUSBAR bisa 0%.
+        const master=getBusbarKomponen(p.tipe);
+        const masterTerakhir=isProsesApplicableForPanel(p,"BUSBAR")&&master.includes(kode)&&master.every((m:string)=>m===kode||kodeBertandaSendiri(p.id,"BUSBAR",m));
+        const n=ALL_PROSES.filter(pr=>isProsesApplicableForPanel(p,pr)).length;
+        dampak=`Kode BUSBAR yang dihitung: ${daftar.length} -> ${daftar.length-1}. `+(masterTerakhir
+          ?`Ini kode master terakhir yang masih aktif: seluruh BUSBAR tidak dihitung (${n} -> ${n-1} proses).`
+          :`BUSBAR panel ini bisa menjadi 0% bila semua kode ditandai.`);
+      }else dampak=`Kode ${kode} saat ini tidak dihitung; kode BUSBAR yang dihitung tetap ${daftar.length}.`;
     }
     const statusAktif=mode==="batal"?statusTandaGlobal(p.id,proses,kode):null;
     setBannerTanda(null);
     urutanDialogTanda.current+=1;
     setDialogTanda({key:urutanDialogTanda.current,mode,statusAktif,sasaran:{panelId:Number(p.id),panelNama:String(p.nama||"").trim()||("#"+p.id),woNumber:String(p.wo??""),kode,proses},
-      info:{dampak,rilis:mode==="tandai"?rilisKeHp(renhar,rawData,Number(p.id),proses,kode,getLocalDateStr()):[],pekerja}});
+      info:{dampak,rilis:mode==="tandai"?rilisKeHp(renhar,rawData,Number(p.id),proses,kode,hariKerjaWib()):[],pekerja}});
   };
   const saatTandaBerhasil=(h:{teks:string})=>{
     setDialogTanda(null);
     setBannerTanda({warna:"hijau",teks:h.teks,aksi:null});
-    // muat ulang daftar tanda -> versi naik -> progres/tampilan dihitung ulang (useVersiDikecualikan). Gagal = data lama + pesan.
-    void muatKodeDikecualikanGlobal().then(ok=>{if(!ok)setBannerTanda({warna:"kuning",teks:h.teks+" Daftar tanda gagal dimuat ulang - muat ulang halaman untuk melihat tampilan terbaru.",aksi:"tutupPesan"});});
+    // muat ulang daftar tanda lewat penjaga urutan BERSAMA dgn App (A2.1 M1) -> versi naik -> App & useVersiDikecualikan render ulang.
+    // Gagal = data lama + pesan. Bukan muat terbaru = diabaikan (muat yang lebih baru yang menentukan).
+    void muatKodeDikecualikanTerurut().then(({ok,terbaru})=>{if(terbaru&&!ok)setBannerTanda({warna:"kuning",teks:h.teks+" Daftar tanda gagal dimuat ulang - muat ulang halaman untuk melihat tampilan terbaru.",aksi:"tutupPesan"});});
   };
-  // Tombol kecil titik masuk (hanya dirender bila bisaTandai). gelap = di kepala tabel berlatar biru tua.
-  const tombolTanda=(label:string,judul:string,onClick:()=>void,gelap:boolean)=>(
+  // Tombol titik masuk (hanya dirender bila bisaTandai). gelap = di kepala tabel berlatar biru tua (#1e3a8a).
+  // (A2.1) area klik minimal 24x24 px; batas tegas (kontras non-teks >= 3:1). status=true: label status yang bisa diklik
+  // (batalkan) diberi garis bawah + batas supaya beda dari label pasif (labelTanda: latar isi, tanpa batas/garis bawah).
+  // Warna teks: putih di #1e3a8a (~10:1), #334155 di putih (~10:1). Latar tabel di sini memang warna tetap (bukan token tema).
+  const tombolTanda=(label:string,judul:string,onClick:()=>void,gelap:boolean,status=false)=>(
     <button type="button" onClick={(e)=>{e.stopPropagation();onClick();}} title={judul} aria-label={judul}
-      style={{marginLeft:4,border:gelap?"1px solid rgba(255,255,255,.55)":"1px solid #cbd5e1",background:gelap?"transparent":"var(--card-bg,#fff)",color:gelap?"#fff":"#475569",
-        borderRadius:4,padding:"0 5px",fontSize:9,fontWeight:600,cursor:"pointer",lineHeight:"15px",fontFamily:"inherit",textTransform:"none" as const,letterSpacing:0}}>{label}</button>
+      style={{marginLeft:4,border:gelap?"1px solid rgba(255,255,255,.85)":"1px solid #64748b",background:gelap?"transparent":"#fff",color:gelap?"#fff":"#334155",
+        borderRadius:4,padding:"0 6px",minWidth:24,minHeight:24,fontSize:10,fontWeight:600,cursor:"pointer",lineHeight:"22px",fontFamily:"inherit",
+        textTransform:"none" as const,letterSpacing:0,verticalAlign:"middle",textDecoration:status?"underline":"none",textUnderlineOffset:2}}>{label}</button>
   );
   // status tanda dari peta status (A2); tidak diketahui -> 'ditandai' (bukan status karangan)
   const teksStatus=(s:string|null)=>s?labelStatus(s):"ditandai";
   const labelTanda=(teks:string,gelap:boolean)=>(
-    <span style={{marginLeft:4,borderRadius:4,padding:"0 5px",fontSize:9,fontWeight:600,background:gelap?"rgba(255,255,255,.22)":"#e2e8f0",color:gelap?"#fff":"#475569",textTransform:"none" as const,letterSpacing:0,whiteSpace:"nowrap" as const}}>{teks}</span>
+    <span style={{marginLeft:4,borderRadius:4,padding:"0 5px",fontSize:9,fontWeight:600,background:gelap?"rgba(255,255,255,.22)":"#e2e8f0",color:gelap?"#fff":"#334155",textTransform:"none" as const,letterSpacing:0,whiteSpace:"nowrap" as const}}>{teks}</span>
   );
 
   if(!woData.length) return(
@@ -398,11 +415,11 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
                     <th style={{...thS,minWidth:50}}>QTY 🔒</th>
                     {prosesPanel.map(pr=>(
                       <th key={pr} style={{...thS,minWidth:70,borderTop:"3px solid "+((PROSES_COLOR as any)[pr]||"#94a3b8")}}>
-                        {fiturTanda&&prosesRedup(pr)?<span style={{opacity:.6}}>{pr}</span>:pr}
+                        {fiturTanda&&prosesRedup(pr)?<span style={{color:"#c7d2fe"}}>{pr}</span>:pr}
                         {fiturTanda&&PROSES_BOLEH_SEMUA.includes(pr)&&(()=>{
                           const adaSemua=prosesDikecualikan(p.id,pr);
                           if(adaSemua){const t=teksStatus(statusTandaGlobal(p.id,pr,KODE_SELURUH_PROSES));
-                            return bisaTandai?tombolTanda(t,`Batalkan tanda "${t}" seluruh proses ${pr} - ${p.nama||""}`,()=>bukaTanda(p,"batal",KODE_SELURUH_PROSES,pr),true):labelTanda(t,true);}
+                            return bisaTandai?tombolTanda(t,`Batalkan tanda "${t}" seluruh proses ${pr} - ${p.nama||""}`,()=>bukaTanda(p,"batal",KODE_SELURUH_PROSES,pr),true,true):labelTanda(t,true);}
                           if(prosesRedup(pr))return <>{labelTanda("semua kode ditandai",true)}{bisaTandai&&tombolTanda("⊘",`Tandai seluruh proses ${pr} tidak diperlukan - ${p.nama||""}`,()=>bukaTanda(p,"tandai",KODE_SELURUH_PROSES,pr),true)}</>;
                           return bisaTandai?tombolTanda("⊘",`Tandai seluruh proses ${pr} tidak diperlukan - ${p.nama||""}`,()=>bukaTanda(p,"tandai",KODE_SELURUH_PROSES,pr),true):null;
                         })()}
@@ -500,11 +517,11 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
                         const sendiri=fiturTanda&&!busbarSemua&&kodeBertandaSendiri(p.id,"BUSBAR",nama);
                         const redupKode=busbarSemua||sendiri;
                         return(
-                        <tr key={"busbar-"+nama} style={redupKode?{opacity:.5}:undefined}>
+                        <tr key={"busbar-"+nama}>
                           <td style={{...tdS,background:"#f0fdfe"}}></td>
-                          <td style={{...tdSL,background:"#f0fdfe",color:redupKode?"#64748b":"#0e7490",fontWeight:600}}>{nama}
-                            {busbarSemua&&(bisaTandai?tombolTanda("tercakup seluruh proses",`Batalkan tanda seluruh proses BUSBAR - ${p.nama||""}`,()=>bukaTanda(p,"batal",KODE_SELURUH_PROSES,"BUSBAR"),false):labelTanda("tercakup seluruh proses",false))}
-                            {sendiri&&(()=>{const t=teksStatus(statusTandaGlobal(p.id,"BUSBAR",nama));return bisaTandai?tombolTanda(t,`Batalkan tanda "${t}" ${nama} - ${p.nama||""}`,()=>bukaTanda(p,"batal",nama,"BUSBAR"),false):labelTanda(t,false);})()}
+                          <td style={{...tdSL,background:redupKode?WARNA_REDUP.bg:"#f0fdfe",color:redupKode?WARNA_REDUP.teks:"#0e7490",fontWeight:600}}>{nama}
+                            {busbarSemua&&(bisaTandai?tombolTanda("tercakup seluruh proses",`Batalkan tanda seluruh proses BUSBAR - ${p.nama||""}`,()=>bukaTanda(p,"batal",KODE_SELURUH_PROSES,"BUSBAR"),false,true):labelTanda("tercakup seluruh proses",false))}
+                            {sendiri&&(()=>{const t=teksStatus(statusTandaGlobal(p.id,"BUSBAR",nama));return bisaTandai?tombolTanda(t,`Batalkan tanda "${t}" ${nama} - ${p.nama||""}`,()=>bukaTanda(p,"batal",nama,"BUSBAR"),false,true):labelTanda(t,false);})()}
                             {!redupKode&&bisaTandai&&sasaranDidukung(nama,"BUSBAR")&&tombolTanda("Tidak diperlukan",`Tandai ${nama} BUSBAR tidak diperlukan - ${p.nama||""}`,()=>bukaTanda(p,"tandai",nama,"BUSBAR"),false)}
                           </td>
                           <td style={{...tdS,background:"#f0fdfe",color:"#94a3b8",fontSize:9}}>BUSBAR</td>
@@ -512,14 +529,14 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
                           {prosesPanel.map(pr=>{
                             if(pr!=="BUSBAR") return <td key={pr} style={{...tdS,background:"#f0fdfe",color:"#e2e8f0",fontSize:9}}>—</td>;
                             const isDone=pct>=100;
-                            const color=PROSES_COLOR["BUSBAR"]||"#06b6d4";
+                            const color=redupKode?WARNA_REDUP.bar:(PROSES_COLOR["BUSBAR"]||"#06b6d4");
                             return(
-                              <td key={pr} style={{...tdS,background:"#f0fdfe"}} className="hist-cell" onMouseEnter={pct>0?()=>mintaMuatOperator(p.id):undefined}>
+                              <td key={pr} style={{...tdS,background:redupKode?WARNA_REDUP.bg:"#f0fdfe"}} className="hist-cell" onMouseEnter={pct>0?()=>mintaMuatOperator(p.id):undefined}>
                                 <div style={{display:"flex",flexDirection:"column" as const,alignItems:"center",gap:2,position:"relative" as const}}>
                                   <div style={{width:44,height:3,background:"#e2e8f0",borderRadius:99,overflow:"hidden"}}>
-                                    <div style={{width:pct+"%",height:"100%",background:isDone?"#16a34a":color,borderRadius:99}}/>
+                                    <div style={{width:pct+"%",height:"100%",background:redupKode?WARNA_REDUP.bar:isDone?"#16a34a":color,borderRadius:99}}/>
                                   </div>
-                                  <span style={{fontSize:9,fontWeight:700,color:isDone?"#16a34a":pct>0?color:"#94a3b8"}}>{pct}%</span>
+                                  <span style={{fontSize:9,fontWeight:700,color:redupKode?WARNA_REDUP.teks:isDone?"#16a34a":pct>0?color:"#94a3b8"}}>{pct}%</span>
                                   {pct>0&&(
                                     <div className="hist-tooltip" style={{
                                       opacity:0,visibility:"hidden" as const,

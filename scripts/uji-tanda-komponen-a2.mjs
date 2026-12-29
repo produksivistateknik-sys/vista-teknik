@@ -7,6 +7,8 @@
 //   B. gerbang: flag mati / bukan divisi persis 'admin' -> tidak boleh menandai.
 //   C. tampilan dialog (render statis react-dom/server): kotak, dampak, kalimat tetap, timer, peringatan rilis, tombol.
 //   D. (commit integrasi) Detail Progress: flag mati + tabel kosong -> keluaran IDENTIK dgn basis; titik masuk hanya admin + flag.
+//   E. (A2.1) M1 penjaga urutan bersama (muat lama tidak menimpa muat baru; App & Detail Progress lewat jalur yang sama),
+//      K2 setelah 55000 tombol utama = "Muat ulang pratinjau" & daftar timer lama tidak terkirim, K3 panjang per karakter (emoji).
 import fs from 'node:fs'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
@@ -370,7 +372,11 @@ console.log('D. Detail Progress: identik dgn basis saat flag mati; titik masuk h
   cek(tT.includes('Batalkan tanda "tidak dipakai" seluruh proses WIRING CONTROL - PP-ESC.P1'), 'D5 kolom WIRING CONTROL bertanda: label = tombol Batalkan')
   cek(tT.includes('Batalkan tanda "tidak diperlukan" GROUND - PP-ESC.P1'), 'D5 GROUND bertanda: tombol Batalkan')
   cek(tT.filter((t) => t === 'Batalkan tanda seluruh proses BUSBAR - LVMDP').length >= 1 && !tT.some((t) => t.startsWith('Tandai') && t.endsWith('LVMDP') && t.includes('BUSBAR') && !t.includes('seluruh')), "D5 BUSBAR '*' (LVMDP): kode tercakup, klik = batal '*', tanpa tombol tandai per kode")
-  cek(hT.includes('tercakup seluruh proses') && hT.includes('opacity:0.5'), 'D5 baris redup + label tercakup')
+  cek(hT.includes('tercakup seluruh proses') && hT.includes('background:#f1f5f9') && !/opacity:0\.(5|45|6)\b/.test(hT), 'D5 baris redup (latar/teks abu, TANPA opacity) + label tercakup')
+  // (A2.1) tombol: area klik >= 24x24; label status yang bisa diklik bergaris bawah; label pasif tanpa garis bawah & bukan tombol
+  const btnTanda = [...hT.matchAll(/<button type="button"[^>]*aria-label="(?:Tandai|Batalkan)[^"]*"[^>]*>/g)].map((m) => m[0])
+  cek(btnTanda.length > 0 && btnTanda.every((b) => b.includes('min-width:24px') && b.includes('min-height:24px') && b.includes('title=')), 'D8 semua tombol titik masuk >= 24x24 + tooltip (' + btnTanda.length + ')')
+  cek(btnTanda.filter((b) => b.includes('aria-label="Batalkan')).every((b) => b.includes('text-decoration:underline')) && btnTanda.filter((b) => b.includes('aria-label="Tandai')).every((b) => b.includes('text-decoration:none')), 'D8 tombol status (batalkan) bergaris bawah, tombol tandai tidak')
   cek(!render(DM, ADMIN, TANDA).includes('Batalkan tanda'), 'D5 flag mati: tanpa label/tombol')
   // status tidak diketahui (peta tanpa status) -> label netral 'ditandai', bukan status karangan
   DN.KD.setPetaDikecualikanGlobal(DN.KD.bangunPetaDikecualikan(TANDA))
@@ -379,9 +385,128 @@ console.log('D. Detail Progress: identik dgn basis saat flag mati; titik masuk h
   cek(tombol(hS).includes('Batalkan tanda "ditandai" seluruh proses WIRING CONTROL - PP-ESC.P1'), 'D5 status tidak diketahui -> label ditandai')
   const hTN = render(DN, NON, TANDA)
   cek(hTN.includes('tidak dipakai') && hTN.includes('tercakup seluruh proses') && tombol(hTN).filter((t) => /Tandai|Batalkan/.test(t)).length === 0, 'D6 non-admin + flag: label tampil, tanpa tombol')
+  cek(!/<span[^>]*text-decoration:underline[^>]*>(tidak dipakai|tidak diperlukan|tercakup seluruh proses)</.test(hTN), 'D8 label pasif (non-admin) tanpa garis bawah')
   // penghitungan progres tidak berubah: angka % kepala kartu & stat sama antara flag mati vs nyala (tanda sama)
   const angka = (h) => [...h.matchAll(/font-size:(?:13|20)px;font-weight:(?:800|700);color:[^"]*">(\d+%?)<\/(?:span|div)>/g)].map((m) => m[1])
   cek(angka(hT).length > 0 && j(angka(hT)) === j(angka(render(DM, ADMIN, TANDA))) && j(angka(hT)) === j(angka(render(DL, ADMIN, TANDA))), 'D7 angka progres (stat & kartu) sama: flag nyala = flag mati = basis ' + j(angka(hT)))
+}
+
+console.log('E. A2.1: penjaga urutan bersama (M1), muat ulang pratinjau setelah 55000 (K2), panjang per karakter (K3)')
+{
+  // ── E1 M1: penjaga urutan bersama ──
+  const M = await bundel(AKAR, 'muat', [
+    "export { muatKodeDikecualikanTerurut } from './src/lib/muatKodeDikecualikan.ts'",
+    "export { petaDikecualikanGlobal, versiDikecualikanGlobal, dengarDikecualikan, setPetaDikecualikanGlobal } from './src/lib/kodeDikecualikan.ts'",
+  ])
+  // view tiruan: tiap SELECT menunggu dilepas manual (urutan selesai bisa dibalik)
+  const dbView = () => { const antre = []; return { antre, from: () => { const q = { select: () => q, in: () => q, order: () => q, range: () => new Promise((res) => antre.push(res)) }; return q } } }
+  const barisBaru = [{ panel_id: 634, kode_komponen: 'GROUND', proses: 'BUSBAR', status: 'tidak_diperlukan' }]
+  const adaGround = () => !!M.petaDikecualikanGlobal().get('634|BUSBAR')?.has('GROUND')
+  {
+    const db = dbView()
+    let dengar = 0; const henti = M.dengarDikecualikan(() => { dengar++ })
+    const pA = M.muatKodeDikecualikanTerurut(db) // muat App (berangkat SEBELUM RPC commit -> data lama)
+    const pD = M.muatKodeDikecualikanTerurut(db) // muat Detail Progress setelah tandai berhasil
+    await tunggu()
+    cek(db.antre.length === 2, 'E1 dua SELECT berjalan ' + db.antre.length)
+    db.antre[1]({ data: barisBaru, error: null }) // D selesai DULU
+    const rD = await pD
+    cek(rD.ok && rD.terbaru && adaGround() && dengar === 1, 'E1 muat terbaru dipasang + pendengar (App/useVersiDikecualikan) dipanggil ' + j(rD) + ' dengar=' + dengar)
+    db.antre[0]({ data: [], error: null }) // A (data LAMA) tiba belakangan
+    const rA = await pA
+    cek(rA.ok && !rA.terbaru && adaGround() && dengar === 1, 'E1 muat lama yang tiba belakangan TIDAK menimpa ' + j(rA) + ' dengar=' + dengar)
+    // urutan normal: muat lama selesai dulu -> tetap terpasang lalu ditimpa muat baru
+    const db2 = dbView()
+    const p1 = M.muatKodeDikecualikanTerurut(db2), p2 = M.muatKodeDikecualikanTerurut(db2)
+    await tunggu()
+    db2.antre[0]({ data: [], error: null }); const r1 = await p1
+    cek(!r1.terbaru && adaGround(), 'E1 muat lama selesai lebih dulu juga tidak memasang (sudah ada yang lebih baru) ' + j(r1))
+    db2.antre[1]({ data: [], error: null }); const r2 = await p2
+    cek(r2.ok && r2.terbaru && !adaGround() && dengar === 2, 'E1 muat terbaru (tanda dibatalkan) dipasang ' + j(r2))
+    // muat terbaru gagal -> ok=false, terbaru=true (pemanggil menampilkan pesan); data terakhir tetap
+    M.setPetaDikecualikanGlobal(new Map([['634|BUSBAR', new Set(['GROUND'])]]))
+    const db3 = dbView(); const p3 = M.muatKodeDikecualikanTerurut(db3); await tunggu()
+    db3.antre[0]({ data: null, error: { message: 'jaringan putus' } })
+    const r3 = await senyap(() => p3)
+    cek(!r3.ok && r3.terbaru && adaGround(), 'E1 muat terbaru gagal: ok=false terbaru=true, data terakhir tetap ' + j(r3))
+    henti(); M.setPetaDikecualikanGlobal(new Map())
+  }
+  // jalur aplikasi: App & Detail Progress memakai penjaga yang SAMA; tidak ada pemanggil lain yang melewatinya
+  {
+    const baca = (p) => fs.readFileSync(path.join(AKAR, p), 'utf8')
+    const app = baca('src/App.tsx'), dp = baca('src/components/DetailProgress.tsx')
+    cek(/muatKodeDikecualikanTerurut\(\)/.test(app) && /muatKodeDikecualikanTerurut\(\)/.test(dp), 'E1 App & Detail Progress memanggil muatKodeDikecualikanTerurut')
+    cek(/^useVersiDikecualikan\(\);/m.test(app) && !app.includes('setVersiDikecualikan'), 'E1 App berlangganan versi peta (render ulang saat Detail Progress memuat ulang)')
+    const liar = []
+    const jelajah = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) jelajah(p); else if (/\.(ts|tsx)$/.test(e.name) && !p.endsWith('muatKodeDikecualikan.ts') && /muatKodeDikecualikanGlobal\(/.test(fs.readFileSync(p, 'utf8'))) liar.push(path.relative(AKAR, p)) } }
+    jelajah(path.join(AKAR, 'src'))
+    cek(liar.length === 0, 'E1 tidak ada pemanggil muatKodeDikecualikanGlobal di luar modul pemuat ' + j(liar))
+    cek(dp.includes('hariKerjaWib()') && !dp.includes('getLocalDateStr()'), 'E1b (K1) peringatan rilis memakai hari kerja WIB')
+  }
+  // ── E2 K2: setelah 55000 tombol utama = Muat ulang pratinjau; daftar lama tidak terkirim ──
+  const R = (keadaan) => T.renderToStaticMarkup(T.createElement(T.TampilanDialogTanda, {
+    mode: 'tandai', sasaran: SAS, keadaan, info: { dampak: 'x', rilis: [], pekerja: [] },
+    alasan: 'alasan cukup', catatan: '', galatAlasanTeks: null, onAlasan() {}, onCatatan() {}, onKirim() {}, onTutup() {}, onMuatUlang() {}, onTutupPesan() {} }))
+  const tombolD = (h) => [...h.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1])
+  {
+    let tandaiKe = 0
+    const db = dbTiruan((n, _a, k) => n === 'pratinjau_tandai_komponen'
+      ? ok(pratinjau(k === 1 ? {} : { timer_ids: [501, 502, 777], timer_jalan: 3 }))
+      : (tandaiKe++ === 0 ? galat('55000', 'Ada 1 timer berjalan yang tidak ada di pratinjau (id: 777).') : ok({ hasil: 'ditandai', status: 'tidak_diperlukan', timer_dihentikan: [501, 502, 777] })))
+    const hasil = []
+    const a = T.buatAlurTanda({ db, user: ADMIN, sasaran: SAS, mode: 'tandai', onBerhasil: (h) => hasil.push(h) })
+    await a.muatPratinjau()
+    cek(a.keadaan().perluMuatUlang === false && j(tombolD(R(a.keadaan()))) === j(['✕', 'Batal', 'Tandai']), 'E2 awal: tombol Tandai')
+    await senyap(() => a.kirim({ alasan: 'alasan cukup' }))
+    cek(a.keadaan().perluMuatUlang === true && a.keadaan().banner?.warna === 'merah', 'E2 55000 -> perluMuatUlang')
+    const hG = R(a.keadaan())
+    cek(j(tombolD(hG)) === j(['✕', 'Batal', 'Muat ulang pratinjau']), 'E2 setelah 55000: tombol utama = Muat ulang pratinjau (tanpa Tandai, tanpa tombol ganda di banner) ' + j(tombolD(hG)))
+    const r2 = await a.kirim({ alasan: 'alasan cukup' }); await a.kirim({ alasan: 'alasan cukup' })
+    cek(r2 === 'ditolakKlien' && db.panggilan.filter((x) => x.nama === 'tandai_komponen_tidak_diperlukan').length === 1, 'E2 kirim setelah 55000 ditolak di klien: daftar timer lama TIDAK terkirim')
+    await a.muatPratinjau()
+    cek(a.keadaan().perluMuatUlang === false && j(tombolD(R(a.keadaan()))) === j(['✕', 'Batal', 'Tandai']), 'E2 setelah pratinjau dimuat ulang: tombol kembali Tandai')
+    await a.kirim({ alasan: 'alasan cukup' })
+    const t2 = db.panggilan.filter((x) => x.nama === 'tandai_komponen_tidak_diperlukan')
+    cek(t2.length === 2 && j(t2[1].arg.p_timer_ids_diharapkan) === j([501, 502, 777]) && hasil.length === 1, 'E2 kirim berikutnya memakai daftar timer BARU ' + j(t2.map((x) => x.arg.p_timer_ids_diharapkan)))
+  }
+  {
+    // pratinjau ulang GAGAL setelah 55000 -> tetap tidak bisa mengirim (pratinjau null), tombol Tutup
+    let ke = 0
+    const db = dbTiruan((n) => n === 'pratinjau_tandai_komponen' ? (ke++ === 0 ? ok(pratinjau()) : galat('57014', 'timeout')) : galat('55000', 'timer baru'))
+    const a = T.buatAlurTanda({ db, user: ADMIN, sasaran: SAS, mode: 'tandai', onBerhasil: () => {} })
+    await a.muatPratinjau(); await senyap(() => a.kirim({ alasan: 'alasan cukup' })); await senyap(() => a.muatPratinjau())
+    const r = await a.kirim({ alasan: 'alasan cukup' })
+    cek(r === 'ditolakKlien' && a.keadaan().tahap === 'galatMuat' && db.panggilan.filter((x) => x.nama === 'tandai_komponen_tidak_diperlukan').length === 1, 'E2 pratinjau ulang gagal: tetap tidak terkirim')
+    cek(tombolD(R(a.keadaan())).includes('Muat ulang pratinjau') && !tombolD(R(a.keadaan())).includes('Tandai'), 'E2 pratinjau ulang gagal: tombol muat ulang di banner, tanpa Tandai')
+  }
+  for (const [code, perlu] of [['55P03', false], ['57014', false], ['42501', false]]) {
+    const db = dbTiruan((n) => n === 'pratinjau_tandai_komponen' ? ok(pratinjau()) : galat(code, 'x'))
+    const a = T.buatAlurTanda({ db, user: ADMIN, sasaran: SAS, mode: 'tandai', onBerhasil: () => {} })
+    await a.muatPratinjau(); await senyap(() => a.kirim({ alasan: 'alasan cukup' }))
+    cek(a.keadaan().perluMuatUlang === perlu && tombolD(R(a.keadaan())).includes('Tandai'), `E2 ${code}: tidak memaksa muat ulang, tombol Tandai tetap (coba lagi manual)`)
+  }
+  {
+    // '*' tanpa daftar timer di pratinjau -> juga wajib muat ulang
+    const db = dbTiruan((n) => n === 'pratinjau_tandai_komponen' ? ok({ ...pratinjau(), timer_ids: undefined }) : ok({ hasil: 'ditandai' }))
+    const a = T.buatAlurTanda({ db, user: ADMIN, sasaran: SAS, mode: 'tandai', onBerhasil: () => {} })
+    await a.muatPratinjau(); await a.kirim({ alasan: 'alasan cukup' })
+    cek(a.keadaan().perluMuatUlang === true && tombolD(R(a.keadaan())).includes('Muat ulang pratinjau'), "E2 '*' tanpa daftar timer: tombol utama Muat ulang pratinjau")
+  }
+  // ── E3 K3: panjang per karakter (sama dgn length() PostgreSQL) ──
+  {
+    const e = '😀'
+    cek(T.panjangKarakter(e + 'a') === 2 && (e + 'a').length === 3, 'E3 panjangKarakter per code point')
+    cek(T.galatAlasan(e.repeat(4)) !== null && T.galatAlasan(e.repeat(3)) !== null, 'E3 alasan 3-4 emoji (6-8 unit UTF-16) DITOLAK seperti server')
+    cek(T.galatAlasan(e.repeat(5)) === null && T.galatAlasan(e.repeat(500)) === null && T.galatAlasan(e.repeat(501)) !== null, 'E3 alasan 5..500 emoji diterima, 501 ditolak')
+    cek(T.galatAlasan('  ' + e.repeat(5) + '  ') === null && T.galatAlasan('a'.repeat(500)) === null && T.galatAlasan('a'.repeat(501)) !== null, 'E3 alasan huruf biasa tetap 5..500 setelah trim')
+    cek(T.galatCatatan(e.repeat(2000)) === null && T.galatCatatan(e.repeat(2001)) !== null && T.galatCatatan('a'.repeat(2000)) === null, 'E3 catatan maks 2000 karakter (emoji dihitung 1)')
+    const db = dbTiruan(() => ok({ hasil: 'dibatalkan', status: 'tidak_diperlukan' }))
+    let galatK = null
+    try { await T.batalkanTanda(db, ADMIN, SAS_KODE, e.repeat(3)) } catch (x) { galatK = x }
+    cek(galatK?.code === 'KLIEN' && db.panggilan.length === 0, 'E3 batal dgn 3 emoji ditolak di klien (tidak memicu 22023 server)')
+    await T.batalkanTanda(db, ADMIN, SAS_KODE, e.repeat(5))
+    cek(db.panggilan.length === 1 && db.panggilan[0].arg.p_alasan === e.repeat(5), 'E3 batal dgn 5 emoji terkirim')
+  }
 }
 
 console.log(`${lulus} lulus, ${gagal} gagal`)
