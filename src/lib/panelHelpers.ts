@@ -1,6 +1,6 @@
 import { PANEL_TYPES, ALL_PROSES, BUSBAR_KOMPONEN, KOMPONEN_PROSES_MAP, DIVISI_PROSES_MAP } from '../constants/panelTypes'
 import { GLOBAL_PROSES_RELEVAN_SET, GLOBAL_PROSES_RELEVAN_HAS_MAPPING, GLOBAL_LIVE_PANEL_TYPES } from './globalState'
-import { daftarBusbarAktif, prosesDikecualikan, busbarSemuaDitandai } from './kodeDikecualikan'
+import { daftarBusbarAktif, prosesDikecualikan, busbarSemuaDitandai, kodeDikecualikan, semuaKodeRelevanDitandai } from './kodeDikecualikan'
 
 export const getBusbarKomponen=(tipe:string):string[]=>{
   return BUSBAR_KOMPONEN[tipe]||BUSBAR_KOMPONEN["FS"];
@@ -577,7 +577,12 @@ export function calcPanelProgress(panel, rawData?:any[]): Record<string, number>
     // selesai. Fallback ke `active` penuh kalau ternyata gak ada satupun komponen aktif yang
     // relevan ke proses ini (kasus langka) - biar gak divide-by-zero/NaN.
     const relevantActive=active.filter(it=>isKomponenRelevant(it.kode,panel.tipe,pr));
-    const itemsForCalc=relevantActive.length>0?relevantActive:active;
+    // (A3a, 29 Des 2026) kode bertanda "tidak diperlukan" (per kode / '*', lib/kodeDikecualikan) dibuang dari penyebut. SEMUA
+    // komponen relevan bertanda -> proses tidak berlaku (isProsesApplicableForPanel), nilai 0 TANPA fallback ke `active` penuh
+    // (fallback = 0% palsu dari komponen yang tidak relevan). Tanpa tanda: relevantDipakai === relevantActive (identik lama).
+    const relevantDipakai=relevantActive.filter(it=>!kodeDikecualikan(panel.id,pr,it.kode));
+    if(relevantActive.length>0&&relevantDipakai.length===0){prog[pr]=0;return;}
+    const itemsForCalc=relevantDipakai.length>0?relevantDipakai:active;
     const vals=itemsForCalc.map(it=>getBestProgress(panel.checklist[it.kode],pr));
     prog[pr]=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
   });
@@ -614,7 +619,11 @@ export function isProsesApplicableForPanel(panel:any, proses:string):boolean{
   if(!cfg||!panel.checklist)return false;
   const active=cfg.wps.flatMap(w=>w.items).filter(it=>(panel.checklist[it.kode]?.qty||0)>0);
   if(!active.length)return false;
-  return active.some(it=>isKomponenRelevant(it.kode,panel.tipe,proses));
+  // (A3a, 29 Des 2026) SEMUA komponen relevan-aktif bertanda "tidak diperlukan" (per kode / '*') -> proses tidak berlaku,
+  // pola sama dgn busbarSemuaDitandai di atas. Tanpa tanda = active.some(relevan) persis seperti sebelumnya.
+  const relevan=active.filter(it=>isKomponenRelevant(it.kode,panel.tipe,proses)).map(it=>it.kode);
+  if(!relevan.length)return false;
+  return !semuaKodeRelevanDitandai(panel?.id,proses,relevan);
 }
 export function panelOverall(p, rawData?:any[]){
   const prog=calcPanelProgress(p,rawData);
@@ -688,7 +697,10 @@ export function calcPanelProgressCcpAware(panel:any, rawData:any[]|undefined, cc
     }
     if(pr==="QC TEST"||pr==="PACKING"){ prog[pr]=statusPenandaPanel(panel,pr)==="DONE"?100:0; return; } // satu sumber, lihat statusPenandaPanel
     const relevantActive=active.filter(it=>isKomponenRelevant(it.kode,panel.tipe,pr));
-    const itemsForCalc=relevantActive.length>0?relevantActive:active;
+    // (A3a) sama dgn calcPanelProgress: kode bertanda dibuang dari penyebut; semua bertanda -> tidak berlaku, tanpa fallback.
+    const relevantDipakai=relevantActive.filter(it=>!kodeDikecualikan(panel.id,pr,it.kode));
+    if(relevantActive.length>0&&relevantDipakai.length===0){prog[pr]=0;return;}
+    const itemsForCalc=relevantDipakai.length>0?relevantDipakai:active;
     // Badge % panel/WO di ManajemenWO/SummaryProgress/Dashboard/Task Monitoring pakai fungsi ini -
     // aturan ccp-vs-checklist lewat getCcpAwareValue biar gak ke-inflate ccp basi-tinggi.
     const vals=itemsForCalc.map(it=>getCcpAwareValue(ccpMap,panel.id,it.kode,pr,getBestProgress(panel.checklist[it.kode],pr)));

@@ -125,6 +125,16 @@ export function saringEntriDikecualikan<E extends { komponen?: string[] } = Entr
 export const daftarBusbarAktif = <T extends string>(kodes: T[], panelId: unknown, peta: PetaDikecualikan = PETA_GLOBAL): T[] =>
   saringKodeDikecualikan(kodes, panelId, 'BUSBAR', peta)
 
+// (A3a, 29 Des 2026) SEMUA kode relevan-aktif (diberikan pemanggil) utk panel x proses bertanda - sendiri ATAU lewat '*'.
+// Daftar kosong / tanpa tanda -> false (tanpa tanda = perilaku lama persis). Dipakai proses per komponen (WIRING dll):
+// semua bertanda = proses TIDAK BERLAKU utk panel ini (bukan 0%). Pola sama dgn busbarSemuaDitandai.
+export function semuaKodeRelevanDitandai(panelId: unknown, proses: string, kodes: readonly string[], peta: PetaDikecualikan = PETA_GLOBAL): boolean {
+  const s = peta.get(kunci(panelId, proses))
+  if (!s || s.size === 0 || kodes.length === 0) return false
+  if (s.has(KODE_SELURUH_PROSES)) return true
+  return kodes.every((k) => s.has(k))
+}
+
 // BUSBAR TIDAK BERLAKU utk panel ini (keputusan user 23 Des 2026): ada tanda '*' ATAU SETIAP kode master jenis panelnya
 // (getBusbarKomponen(tipe), diberikan pemanggil) bertanda. SENGAJA bukan patokan "daftar kosong": panel tanpa data busbar
 // juga menghasilkan daftar kosong dan harus tetap dihitung seperti sebelumnya. Master kosong -> false.

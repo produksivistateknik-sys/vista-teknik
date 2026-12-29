@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { PANEL_TYPES, ALL_PROSES } from '../constants/panelTypes'
 import { isKomponenRelevant, getRelevantProsesForKode, computeProsesStatus, statusPenandaPanel, prosesBerlakuUntukTipe, getBestProgressMap, getCcpAwareValue, panelOverallCcpAware, getPanelBusbarKomponen, getBusbarProgress, formatBusbarTahapTooltip, formatBusbarTahapAktif } from '../lib/panelHelpers'
 import { useCcpMap } from '../lib/componentProcessProgress'
+import { kodeDikecualikan } from '../lib/kodeDikecualikan'
 import { formatBusbarTahapOperator } from '../lib/operatorProgres'
 import { mintaMuatOperator, useOperatorPanel, timerOperator } from '../lib/operatorPanelLoader'
 import { Card, Lbl, Sel } from './ui/Primitives'
@@ -59,6 +60,8 @@ export function TaskMonitoring({woData,rawData,livePanelTypes}:{woData:any[],raw
     const proses=ALL_PROSES[prosesIdx];
     if(!isKomponenRelevant(kode,selectedPanel.tipe,proses))return null;
     const progressMap=getCcpAwareProgressMap(kode);
+    // (A3a, 29 Des 2026) kode bertanda "tidak diperlukan" (per kode / '*') bukan pekerjaan -> bukan TO DO/NOT YET. Tanpa tanda = lama.
+    if(kodeDikecualikan(selectedPanel.id,proses,kode))return{status:"TIDAK DIPERLUKAN",pct:progressMap[proses]||0};
     const relevantProses=getRelevantProsesForKode(kode,selectedPanel.tipe);
     const status=computeProsesStatus(progressMap,proses,relevantProses);
     return{status,pct:progressMap[proses]||0};
@@ -69,6 +72,7 @@ export function TaskMonitoring({woData,rawData,livePanelTypes}:{woData:any[],raw
     "IN PROGRESS":{bg:"#eff6ff",color:"#2563eb",border:"#bfdbfe"},
     "TO DO":{bg:"#fffbeb",color:"#d97706",border:"#fde68a"},
     "NOT YET":{bg:"#fef2f2",color:"#dc2626",border:"#fecaca"},
+    "TIDAK DIPERLUKAN":{bg:"#f1f5f9",color:"#475569",border:"#cbd5e1"}, // (A3a) kode bertanda - teks #475569 di #f1f5f9 ~6,9:1
   };
 
   // FIX (25 Sep 2026, LVMDP WO 066 CLS-FONTAINE: Task Monitoring 67.4% vs Detail Progres 63%) -
@@ -169,7 +173,7 @@ export function TaskMonitoring({woData,rawData,livePanelTypes}:{woData:any[],raw
                           <td key={proses} style={{padding:4,textAlign:"center" as const,background:ii%2===0?"#fff":"#f8fafc"}}>
                             {st&&(
                               <span style={{background:statusStyle[st.status].bg,color:statusStyle[st.status].color,border:`1px solid ${statusStyle[st.status].border}`,padding:"3px 9px",borderRadius:5,fontWeight:700,fontSize:10,whiteSpace:"nowrap" as const}}>
-                                {st.status==="IN PROGRESS"?`IN PROGRESS ${st.pct}%`:st.status}
+                                {st.status==="IN PROGRESS"?`IN PROGRESS ${st.pct}%`:st.status==="TIDAK DIPERLUKAN"?"tidak diperlukan":st.status}
                               </span>
                             )}
                           </td>
