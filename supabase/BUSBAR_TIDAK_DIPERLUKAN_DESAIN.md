@@ -218,6 +218,31 @@ gabungan. (M2) dibuktikan uji G2: ganti tipe tidak pernah memakai jalur pembuat 
   menyinkronkan (old == new).
 - Select/insert tanpa cek `error` (lama, aturan A.2): `workOrderService.ts` ~292 & ~345, `WoDigitalTab.tsx` ~259,
   insert `qty_change_log` di `usePanelQtyEditor.ts` ~258.
+- (A2.1) K4 Detail Progress: panel di luar `BUSBAR_TIPE` yang SEMUA kodenya bertanda per kode (tanpa `'*'`) - kolom BUSBAR hilang
+  (`hasBusbar` memakai daftar tersaring) tetapi baris busbar mentah tetap dirender tanpa sel %; `tinggiPerkiraan` juga memakai daftar
+  tersaring (perkiraan saja).
+- (A2.1) K5 Detail Progress: kode master bertanda yang tidak ada di daftar mentah (tidak terjadwal, tanpa data; mis. `tidak_dipakai`
+  hasil `atur_daftar_busbar`) tidak punya baris -> tidak bisa dibatalkan dari Detail Progress (jalur batal: Manajemen WO).
+- (A2.1) K6 mode dev (StrictMode): pratinjau dipanggil 2x saat dialog dibuka (hasil pertama dibuang `urutanMuat`). Produksi tidak terdampak.
+- (A2.1) Kunci klik ganda (`buatKunciKirim`) belum diuji terpisah: uji mutasi (kunci dimatikan) tetap lulus karena pengaman kedua
+  `tahap === 'mengirim'`; yang terbukti hanya "klik ganda = satu panggilan".
+- (A1.9 G3, TERBUKTI, perilaku lama) Ganti tipe panel tanpa ada kode yang dibuang: daftar perubahan kosong -> `sinkronJadwalGantiTipe`
+  keluar lebih awal, "lengkapi proses" tidak berjalan -> baris proses baru yang dibutuhkan tipe baru (mis. STEL) tidak dibuat, tanpa
+  peringatan. Belum diperbaiki.
+
+**A2 / A2.1 (28-29 Des 2026) - menu "Tidak diperlukan" di Detail Progress:** dialog tandai/batal (`components/DialogTandaKomponen.tsx`,
+alur murni `lib/tandaKomponen.ts`) memanggil HANYA RPC draf `pratinjau_tandai_komponen` / `tandai_komponen_tidak_diperlukan` /
+`batalkan_tanda_komponen` (satu panggilan per aksi, tanpa kirim ulang otomatis; `p_timer_ids_diharapkan` = `timer_ids` pratinjau apa
+adanya; setelah 55000 tombol utama menjadi "Muat ulang pratinjau" dan daftar lama tidak terkirim). Titik masuk hanya divisi persis
+`'admin'` DAN flag build `VITE_FITUR_TIDAK_DIPERLUKAN === '1'`. Muat ulang daftar tanda setelah sukses lewat penjaga urutan bersama
+`muatKodeDikecualikanTerurut` (dipakai juga App; App berlangganan versi peta). Penghitungan progres tidak diubah. Uji:
+`node scripts/uji-tanda-komponen-a2.mjs [basis]` (klien Supabase tiruan, tanpa DB).
+
+**Flag `VITE_FITUR_TIDAK_DIPERLUKAN`:** default MATI (tidak diisi / selain `'1'`) -> Detail Progress identik dengan sebelum A2.
+Vite menanam nilainya saat build, jadi berlaku untuk seluruh build itu. Nyalakan HANYA di Vercel -> Settings -> Environment Variables
+dengan Environment **"Preview"** saja - JANGAN "All Environments" / "Production". Produksi tetap mati sampai user memerintahkan.
+Flag hanya mengatur TAMPILAN, bukan pengaman: begitu migrasi RPC dijalankan, RPC dapat dipanggil dengan anon key walaupun flag mati
+(lihat bagian Keamanan). Preview memakai DB produksi yang sama - uji nyata hanya pada panel TES.
 
 **Tahap berikutnya (belum):** `'*'` untuk PASANG KOMPONEN / QC TEST / PACKING; WIRING per kode; sisi tulis A3 (FCS generator,
 renhar, ModalJadwalSel, tempel); Rilis B vista-pekerja (kunci Mulai & kartu); deploy auto-geser & pengingat wiring.
