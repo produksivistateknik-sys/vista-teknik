@@ -253,3 +253,26 @@ Flag hanya mengatur TAMPILAN, bukan pengaman: begitu migrasi RPC dijalankan, RPC
 
 **Tahap berikutnya (belum):** `'*'` untuk PASANG KOMPONEN / QC TEST / PACKING; WIRING per kode; sisi tulis A3 (FCS generator,
 renhar, ModalJadwalSel, tempel); Rilis B vista-pekerja (kunci Mulai & kartu); deploy auto-geser & pengingat wiring.
+
+## A3a / A3a.1 / A3b — tanda per komponen WIRING CONTROL/POWER (29 Des 2026)
+
+- **SQL (DRAF, belum dijalankan):** `migrations/20261229010000_komponen_status_cek_wiring.sql` hanya mengganti `_pks_cek`.
+  Kode WIRING diterima persis seperti aplikasi:
+  - komponen BOM live (`bom_master` + `panel_wp_meta`);
+  - `isKomponenRelevant`, termasuk cadangan salinan `KOMPONEN_PROSES_MAP`, yang dicek sama oleh `scripts/uji-tanda-wiring-a3a.mjs`;
+  - jenis bukan BUSBAR;
+  - qty > 0.
+  Batal tidak memeriksa relevansi; tanpa tanda aktif hasilnya `tidak_ada_tanda_aktif`.
+  Rollback berhenti otomatis bila masih ada tanda per kode WIRING aktif. Verifikasi P1–P5 dijalankan SEBELUM migrasi.
+- **Satu sumber yang perlu dijaga:** mengubah `KOMPONEN_PROSES_MAP` (TS) berarti salinan di `_pks_cek` harus diganti lewat migrasi baru. Uji (f) gagal bila keduanya beda.
+- **Sisi baca:**
+  - kode bertanda dibuang dari penyebut `calcPanelProgress*`; semua komponen relevan bertanda berarti proses tidak berlaku;
+  - Task Monitoring menampilkan "tidak diperlukan";
+  - ekspor Excel "Progress Panel" menampilkan "N/A" dan Gantt arsip "Tidak berlaku" untuk proses yang tidak berlaku. Ini juga berlaku tanpa tanda: sel yang dulu mencetak angka cadangan untuk proses tanpa komponen relevan kini "N/A".
+- **UI A3b (flag `VITE_FITUR_TIDAK_DIPERLUKAN`, divisi persis `admin`):**
+  - tombol ⊘ per sel WIRING untuk sel yang lolos `sasaranDidukung` (aturan sama dengan server);
+  - sel bertanda tampil redup dengan label dan tombol "Batalkan";
+  - tercakup `'*'` berarti tanpa tombol sel;
+  - semua kode bertanda berarti kepala kolom redup;
+  - teks dampak memakai `dampakTandaWiring` (rumus = `calcPanelProgressCcpAware`).
+- **Belum:** vista-pekerja (Rilis B) belum membaca tanda per kode WIRING, jadi HP operator masih menampilkan komponen bertanda. Pengingat wiring masih hanya menghormati `'*'`.

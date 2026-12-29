@@ -5,8 +5,8 @@ import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 import { useCcpMap } from '../lib/componentProcessProgress'
 import { ringkasPerTanggal, formatOperator, fmtTanggalPendek } from '../lib/operatorProgres'
 import { BUSBAR_TAHAP_LABEL } from '../lib/panelHelpers'
-import { prosesDikecualikan, busbarSemuaDitandai, kodeBertandaSendiri, statusTandaGlobal, KODE_SELURUH_PROSES, PROSES_BOLEH_SEMUA } from '../lib/kodeDikecualikan'
-import { fiturTidakDiperlukanAktif, bolehTandaiTidakDiperlukan, sasaranDidukung, labelStatus, rilisKeHp, type Banner, type ModeAlur, type Sasaran } from '../lib/tandaKomponen'
+import { prosesDikecualikan, busbarSemuaDitandai, kodeBertandaSendiri, statusTandaGlobal, semuaKodeRelevanDitandai, KODE_SELURUH_PROSES, PROSES_BOLEH_SEMUA } from '../lib/kodeDikecualikan'
+import { fiturTidakDiperlukanAktif, bolehTandaiTidakDiperlukan, sasaranDidukung, labelStatus, rilisKeHp, dampakTandaWiring, PROSES_WIRING, type Banner, type ModeAlur, type Sasaran } from '../lib/tandaKomponen'
 import { muatKodeDikecualikanTerurut } from '../lib/muatKodeDikecualikan'
 import { DialogTandaKomponen, BannerTanda, type InfoTambahan } from './DialogTandaKomponen'
 import { supabase } from '../lib/supabase'
@@ -69,7 +69,8 @@ const OperatorBusbar=({panelId,kode}:{panelId:any,kode:string})=>{
 };
 // onKoreksi (22 Okt 2026): ikon ✎ koreksi progres - hanya dikirim utk Admin Produksi & proses yang bisa dikoreksi.
 // redup (A2): kolom proses bertanda "tidak diperlukan" (hanya saat flag fitur menyala) - nilai tetap tampil, diredupkan, tanpa koreksi.
-const ProsesPctCell=({pct,proses,cl,nama,panelId,kode,onKoreksi,redup}:{pct:number|undefined,proses:string,cl?:any,nama?:string,panelId?:any,kode?:string,onKoreksi?:()=>void,redup?:boolean})=>{
+// aksi (A3b): tanda per komponen WIRING (label status + Batalkan / tombol ⊘) - DI BAWAH angka, tidak menutupinya.
+const ProsesPctCell=({pct,proses,cl,nama,panelId,kode,onKoreksi,redup,aksi}:{pct:number|undefined,proses:string,cl?:any,nama?:string,panelId?:any,kode?:string,onKoreksi?:()=>void,redup?:boolean,aksi?:React.ReactNode})=>{
   const[hover,setHover]=useState(false);
   if(pct===undefined||pct===null) return <td style={redup?{...tdS,color:WARNA_REDUP.bar,fontSize:9,background:WARNA_REDUP.bg}:{...tdS,color:"#e2e8f0",fontSize:9}}>—</td>;
   const color=redup?WARNA_REDUP.bar:((PROSES_COLOR as any)[proses]||"#94a3b8");
@@ -83,6 +84,7 @@ const ProsesPctCell=({pct,proses,cl,nama,panelId,kode,onKoreksi,redup}:{pct:numb
           <div style={{width:pct+"%",height:"100%",background:redup?WARNA_REDUP.bar:isDone?"#16a34a":color,borderRadius:99}}/>
         </div>
         <span style={{fontSize:9,fontWeight:700,color:redup?WARNA_REDUP.teks:isDone?"#16a34a":pct>0?color:"#94a3b8"}}>{pct}%{onKoreksi&&<button onClick={(e)=>{e.stopPropagation();onKoreksi();}} title="Koreksi progres (Admin Produksi)" style={{marginLeft:3,border:"none",background:"none",cursor:"pointer",fontSize:9,color:"#b45309",padding:0}}>✎</button>}</span>
+        {aksi?<div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap" as const,gap:2}}>{aksi}</div>:null}
         {hover&&history.length>0&&(
           <div className="hist-tooltip" style={{
             opacity:0,visibility:"hidden" as const,
@@ -204,6 +206,9 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
       const n=ALL_PROSES.filter(pr=>isProsesApplicableForPanel(p,pr)).length;
       dampak=isProsesApplicableForPanel(p,proses)?`Proses ${proses} tidak dihitung di panel ini: ${n} -> ${n-1} dari ${ALL_PROSES.length} proses.`
         :`Proses ${proses} saat ini sudah tidak dihitung di panel ini (${n} dari ${ALL_PROSES.length} proses dihitung).`;
+    }else if(PROSES_WIRING.includes(proses)){
+      // (A3b) per komponen WIRING - rumus sama dgn calcPanelProgressCcpAware (lib/tandaKomponen dampakTandaWiring)
+      dampak=dampakTandaWiring(p,proses,kode,mode,getEffCfg(p.tipe),ccpMap);
     }else{
       const daftar=getPanelBusbarKomponen(p,rawData);
       if(daftar.includes(kode)){
@@ -364,7 +369,10 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
         });
 
         // (A2) kolom redup = proses bertanda (hanya bisa terjadi saat flag menyala, lihat filter di atas).
-        const prosesRedup=(pr:string)=>fiturTanda&&(prosesDikecualikan(p.id,pr)||(pr==="BUSBAR"&&busbarSemuaDitandai(p.id,getBusbarKomponen(p.tipe))));
+        // (A3b) WIRING: semua komponen relevan-aktif bertanda per kode = kolom redup juga (sama dgn isProsesApplicableForPanel).
+        const wiringSemuaDitandai=(pr:string)=>PROSES_WIRING.includes(pr)&&semuaKodeRelevanDitandai(p.id,pr,
+          wps.flatMap((wp)=>wp.items).filter((it)=>(p.checklist?.[it.kode]?.qty||0)>0&&isKomponenRelevant(it.kode,p.tipe,pr)).map((it)=>it.kode));
+        const prosesRedup=(pr:string)=>fiturTanda&&(prosesDikecualikan(p.id,pr)||(pr==="BUSBAR"&&busbarSemuaDitandai(p.id,getBusbarKomponen(p.tipe)))||wiringSemuaDitandai(pr));
         // Perkiraan tinggi kartu utk kotak pengganti (header ±42 + kepala tabel ±36 + baris ±33).
         const nBarisKomp=wps.reduce((n:number,wp:any)=>n+wp.items.filter((it:any)=>(p.checklist?.[it.kode]?.qty||0)>0).length,0);
         const nBarisBusbar=getPanelBusbarKomponen(p,rawData).length;
@@ -468,11 +476,20 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
                             // (section "KOMPONEN BUSBAR" di bawah). Baris mekanikal SELALU "—" di kolom ini.
                             if(pr==="BUSBAR") return <ProsesPctCell key={pr} pct={undefined} proses={pr} redup={fiturTanda&&prosesRedup(pr)}/>;
                             const relevant=isKomponenRelevant(it.kode,p.tipe,pr);
-                            const redup=fiturTanda&&prosesRedup(pr);
+                            // (A3b) tanda per komponen WIRING (flag menyala): bertanda sendiri -> redup + label + "Batalkan" (admin);
+                            // belum bertanda & lolos sasaranDidukung (relevan, BOM live, qty > 0) -> tombol ⊘ (admin). Tercakup '*' -> tanpa tombol sel.
+                            const selWiring=fiturTanda&&PROSES_WIRING.includes(pr)&&relevant;
+                            const tercakupSemua=selWiring&&prosesDikecualikan(p.id,pr);
+                            const tandaSel=selWiring&&!tercakupSemua&&kodeBertandaSendiri(p.id,pr,it.kode);
+                            const redup=fiturTanda&&(prosesRedup(pr)||tandaSel);
+                            const namaPanel=String(p.nama||"").trim()||("#"+p.id);
+                            const aksiSel=!selWiring||tercakupSemua?null:tandaSel?(()=>{const t=teksStatus(statusTandaGlobal(p.id,pr,it.kode));
+                              return <>{labelTanda(t,false)}{bisaTandai&&tombolTanda("Batalkan",`Batalkan tanda "${t}" ${it.kode} ${pr} - ${namaPanel}`,()=>bukaTanda(p,"batal",it.kode,pr),false,true)}</>;})()
+                              :bisaTandai&&sasaranDidukung(it.kode,pr,p,livePanelTypes)?tombolTanda("⊘",`Tandai ${it.kode} ${pr} tidak diperlukan - ${namaPanel}`,()=>bukaTanda(p,"tandai",it.kode,pr),false):null;
                             const pct=relevant?ccpAwarePct(p.id,it.kode,pr,cl?.progress?.[pr]??cl?.qtyProses?.[pr]??0):undefined;
                             // (25 Nov 2026, Tahap 4.1) + WIRING CONTROL/POWER (buka kembali, mode persen) - hanya bila relevan utk komponen ini
                             const bisaKoreksi=!redup&&koreksi.bolehKoreksi&&(PROSES_BISA_DIKOREKSI.includes(pr)||(PROSES_KOREKSI_PERSEN.includes(pr)&&relevant))&&Number(qty)>0;
-                            return <ProsesPctCell key={pr} pct={pct} proses={pr} cl={cl} nama={it.nama||it.komponen||it.name} panelId={p.id} kode={it.kode} redup={redup}
+                            return <ProsesPctCell key={pr} pct={pct} proses={pr} cl={cl} nama={it.nama||it.komponen||it.name} panelId={p.id} kode={it.kode} redup={redup} aksi={aksiSel}
                               onKoreksi={bisaKoreksi?()=>koreksi.buka({panelId:p.id,panelNama:String(p.nama||"").trim(),kode:it.kode,nama:it.nama||it.komponen||it.name||it.kode,proses:pr,
                                 qtyKomponen:Number(qty)||0,qtySekarang:Number(cl?.qtyProses?.[pr])||0,pctSekarang:Number(cl?.progress?.[pr])||0}):undefined}/>;
                           })}

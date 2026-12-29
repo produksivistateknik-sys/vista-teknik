@@ -9,15 +9,61 @@
 //   (server _pks_aktor memeriksa akun; lihat bagian Keamanan di desain).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { aktorAdmin } from './inventaris'
-import { KODE_SELURUH_PROSES, PROSES_BOLEH_SEMUA, KODE_BUSBAR_RESMI } from './kodeDikecualikan'
+import { KODE_SELURUH_PROSES, PROSES_BOLEH_SEMUA, KODE_BUSBAR_RESMI, kodeDikecualikan, prosesDikecualikan, type PetaDikecualikan } from './kodeDikecualikan'
+import { isKomponenRelevant, getBestProgress, getCcpAwareValue } from './panelHelpers'
+import { GLOBAL_LIVE_PANEL_TYPES } from './globalState'
 
 // ── Gerbang ──
 export const fiturTidakDiperlukanAktif = (): boolean => import.meta.env?.VITE_FITUR_TIDAK_DIPERLUKAN === '1'
 export const bolehTandaiTidakDiperlukan = (user: any, fiturAktif: boolean = fiturTidakDiperlukanAktif()): boolean =>
   fiturAktif === true && user?.divisi === 'admin'
-// Sasaran yang diberi titik masuk: '*' utk BUSBAR/WIRING CONTROL/WIRING POWER; per kode hanya 9 kode BUSBAR resmi (WIRING belum per kode).
-export const sasaranDidukung = (kode: string, proses: string): boolean =>
-  kode === KODE_SELURUH_PROSES ? PROSES_BOLEH_SEMUA.includes(proses) : proses === 'BUSBAR' && KODE_BUSBAR_RESMI.includes(kode)
+// (A3b) WIRING per komponen - aturan SAMA dgn server _pks_cek (migrasi 20261229010000, cabang tandai/pratinjau): jenis bukan BUSBAR,
+// kode = komponen BOM LIVE jenis itu (livePanelTypes = bom_master + panel_wp_meta; jenis tanpa BOM live -> false, server menolak),
+// isKomponenRelevant (termasuk cadangan KOMPONEN_PROSES_MAP), qty > 0 dibaca seperti _angka_progres (angka murni).
+export const PROSES_WIRING: readonly string[] = ['WIRING CONTROL', 'WIRING POWER']
+export const qtyAngka = (v: unknown): number =>
+  typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' && /^-?[0-9]+(\.[0-9]+)?$/.test(v) ? Number(v) : 0
+export const kodeWiringBisaDitandai = (panel: any, kode: string, proses: string, livePanelTypes: any = GLOBAL_LIVE_PANEL_TYPES): boolean => {
+  if (!PROSES_WIRING.includes(proses) || typeof kode !== 'string' || kode.trim() === '' || kode === KODE_SELURUH_PROSES) return false
+  if (!panel || typeof panel.tipe !== 'string' || panel.tipe === 'BUSBAR') return false
+  const cfg = livePanelTypes?.[panel.tipe]
+  if (!(cfg?.wps?.length > 0) || !cfg.wps.some((w: any) => (w.items || []).some((it: any) => it.kode === kode))) return false
+  if (!isKomponenRelevant(kode, panel.tipe, proses)) return false
+  return qtyAngka(panel.checklist?.[kode]?.qty) > 0
+}
+// Sasaran yang diberi titik masuk: '*' utk BUSBAR/WIRING CONTROL/WIRING POWER; per kode: 9 kode BUSBAR resmi, dan (A3b) komponen
+// WIRING yang lolos kodeWiringBisaDitandai (butuh panel; tanpa panel -> false). Server tetap memeriksa sendiri.
+export const sasaranDidukung = (kode: string, proses: string, panel?: any, livePanelTypes?: any): boolean =>
+  kode === KODE_SELURUH_PROSES ? PROSES_BOLEH_SEMUA.includes(proses)
+    : proses === 'BUSBAR' ? KODE_BUSBAR_RESMI.includes(kode)
+    : PROSES_WIRING.includes(proses) && panel != null && kodeWiringBisaDitandai(panel, kode, proses, livePanelTypes)
+
+// (A3b) Teks dampak dialog utk tanda per komponen WIRING. Rumus progres SAMA dgn calcPanelProgressCcpAware (rata-rata
+// getCcpAwareValue komponen relevan-aktif yang tidak bertanda). cfg = konfigurasi jenis panel yang dipakai Detail Progress.
+export function hitungWiringPanel(panel: any, proses: string, cfg: any, ccpMap: Record<string, number> = {}, peta?: PetaDikecualikan) {
+  const aktif = (cfg?.wps || []).flatMap((w: any) => w.items || []).filter((it: any) => (panel?.checklist?.[it.kode]?.qty || 0) > 0)
+  const relevan: string[] = aktif.filter((it: any) => isKomponenRelevant(it.kode, panel.tipe, proses)).map((it: any) => it.kode)
+  const dihitung = relevan.filter((k) => !kodeDikecualikan(panel.id, proses, k, peta))
+  const rata = (kodes: string[]): number | null => (kodes.length
+    ? Math.round(kodes.map((k) => getCcpAwareValue(ccpMap, panel.id, k, proses, getBestProgress(panel.checklist[k], proses))).reduce((a: number, b: number) => a + b, 0) / kodes.length)
+    : null)
+  return { relevan, dihitung, rata }
+}
+export function dampakTandaWiring(panel: any, proses: string, kode: string, mode: ModeAlur, cfg: any, ccpMap: Record<string, number> = {},
+  peta?: PetaDikecualikan): string {
+  if (prosesDikecualikan(panel?.id, proses, peta)) return `Kode ${kode} sudah tercakup tanda seluruh proses ${proses} - hitungan tidak berubah.`
+  const { dihitung, rata } = hitungWiringPanel(panel, proses, cfg, ccpMap, peta)
+  const n = dihitung.length
+  if (mode === 'tandai') {
+    if (!dihitung.includes(kode)) return `Kode ${kode} saat ini tidak dihitung; komponen yang dihitung untuk ${proses} tetap ${n}.`
+    if (n === 1) return `Seluruh ${proses} tidak dihitung lagi untuk panel ini.`
+    return `Komponen yang dihitung untuk ${proses}: ${n} -> ${n - 1}. Progres ${proses} panel ini: ${rata(dihitung)}% -> ${rata(dihitung.filter((k) => k !== kode))}%.`
+  }
+  if (dihitung.includes(kode)) return `Kode ${kode} saat ini sudah dihitung; komponen yang dihitung untuk ${proses} tetap ${n}.`
+  const sesudah = [...dihitung, kode]
+  if (n === 0) return `Seluruh ${proses} kembali dihitung untuk panel ini (progres ${rata(sesudah)}%).`
+  return `Komponen yang dihitung untuk ${proses}: ${n} -> ${n + 1}. Progres ${proses} panel ini: ${rata(dihitung)}% -> ${rata(sesudah)}%.`
+}
 
 // ── Bentuk hasil RPC (jsonb) ──
 export type JejakTanda = { progres?: number; progres_legacy?: number; tahap_maks?: number; punya_data?: boolean; ada_timer?: boolean;

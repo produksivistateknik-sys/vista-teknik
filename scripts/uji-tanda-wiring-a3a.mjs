@@ -313,7 +313,8 @@ console.log('(h) Gantt arsip')
   const baris = (M, p) => M.hitungGanttArsip(pArsip(p), DATA.get(p.id), HARI).find((x) => x.key === 'WIRING POWER')
   cek(pC.length >= 10, '(h) cukup panel bertimer WIRING POWER: ' + pC.length)
   cek(pC.every((p) => baris(B, p).tidakBerlaku === true && baris(B, p).bars.length === 0), '(h) semua bertanda -> tidakBerlaku, tanpa bar')
-  cek(pC.some((p) => baris(L, p).bars.length > 0 && !baris(L, p).bars[0].selesai), '(h) uji tidak hampa: versi lama menggambar bar belum selesai')
+  if (pC.some((p) => baris(L, p).tidakBerlaku)) console.log('    info: basis sudah berisi perbaikan Gantt A3a.1 - pemeriksaan "versi lama menggambar bar" dilewati (jalankan dgn basis f23fb28)')
+  else cek(pC.some((p) => baris(L, p).bars.length > 0 && !baris(L, p).bars[0].selesai), '(h) uji tidak hampa: versi lama menggambar bar belum selesai')
   // kode bertanda tidak menentukan tanggal selesai
   const tp = TIPE[0], ks = relevanW[tp]['WIRING CONTROL']
   const cl = {}; for (const k of ks) cl[k] = { qty: 1, progress: { 'WIRING CONTROL': 100 } }
