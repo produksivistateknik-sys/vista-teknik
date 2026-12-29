@@ -1,12 +1,24 @@
 -- ROLLBACK 20261229010000_komponen_status_cek_wiring.sql (DRAF - belum dijalankan).
 -- Mengembalikan public._pks_cek PERSIS seperti 20261221020000_komponen_status_rpc.sql (disalin baris demi baris).
 -- Efek: kode komponen WIRING CONTROL/POWER kembali DITOLAK pratinjau/tandai/batal (hanya '*' yang diterima).
--- PERHATIAN: tanda per kode WIRING yang SUDAH tersimpan tetap ada & tetap dibaca aplikasi (mengurangi penyebut), tetapi tidak
---   bisa dibatalkan lewat RPC selama rollback ini berlaku. Cek dulu verifikasi blok (6) - batalkan tanda itu SEBELUM rollback.
+-- PENJAGA (A3a.1): rollback BERHENTI OTOMATIS (RAISE EXCEPTION, tidak ada yang berubah) bila masih ada tanda per kode WIRING
+--   yang aktif - tanda itu tetap dibaca aplikasi (mengurangi penyebut) tetapi tidak bisa lagi dibatalkan lewat RPC setelah rollback.
+--   Batalkan dulu lewat aplikasi (daftar: verifikasi blok 6), lalu jalankan ulang berkas ini.
 -- Tabel & data TIDAK disentuh.
 
 begin;
 set local lock_timeout = '5s';
+
+-- penjaga: masih ada tanda per kode WIRING aktif -> batal utuh
+do $$
+declare v_n int;
+begin
+  select count(*) into v_n from public.panel_komponen_status
+   where proses in ('WIRING CONTROL', 'WIRING POWER') and kode_komponen <> '*' and dibatalkan_waktu is null;
+  if v_n > 0 then
+    raise exception 'Rollback DIHENTIKAN: masih ada % tanda per kode WIRING aktif. Batalkan dulu lewat aplikasi (daftar: verifikasi blok 6), lalu jalankan ulang rollback ini.', v_n;
+  end if;
+end $$;
 
 -- Validasi panel + kode. p_boleh_arsip: batal tanda boleh untuk panel yang sudah diarsip (id sama di panels_archived).
 create or replace function public._pks_cek(p_panel_id bigint, p_kode text, p_proses text, p_boleh_arsip boolean default false,

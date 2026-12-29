@@ -8,7 +8,7 @@ import { unduhZipArsip, segmenZipAman, BATAS_ZIP_FILE, type ItemZipArsip } from 
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { buildDayColumns, colIndexForDate, gambarTimelineGanttPdf, type BarisGanttPdf } from '../lib/ganttArsipPdf'
-import { hitungGanttArsip, rentangGantt, TEKS_KEADAAN, LEGENDA_GANTT, teksSelesaiBar, labelHariBar, labelSingkatanBar, type BarisGantt, type DataGanttArsip } from '../lib/ganttArsip'
+import { hitungGanttArsip, rentangGantt, TEKS_KEADAAN, LEGENDA_GANTT, TEKS_TIDAK_BERLAKU_GANTT, teksSelesaiBar, labelHariBar, labelSingkatanBar, type BarisGantt, type DataGanttArsip } from '../lib/ganttArsip'
 import { siapkanKop, gambarKopPenuh, gambarKopRingkas, TINGGI_KOP_RINGKAS, type AsetKop } from '../lib/kopSurat'
 import { fetchAllPaged } from '../lib/fetchAllPaged'
 import { muatDaftarArsip, muatPanelArsipPenuh, type PanelArsipRingan } from '../lib/arsipData'
@@ -245,7 +245,7 @@ export function ArsipTab({user,refetchWO}:any){
   const buildGanttExportRows=(baris:BarisGantt[]):BarisEkspor[]=>{
     const rows:BarisEkspor[]=[];
     baris.forEach(b=>{
-      if(!b.bars.length){rows.push({proses:b.label,color:b.color,mulai:null,akhir:null,berjalan:false,label:"",tMulai:"Belum ada data",tSelesai:"-",durasi:"-"});return;}
+      if(!b.bars.length){const tb=!!b.tidakBerlaku;rows.push({proses:b.label,color:b.color,mulai:null,akhir:null,berjalan:false,label:tb?TEKS_TIDAK_BERLAKU_GANTT:"",tMulai:tb?TEKS_TIDAK_BERLAKU_GANTT:"Belum ada data",tSelesai:"-",durasi:"-"});return;}
       b.bars.forEach(x=>{
         // (12 Nov 2026) teks keadaan dari ganttArsip (TEKS_KEADAAN/teksSelesaiBar) - satu sumber dgn modal.
         // Bergaris = belum punya tanggal selesai; "dihitungUlang" yg sudah diberi tanggal (1b) digambar penuh.
@@ -827,7 +827,7 @@ export function ArsipTab({user,refetchWO}:any){
                                 backgroundImage:"linear-gradient(to right,#e2e8f0 1px,transparent 1px)",backgroundSize:`calc(100% / ${n}) 100%`}}>
                                 {idxHariIni>=0&&<div style={{position:"absolute" as const,top:0,bottom:0,left:`calc(${(idxHariIni+.5)/n*100}% - 1px)`,width:2,background:"#ff6a1a",zIndex:2,pointerEvents:"none" as const}}/>}
                                 {row.bars.length===0?(
-                                  <div style={{padding:"9px 10px",fontSize:10.5,color:"#94a3b8",fontStyle:"italic" as const}}>Belum ada data</div>
+                                  <div style={{padding:"9px 10px",fontSize:10.5,color:row.tidakBerlaku?"#475569":"#94a3b8",fontStyle:"italic" as const}}>{row.tidakBerlaku?TEKS_TIDAK_BERLAKU_GANTT:"Belum ada data"}</div>
                                 ):(
                                   <div style={{display:"flex",flexDirection:"column" as const,gap:3,padding:"5px 0"}}>
                                     {row.bars.map((b,bi)=>{

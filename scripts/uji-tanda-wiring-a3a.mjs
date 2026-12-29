@@ -6,6 +6,10 @@
 //   (b) tanda per kode WIRING mengurangi penyebut (rata-rata komponen relevan yang TIDAK bertanda).
 //   (c) SEMUA komponen relevan bertanda -> proses tidak berlaku, nilai 0 (bukan fallback 0%/rata-rata palsu), overall tanpa proses itu.
 //   (d) '*' tetap menang (sama dgn lama utk "berlaku" & overall; per kode + '*' = '*' saja).
+//   (f) A3a.1: salinan KOMPONEN_PROSES_MAP di migrasi 20261229010000 (cadangan relevansi server) SAMA dgn konstanta TS.
+//   (g) A3a.1: ekspor Excel "Progress Panel" - proses tidak berlaku = "N/A" (bukan 0%); proses berlaku identik lama.
+//   (h) A3a.1: Gantt arsip - proses per komponen tidak berlaku = tanpa bar + tidakBerlaku; kode bertanda tidak menentukan
+//       tanggal selesai; proses berlaku tanpa tanda identik lama.
 import fs from 'node:fs'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
@@ -37,16 +41,17 @@ const EKSPOR = [
   "export * from './src/lib/panelHelpers.ts'",
   "export * as KD from './src/lib/kodeDikecualikan.ts'",
   "export { setGlobalProsesRelevan } from './src/lib/globalState.ts'",
-  "export { PANEL_TYPES, ALL_PROSES } from './src/constants/panelTypes.ts'",
+  "export { PANEL_TYPES, ALL_PROSES, KOMPONEN_PROSES_MAP } from './src/constants/panelTypes.ts'",
+  "export { hitungGanttArsip } from './src/lib/ganttArsip.ts'",
 ]
-async function bundel(dir, nama) {
+async function bundel(dir, nama, tambahan = []) {
   const keluar = path.join(CACHE, nama + '.mjs')
-  await build({ stdin: { contents: EKSPOR.join('\n'), resolveDir: dir, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node',
+  await build({ stdin: { contents: [...EKSPOR, ...tambahan].join('\n'), resolveDir: dir, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node',
     outfile: keluar, logLevel: 'error', plugins: [stubSupabase], define: { 'import.meta.env': '{}' } })
   return import(pathToFileURL(keluar).href + '?v=' + Date.now())
 }
 const L = await bundel(LAMA, 'lama')
-const B = await bundel(AKAR, 'baru')
+const B = await bundel(AKAR, 'baru', ["export * from './src/lib/eksporProgresPanel.ts'"])
 const W = ['WIRING CONTROL', 'WIRING POWER']
 const ALL = B.ALL_PROSES
 
@@ -217,6 +222,112 @@ console.log('(e) helper semuaKodeRelevanDitandai')
   cek(K.semuaKodeRelevanDitandai(9, 'WIRING CONTROL', ['A'], peta) === false, '(e) tanpa tanda -> false')
 }
 pasangTanda(B, []); pasangTanda(L, [])
+
+console.log('(f) salinan KOMPONEN_PROSES_MAP di SQL = konstanta TS')
+{
+  const sql = fs.readFileSync(path.join(AKAR, 'supabase/migrations/20261229010000_komponen_status_cek_wiring.sql'), 'utf8')
+  const larik = (nama) => { const m = sql.match(new RegExp(nama + ' constant text\\[\\] := array\\[([^\\]]*)\\]')); return m ? [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]).sort() : null }
+  const M = B.KOMPONEN_PROSES_MAP
+  const semua = Object.keys(M).sort()
+  cek(j(larik('c_map_semua')) === j(semua), '(f) c_map_semua = kunci KOMPONEN_PROSES_MAP: ' + (larik('c_map_semua') || []).length + ' vs ' + semua.length)
+  cek(j(larik('c_map_wiring_control')) === j(semua.filter((k) => M[k].includes('WIRING CONTROL'))), '(f) c_map_wiring_control sama')
+  cek(j(larik('c_map_wiring_power')) === j(semua.filter((k) => M[k].includes('WIRING POWER'))), '(f) c_map_wiring_power sama')
+  const rb = fs.readFileSync(path.join(AKAR, 'supabase/rollback/20261229010000_komponen_status_cek_wiring_rollback.sql'), 'utf8')
+  const asli = fs.readFileSync(path.join(AKAR, 'supabase/migrations/20261221020000_komponen_status_rpc.sql'), 'utf8').replace(/\r\n/g, '\n')
+  const potong = (t) => { const x = t.replace(/\r\n/g, '\n'); const a = x.indexOf('-- Validasi panel + kode. p_boleh_arsip'); return x.slice(a, x.indexOf('end $$;', a) + 7) }
+  cek(potong(rb) === potong(asli) && potong(rb).length > 500, '(f) rollback = definisi _pks_cek asli 20261221020000 persis')
+  cek(/raise exception 'Rollback DIHENTIKAN/.test(rb) && rb.indexOf('Rollback DIHENTIKAN') < rb.indexOf('create or replace function'), '(f) rollback: penjaga tanda per kode WIRING sebelum create')
+  for (const [nm, t] of [['migrasi', sql], ['rollback', rb]]) {
+    cek((t.match(/\$\$/g) || []).length % 2 === 0 && !/(^|[^$])\$([^$]|$)/.test(t.replace(/\$\$/g, '')), `(f) ${nm}: pasangan $$ seimbang, tanpa $ tunggal`)
+  }
+  cek(rb.lastIndexOf('commit;') < rb.lastIndexOf('select pg_get_functiondef'), '(f) rollback: SELECT akhir sesudah commit')
+}
+
+console.log('(g) ekspor Excel: proses tidak berlaku = N/A')
+{
+  const barisLama = (w, p) => { const pd = L.calcPanelProgress(p); return [w.wo, w.proyek, p.nama || p.name, p.tipe, Object.values(p.checklist || {}).reduce((a, c) => a + (c.qty || 0), 0), L.panelOverall(p) + '%', ...ALL.map((pr) => (pd[pr] || 0) + '%')] }
+  const w0 = { wo: 'WO-1', proyek: 'PRJ' }
+  const banding = (pesan) => {
+    let bedaBerlaku = 0, salahNA = 0, adaNA = 0
+    for (const p of panels) {
+      const a = barisLama(w0, p), b = B.barisProgresPanelEkspor(w0, p)
+      // OVERALL = panelOverall versi BARU (A3a mengubah overall saat ada tanda; dibandingkan terpisah di (a)-(d))
+      if (j(a.slice(0, 5)) !== j(b.slice(0, 5)) || b[5] !== B.panelOverall(p) + '%') bedaBerlaku++
+      ALL.forEach((pr, i) => {
+        if (B.isProsesApplicableForPanel(p, pr)) { if (a[6 + i] !== b[6 + i]) bedaBerlaku++ }
+        else { adaNA++; if (b[6 + i] !== B.TEKS_TIDAK_BERLAKU_EKSPOR) salahNA++ }
+      })
+    }
+    return { bedaBerlaku, salahNA, adaNA }
+  }
+  pasangTanda(L, []); pasangTanda(B, [])
+  const t0 = banding()
+  cek(t0.bedaBerlaku === 0, `(g) tanpa tanda: kolom berlaku identik lama (${t0.bedaBerlaku} beda)`)
+  cek(t0.salahNA === 0, `(g) tanpa tanda: proses tidak berlaku = N/A (${t0.salahNA} salah dari ${t0.adaNA})`)
+  console.log(`    info: tanpa tanda ${t0.adaNA} sel proses-tidak-berlaku kini "N/A" (dulu angka cadangan)`)
+  cek(j(B.KEPALA_PROGRES_PANEL_EKSPOR) === j(['WO', 'PROYEK', 'PANEL', 'TIPE', 'QTY', 'OVERALL', ...ALL]), '(g) kepala kolom sama')
+  const pC = panels.filter((p) => aktifRelevan(B, p, 'WIRING POWER').length >= 1)
+  const rows = pC.flatMap((p) => aktifRelevan(B, p, 'WIRING POWER').map((k) => ({ panel_id: p.id, kode_komponen: k, proses: 'WIRING POWER', status: 'tidak_dipakai' })))
+  pasangTanda(B, rows); pasangTanda(L, rows)
+  const iWP = 6 + ALL.indexOf('WIRING POWER')
+  cek(pC.every((p) => B.barisProgresPanelEkspor(w0, p)[iWP] === 'N/A'), '(g) semua WIRING POWER bertanda -> N/A (bukan 0%)')
+  cek(pC.some((p) => barisLama(w0, p)[iWP] !== 'N/A'), '(g) uji tidak hampa: rumus lama mencetak angka')
+  const t1 = banding()
+  cek(t1.bedaBerlaku === 0 && t1.salahNA === 0, `(g) dgn tanda: berlaku identik lama, tidak berlaku N/A (${t1.bedaBerlaku}/${t1.salahNA})`)
+  pasangTanda(B, []); pasangTanda(L, [])
+}
+
+console.log('(h) Gantt arsip')
+{
+  const TGL = (d) => `2026-12-${String(d).padStart(2, '0')}T08:00:00.000Z`
+  const dataGantt = (p) => {
+    const timer = [], checkpoint = []
+    for (const pr of ['POTONG', 'PAINTING', 'WIRING CONTROL', 'WIRING POWER']) for (const k of Object.keys(p.checklist)) {
+      if (acak() < 0.5 || !(p.checklist[k].qty > 0)) continue
+      const d = 1 + Math.floor(acak() * 20)
+      timer.push({ proses: pr, tahap: null, kode_komponen: k, mulai: TGL(d), selesai: TGL(d + 1), progress: p.checklist[k].progress?.[pr] ?? 0 })
+      if ((p.checklist[k].progress?.[pr] ?? 0) >= 100) checkpoint.push({ proses: pr, kode_komponen: k, checkpoint: 100, ts: TGL(d + 1), tanggal: null })
+    }
+    return { timer, checkpoint }
+  }
+  const DATA = new Map(panels.map((p) => [p.id, dataGantt(p)]))
+  const pArsip = (p) => ({ ...p, diarsipkan_pada: TGL(28), progress_snapshot: 50 })
+  const HARI = TGL(29)
+  pasangTanda(L, []); pasangTanda(B, [])
+  let beda = 0, tbSalah = 0, tbInfo = 0
+  for (const p of panels) {
+    const a = L.hitungGanttArsip(pArsip(p), DATA.get(p.id), HARI), b = B.hitungGanttArsip(pArsip(p), DATA.get(p.id), HARI)
+    b.forEach((rb, i) => {
+      const per = ['POTONG', 'PAINTING', 'RAKIT', 'PASANG KOMPONEN', 'WIRING CONTROL', 'WIRING POWER'].includes(rb.key)
+      if (per && !B.isProsesApplicableForPanel(p, rb.key)) { if (!rb.tidakBerlaku || rb.bars.length) tbSalah++; if (a[i].bars.length) tbInfo++ }
+      else if (j(a[i]) !== j(rb)) beda++
+    })
+  }
+  cek(beda === 0, `(h) tanpa tanda: baris berlaku identik lama (${beda} beda)`)
+  cek(tbSalah === 0, `(h) tanpa tanda: proses per komponen tidak berlaku -> tidakBerlaku tanpa bar (${tbSalah} salah)`)
+  console.log(`    info: tanpa tanda ${tbInfo} baris tidak-berlaku yang dulu punya bar kini "Tidak berlaku"`)
+  // semua relevan WIRING POWER bertanda -> tidakBerlaku (dulu bar "belum selesai")
+  const pC = panels.filter((p) => aktifRelevan(B, p, 'WIRING POWER').length >= 1 && DATA.get(p.id).timer.some((t) => t.proses === 'WIRING POWER'))
+  const rows = pC.flatMap((p) => aktifRelevan(B, p, 'WIRING POWER').map((k) => ({ panel_id: p.id, kode_komponen: k, proses: 'WIRING POWER', status: 'tidak_dipakai' })))
+  pasangTanda(B, rows); pasangTanda(L, rows)
+  const baris = (M, p) => M.hitungGanttArsip(pArsip(p), DATA.get(p.id), HARI).find((x) => x.key === 'WIRING POWER')
+  cek(pC.length >= 10, '(h) cukup panel bertimer WIRING POWER: ' + pC.length)
+  cek(pC.every((p) => baris(B, p).tidakBerlaku === true && baris(B, p).bars.length === 0), '(h) semua bertanda -> tidakBerlaku, tanpa bar')
+  cek(pC.some((p) => baris(L, p).bars.length > 0 && !baris(L, p).bars[0].selesai), '(h) uji tidak hampa: versi lama menggambar bar belum selesai')
+  // kode bertanda tidak menentukan tanggal selesai
+  const tp = TIPE[0], ks = relevanW[tp]['WIRING CONTROL']
+  const cl = {}; for (const k of ks) cl[k] = { qty: 1, progress: { 'WIRING CONTROL': 100 } }
+  const pk = { id: 9001, nama: 'P9001', tipe: tp, checklist: cl, diarsipkan_pada: TGL(28), progress_snapshot: 50 }
+  const dk = { timer: ks.map((k, i) => ({ proses: 'WIRING CONTROL', tahap: null, kode_komponen: k, mulai: TGL(1 + i), selesai: TGL(2 + i), progress: 100 })),
+    checkpoint: ks.map((k, i) => ({ proses: 'WIRING CONTROL', kode_komponen: k, checkpoint: 100, ts: TGL(i === ks.length - 1 ? 25 : 10 + i), tanggal: null })) }
+  const selWC = (M) => M.hitungGanttArsip(pk, dk, HARI).find((x) => x.key === 'WIRING CONTROL').bars[0]?.selesai
+  pasangTanda(B, []); pasangTanda(L, [])
+  cek(selWC(B) === TGL(25) && selWC(L) === TGL(25), '(h) tanpa tanda: selesai = komponen terakhir (tgl 25)')
+  const tanda = [{ panel_id: 9001, kode_komponen: ks[ks.length - 1], proses: 'WIRING CONTROL', status: 'tidak_diperlukan' }]
+  pasangTanda(B, tanda); pasangTanda(L, tanda)
+  cek(selWC(B) === TGL(10 + ks.length - 2), `(h) kode terakhir bertanda -> selesai = komponen tak bertanda terakhir (${selWC(B)})`)
+  pasangTanda(B, []); pasangTanda(L, [])
+}
 
 console.log(`${lulus} lulus, ${gagal} gagal`)
 process.exit(gagal ? 1 : 0)

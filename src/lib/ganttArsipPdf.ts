@@ -136,7 +136,7 @@ export function gambarTimelineGanttPdf(doc:jsPDF,rows:BarisGanttPdf[],startY:num
       head:[["",...kolom.map(c=>{const dow=new Date(c.year,c.month,c.day).getDay();return`${c.day} ${BULAN_PENDEK[c.month]}\n${HARI_PENDEK[dow]}`;})]],
       body:rows.map(r=>r.mulai
         ?[r.proses,...kolom.map(()=>"")]
-        :[r.proses,{content:"Belum ada data",colSpan:kolom.length,styles:{fontStyle:'italic',textColor:ABU,halign:'left'}}]),
+        :[r.proses,{content:r.label||"Belum ada data",colSpan:kolom.length,styles:{fontStyle:'italic',textColor:ABU,halign:'left'}}]), // (A3a.1) label = "Tidak berlaku" utk proses tidak berlaku
       styles:{fontSize:7,cellPadding:{top:1.6,bottom:1.6,left:1,right:1},lineColor:[226,228,234],lineWidth:.2,minCellHeight:6.4,valign:'middle'},
       headStyles:{fillColor:[248,249,251],textColor:[107,114,128],fontSize:6,fontStyle:'bold',halign:'center'},
       alternateRowStyles:{fillColor:[248,249,251]},

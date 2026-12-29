@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { activityLogService } from '../services/activityLogService'
-import { woOverall, panelOverall, calcPanelProgress } from '../lib/panelHelpers'
+import { woOverall } from '../lib/panelHelpers'
+import { barisProgresPanelEkspor, KEPALA_PROGRES_PANEL_EKSPOR } from '../lib/eksporProgresPanel'
 import { isDelayed, isUrgent } from '../lib/dateHelpers'
-import { ALL_PROSES, DIVISI_CONFIG } from '../constants/panelTypes'
+import { DIVISI_CONFIG } from '../constants/panelTypes'
 import { MasterUserTab } from './MasterUserTab'
 import { KOLOM_ADMIN } from '../lib/kolomAkun'
 import { MasterPekerja } from './MasterPekerja'
@@ -85,14 +86,11 @@ export function SystemTab({user,activityLog,activityLogSiap,muatActivityLog,peke
 
             // Sheet 2: Detail Progress per Panel
             const panelRows:any[]=[];
-            panelRows.push(["WO","PROYEK","PANEL","TIPE","QTY","OVERALL",...ALL_PROSES]);
+            // (A3a.1) proses tidak berlaku -> "N/A", bukan 0% (lib/eksporProgresPanel)
+            panelRows.push(KEPALA_PROGRES_PANEL_EKSPOR);
             (window as any).__vt_woData?.forEach((w:any)=>{
               (w.panels||[]).forEach((p:any)=>{
-                const pd=calcPanelProgress(p);
-                const overall=panelOverall(p);
-                panelRows.push([w.wo,w.proyek,p.nama||p.name,p.tipe,
-                  Object.values(p.checklist||{}).reduce((a:any,c:any)=>a+(c.qty||0),0),
-                  overall+'%',...ALL_PROSES.map(pr=>(pd[pr]||0)+'%')]);
+                panelRows.push(barisProgresPanelEkspor(w,p));
               });
             });
             const ws2=XLSX.utils.aoa_to_sheet(panelRows);

@@ -18,7 +18,8 @@
 //   selesai = complete_at. PACKING: hanya packing_done_at -> bar 1 hari.
 // - Belum selesai: bar bergaris miring sampai tanggal panel DIARSIPKAN (bukan hari ini - 109/138 panel
 //   arsip < 100%, bar tidak boleh memanjang berbulan-bulan setelah pekerjaannya berhenti).
-import { calcPanelProgress, BUSBAR_TAHAP_URUTAN, BUSBAR_TAHAP_LABEL } from './panelHelpers'
+import { calcPanelProgress, isProsesApplicableForPanel, BUSBAR_TAHAP_URUTAN, BUSBAR_TAHAP_LABEL } from './panelHelpers'
+import { kodeDikecualikan } from './kodeDikecualikan'
 
 export const GANTT_ROWS=[
   {key:"POTONG",label:"Potong",icon:"ti ti-scissors",dataProses:"POTONG",color:"#2563eb"},
@@ -73,7 +74,9 @@ export type BarGantt={
   hari:number;            // panjang bar dalam hari kalender (inklusif, min 1)
   keadaan:KeadaanBar;     // lihat KeadaanBar di atas (dihitung di hitungGanttArsip)
 };
-export type BarisGantt={key:string;label:string;icon:string;color:string;bars:BarGantt[]};
+// tidakBerlaku (A3a.1): proses per komponen yang tidak berlaku utk panel (isProsesApplicableForPanel) - tanpa bar, teks "Tidak berlaku".
+export type BarisGantt={key:string;label:string;icon:string;color:string;bars:BarGantt[];tidakBerlaku?:boolean};
+export const TEKS_TIDAK_BERLAKU_GANTT="Tidak berlaku";
 
 export type DataGanttArsip={
   timer:{proses:string;tahap:string|null;kode_komponen:string|null;mulai:string|null;selesai:string|null;progress:number|null}[];
@@ -183,6 +186,9 @@ function hitungBarisGantt(panel:Parameters<typeof hitungGanttArsip>[0],data:Data
     }
     // Proses per komponen
     const proses=r.key;
+    // (A3a.1, 29 Des 2026) proses tidak berlaku (mis. semua komponen relevan bertanda "tidak diperlukan" / '*') -> tanpa bar,
+    // bukan bar "belum selesai" karena calcPanelProgress = 0. Satu aturan dgn overall / Summary / ekspor Excel.
+    if(PROSES_PER_KOMPONEN.includes(proses)&&!isProsesApplicableForPanel(panel,proses))return{...base,bars:[],tidakBerlaku:true};
     const tm=data.timer.filter(t=>t.proses===proses);
     const cp=data.checkpoint.filter(c=>c.proses===proses);
     const mulaiTimer=mins(tm.map(t=>t.mulai).filter(Boolean) as string[]);
@@ -199,7 +205,7 @@ function hitungBarisGantt(panel:Parameters<typeof hitungGanttArsip>[0],data:Data
         ...tm.map(t=>t.kode_komponen).filter(Boolean) as string[],
         ...cp.map(c=>c.kode_komponen).filter(Boolean) as string[],
         ...Object.entries(checklist).filter(([,c]:any)=>(c?.qty||0)>0&&(Number(c?.progress?.[proses])||0)>0).map(([k])=>k),
-      ]);
+      ].filter(k=>!kodeDikecualikan(panel?.id,proses,k))); // (A3a.1) kode bertanda tidak menentukan tanggal selesai
       const waktu=[...kodes].map(k=>waktu100Komponen(checklist[k],proses,cp.filter(c=>c.kode_komponen===k),tm.filter(t=>t.kode_komponen===k))).filter(Boolean) as string[];
       selesai=maks(waktu)||mulai;
     }
