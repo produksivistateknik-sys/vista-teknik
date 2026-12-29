@@ -12,8 +12,8 @@ comment on table public.panel_komponen_status is
   mengurangi penyebut progres saat dibaca (tahap 2); riwayat progres/timer/jadwal tidak pernah dihapus. Tulis hanya
   lewat RPC tandai_komponen_tidak_diperlukan / batalkan_tanda_komponen / atur_daftar_busbar. Tahap 1: proses BUSBAR.';
 
--- Harapan: 0 baris.
+commit;
+
+-- Pemeriksaan akhir (SETELAH commit supaya hasilnya tampil di Supabase SQL Editor). Harapan: 0 baris.
 select conname from pg_constraint
 where conrelid = 'public.panel_komponen_status'::regclass and conname = 'panel_komponen_status_semua_proses';
-
-commit;

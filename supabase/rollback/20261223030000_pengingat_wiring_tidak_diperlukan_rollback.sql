@@ -60,12 +60,12 @@ where not g.baseline
                    else public._angka_progres(p.checklist->g.kode_komponen->'progress'->>'PAINTING') > 0 end;
 
 -- pasca-cek (peninjau S4): batal utuh bila definisi masih menyebut panel_komponen_status
-do $ begin
+do $$ begin
   if pg_get_functiondef('public.wiring_pengingat_pindai(boolean)'::regprocedure) ilike '%panel_komponen_status%'
      or pg_get_viewdef('public.wiring_pengingat_v'::regclass) ilike '%panel_komponen_status%' then
     raise exception 'Rollback gagal: definisi masih versi A1.1 - batal.';
   end if;
   raise notice 'Rollback OK: fungsi & view kembali ke 20261106040000.';
-end $;
+end $$;
 
 commit;

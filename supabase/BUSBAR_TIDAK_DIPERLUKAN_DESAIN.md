@@ -238,6 +238,13 @@ adanya; setelah 55000 tombol utama menjadi "Muat ulang pratinjau" dan daftar lam
 `muatKodeDikecualikanTerurut` (dipakai juga App; App berlangganan versi peta). Penghitungan progres tidak diubah. Uji:
 `node scripts/uji-tanda-komponen-a2.mjs [basis]` (klien Supabase tiruan, tanpa DB).
 
+**Panel arsip (29 Des 2026):** `_pks_jejak` membaca checklist & `busbar_progress` HANYA dari tabel `panels` - untuk panel yang
+sudah dipindah ke `panels_archived` bagian progres selalu nol (`progres`/`progres_legacy`/`tahap_maks` = 0, `punya_data` = false,
+`kode_berjejak` kosong). `ada_timer`/`ada_checkpoint` tetap dibaca dari `fcs_timer_kerja` / `progress_checkpoint_log` per panel_id.
+`_pks_cek` hanya mengizinkan panel arsip bila `p_boleh_arsip` = true, dan itu hanya dipakai `batalkan_tanda_komponen`:
+`pratinjau_tandai_komponen`, `tandai_komponen_tidak_diperlukan`, `atur_daftar_busbar`, `konfirmasi_daftar_busbar` menolak panel arsip
+(22023 "Panel ... sudah diarsip"). Verifikasi RPC blok (5) memakai panel aktif (WO 114, id 709-713).
+
 **Flag `VITE_FITUR_TIDAK_DIPERLUKAN`:** default MATI (tidak diisi / selain `'1'`) -> Detail Progress identik dengan sebelum A2.
 Vite menanam nilainya saat build, jadi berlaku untuk seluruh build itu. Nyalakan HANYA di Vercel -> Settings -> Environment Variables
 dengan Environment **"Preview"** saja - JANGAN "All Environments" / "Production". Produksi tetap mati sampai user memerintahkan.

@@ -84,13 +84,19 @@ select public._pks_boleh_semua('BUSBAR') as busbar, public._pks_boleh_semua('WIR
        public._pks_boleh_semua('WIRING POWER') as wp, public._pks_boleh_semua('PASANG KOMPONEN') as pasang,
        public._pks_boleh_semua('QC TEST') as qc, public._pks_boleh_semua(null) as kosong;
 
--- (5) Pratinjau jejak kasus nyata TANPA menulis (fungsi stable). Harapan: LINE di 634/635 ada_jejak = true.
+-- (5) Pratinjau jejak kasus nyata TANPA menulis (fungsi stable). Panel AKTIF WO 114 (id 709-713), kode GROUND & NETRAL yang
+--     sudah berprogres 100 dengan timer & checkpoint (diperiksa user 29 Des 2026; harapan berubah bila datanya berubah).
+--     Harapan: 10 baris; tiap baris jejak.ada_jejak = true, punya_data = true, progres = 100, ada_timer = true, ada_checkpoint = true.
+--     (29 Des 2026: dulu 634/635 - panel itu sudah di panels_archived; _pks_jejak membaca checklist dari panels saja, jadi
+--      progres/punya_data panel arsip selalu 0/false -> harapan lama "ada_jejak true" salah.)
 select x.panel_id, x.kode, public._pks_jejak(x.panel_id, x.kode, 'BUSBAR') as jejak
-from (values (634::bigint, 'LINE'), (635::bigint, 'LINE')) x(panel_id, kode);
--- (5b) Pratinjau jejak SELURUH PROSES ('*') tanpa menulis. Harapan: seluruh_proses = true; utk BUSBAR 634 kode_berjejak memuat
---      LINE; WIRING = gabungan semua kode checklist panel (isi tergantung data).
+from (values (709::bigint), (710::bigint), (711::bigint), (712::bigint), (713::bigint)) p(panel_id)
+cross join lateral (values (p.panel_id, 'GROUND'), (p.panel_id, 'NETRAL')) x(panel_id, kode)
+order by x.panel_id, x.kode;
+-- (5b) Pratinjau jejak SELURUH PROSES ('*') tanpa menulis. Harapan: seluruh_proses = true; utk BUSBAR 709 kode_berjejak memuat
+--      GROUND dan NETRAL, ada_jejak = true; WIRING = gabungan semua kode checklist panel (isi tergantung data).
 select x.panel_id, x.proses, public._pks_jejak(x.panel_id, '*', x.proses) as jejak
-from (values (634::bigint, 'BUSBAR'), (634::bigint, 'WIRING CONTROL'), (634::bigint, 'WIRING POWER')) x(panel_id, proses);
+from (values (709::bigint, 'BUSBAR'), (709::bigint, 'WIRING CONTROL'), (709::bigint, 'WIRING POWER')) x(panel_id, proses);
 
 -- (6) Belum ada baris & belum ada log aksi baru. Harapan: 0, 0, 0.
 select (select count(*) from public.panel_komponen_status) as status_semua,
