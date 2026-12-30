@@ -7,7 +7,7 @@ const akar=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const namaRepo=path.basename(akar)
 const sebelah=path.join(akar,'..',namaRepo==='vista-pekerja'?'vista-teknik':'vista-pekerja')
 const fileHelper=r=>path.join(r,'src/lib',path.basename(r)==='vista-pekerja'?'panelHelpers.tsx':'panelHelpers.ts')
-const FUNGSI=['getLatestProgress','getProgressFromHistory','getBestProgress','getBestProgressMap','prosesGerbangStatus','computeProsesStatus','alasanNotYet']
+const FUNGSI=['getLatestProgress','getProgressFromHistory','getBestProgress','getBestProgressMap','prosesGerbangStatus','computeProsesStatus','alasanNotYet','petaStatusDenganTanda']
 if(!fs.existsSync(sebelah)){console.log('cek:cermin - repo sebelah tidak ditemukan ('+sebelah+'), dilewati.');process.exit(0)}
 const bersih=s=>s.replace(/\/\*[\s\S]*?\*\//g,'').replace(/(^|[^:"'])\/\/.*$/gm,'$1').replace(/\s+/g,'')
   .replace(/:(any|string|number|ProsesStatus|string\[\]|Record<string,number>(\|undefined\|null)?)(?=[,)={])/g,'')

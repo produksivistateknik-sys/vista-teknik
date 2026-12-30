@@ -1,6 +1,6 @@
 import { PANEL_TYPES, ALL_PROSES, BUSBAR_KOMPONEN, KOMPONEN_PROSES_MAP, DIVISI_PROSES_MAP } from '../constants/panelTypes'
 import { GLOBAL_PROSES_RELEVAN_SET, GLOBAL_PROSES_RELEVAN_HAS_MAPPING, GLOBAL_LIVE_PANEL_TYPES } from './globalState'
-import { daftarBusbarAktif, prosesDikecualikan, busbarSemuaDitandai, kodeDikecualikan, semuaKodeRelevanDitandai } from './kodeDikecualikan'
+import { daftarBusbarAktif, prosesDikecualikan, busbarSemuaDitandai, kodeDikecualikan, semuaKodeRelevanDitandai, PROSES_MEKANIK_TANDA, type PetaDikecualikan } from './kodeDikecualikan'
 
 export const getBusbarKomponen=(tipe:string):string[]=>{
   return BUSBAR_KOMPONEN[tipe]||BUSBAR_KOMPONEN["FS"];
@@ -303,6 +303,22 @@ export function alasanNotYet(progressMap:Record<string,number>|undefined|null,pr
   const sebelum=prosesGerbangStatus(proses,relevantProses);
   if(!sebelum)return null;
   return `Tunggu ${sebelum} minimal ${PROSES_STATUS_GATE_PCT}% (sekarang ${Math.round(progressMap?.[sebelum]||0)}%)`;
+}
+
+// (T2, 30 Des 2026) Peta progres KHUSUS penghitung status (computeProsesStatus / alasanNotYet): proses mekanik (POTONG..RAKIT,
+// PROSES_MEKANIK_TANDA) yang ditandai admin "tidak diperlukan / tidak dipakai" utk kode ini dianggap 100 - supaya proses
+// SESUDAHNYA tidak macet NOT YET menunggu pekerjaan yang tidak ada. BUKAN utk progres / persen tampilan. Tidak menghitung
+// relevansi sendiri. Tanpa tanda -> mengembalikan peta YANG SAMA (referensi sama) -> status identik dgn sebelum T2.
+// Admin & operator memakai fungsi yang sama (dijaga npm run cek:cermin).
+export function petaStatusDenganTanda(progressMap:Record<string,number>|undefined|null,panelId:unknown,kode:string,petaTanda:PetaDikecualikan):Record<string,number>|undefined|null{
+  let hasil:Record<string,number>|undefined|null=progressMap;
+  for(const p of PROSES_MEKANIK_TANDA){
+    if(!kodeDikecualikan(panelId,p,kode,petaTanda))continue;
+    const salin:Record<string,number>=hasil===progressMap?{...(progressMap||{})}:(hasil as Record<string,number>);
+    salin[p]=100;
+    hasil=salin;
+  }
+  return hasil;
 }
 
 // QC TEST & PACKING = PENANDA PER PANEL (6 Okt 2026, bug Task Monitoring vs Detail Progres) -

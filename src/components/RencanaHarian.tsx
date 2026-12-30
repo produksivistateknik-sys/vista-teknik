@@ -7,7 +7,7 @@ import { daftarOperatorHarian, namaDariCheckpoint, LABEL_STATUS_OPERATOR, labelM
 import { useTimerHariRencana } from '../hooks/useTimerHariRencana'
 import { lengkapiPersenTerakhir } from "../lib/busbarHistori";
 import { tanggalWibDari } from "../lib/tanggalWib";
-import { getProgressAsOfDate, getQtyProsesAsOfDate, computeProsesStatus, alasanNotYet, getRelevantProsesForKode, getCcpAwarePipelineProgressMap, PROSES_QTY_GRANULAR, formatBusbarTahapTooltip, BUSBAR_TAHAP_LABEL, BUSBAR_TAHAP_URUTAN, type ProsesStatus } from '../lib/panelHelpers'
+import { getProgressAsOfDate, getQtyProsesAsOfDate, computeProsesStatus, alasanNotYet, petaStatusDenganTanda, getRelevantProsesForKode, getCcpAwarePipelineProgressMap, PROSES_QTY_GRANULAR, formatBusbarTahapTooltip, BUSBAR_TAHAP_LABEL, BUSBAR_TAHAP_URUTAN, type ProsesStatus } from '../lib/panelHelpers'
 import { useCcpMap } from '../lib/componentProcessProgress'
 import { fetchWiringHariKerjaMap, hitungProyeksiWiring } from '../services/fcsService'
 import { markRenharDirty } from '../lib/globalState'
@@ -19,7 +19,7 @@ import { useJejakPengerjaan } from '../hooks/useJejakPengerjaan'
 import { kunciJejak, susunJejak, menitGabungan, labelLama } from '../lib/jejakPengerjaan'
 import { JejakPengerjaanSel } from './JejakPengerjaanSel'
 import { ATRIBUT_MOBILE as M } from '../styles/responsif'
-import { daftarBusbarAktif, saringEntriDikecualikan, kodeDikecualikan } from '../lib/kodeDikecualikan'
+import { daftarBusbarAktif, saringEntriDikecualikan, kodeDikecualikan, petaDikecualikanGlobal } from '../lib/kodeDikecualikan'
 import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 
 // MODE MOBILE (12 Nov 2026, T3): SEMUA aturan diawali html[data-mobile="1"] -> desktop tidak berubah. Hanya tata letak:
@@ -1219,7 +1219,9 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                         const item=cfg2?.wps.flatMap(w=>w.items).find(it=>it.kode===kode);
                         const relevantProsesKode=panelData?getRelevantProsesForKode(kode,panelData.tipe):undefined;
                         const petaPipeline=getCcpAwarePipelineProgressMap(ccpMap,t.panelId,kode,panelData?.checklist?.[kode]);
-                        const pipelineStatus=computeProsesStatus(petaPipeline,t.proses,relevantProsesKode);
+                        // (T2) peta khusus status: proses mekanik bertanda = 100 (persen tampilan tetap petaPipeline asli)
+                        const petaStatus=petaStatusDenganTanda(petaPipeline,t.panelId,kode,petaDikecualikanGlobal());
+                        const pipelineStatus=computeProsesStatus(petaStatus,t.proses,relevantProsesKode);
                         if(statusFilter!=="ALL"&&pipelineStatus!==statusFilter)return[];
                         const idxGlobal=ti*100+ki;
                         const rBg=idxGlobal%2===0?"#fff":"#f8fafc";
@@ -1445,7 +1447,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                 // Done di tanggal lain). Daripada bingungin, tampilin netral aja di sini.
                                 <span style={{fontSize:11,color:"#cbd5e1"}}>–</span>
                               ):(
-                                <span className={"vkb-rh-pil vkb-rh-"+KELAS_KACA_PIPELINE[pipelineStatus]} title={alasanNotYet(petaPipeline,t.proses,relevantProsesKode)||undefined} style={{background:STATUS_PIPELINE_STYLE[pipelineStatus].bg,color:STATUS_PIPELINE_STYLE[pipelineStatus].color,border:`1px solid ${STATUS_PIPELINE_STYLE[pipelineStatus].border}`,borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700,whiteSpace:"nowrap" as const}}>
+                                <span className={"vkb-rh-pil vkb-rh-"+KELAS_KACA_PIPELINE[pipelineStatus]} title={alasanNotYet(petaStatus,t.proses,relevantProsesKode)||undefined} style={{background:STATUS_PIPELINE_STYLE[pipelineStatus].bg,color:STATUS_PIPELINE_STYLE[pipelineStatus].color,border:`1px solid ${STATUS_PIPELINE_STYLE[pipelineStatus].border}`,borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700,whiteSpace:"nowrap" as const}}>
                                   {STATUS_PIPELINE_LABEL[pipelineStatus]}
                                 </span>
                               )}

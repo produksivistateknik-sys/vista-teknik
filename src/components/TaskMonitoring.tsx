@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { PANEL_TYPES, ALL_PROSES } from '../constants/panelTypes'
-import { isKomponenRelevant, getRelevantProsesForKode, computeProsesStatus, statusPenandaPanel, prosesBerlakuUntukTipe, getBestProgressMap, getCcpAwareValue, panelOverallCcpAware, getPanelBusbarKomponen, getBusbarProgress, formatBusbarTahapTooltip, formatBusbarTahapAktif } from '../lib/panelHelpers'
+import { isKomponenRelevant, getRelevantProsesForKode, computeProsesStatus, petaStatusDenganTanda, statusPenandaPanel, prosesBerlakuUntukTipe, getBestProgressMap, getCcpAwareValue, panelOverallCcpAware, getPanelBusbarKomponen, getBusbarProgress, formatBusbarTahapTooltip, formatBusbarTahapAktif } from '../lib/panelHelpers'
 import { useCcpMap } from '../lib/componentProcessProgress'
-import { kodeDikecualikan } from '../lib/kodeDikecualikan'
+import { kodeDikecualikan, petaDikecualikanGlobal } from '../lib/kodeDikecualikan'
 import { formatBusbarTahapOperator } from '../lib/operatorProgres'
 import { mintaMuatOperator, useOperatorPanel, timerOperator } from '../lib/operatorPanelLoader'
 import { Card, Lbl, Sel } from './ui/Primitives'
@@ -63,7 +63,8 @@ export function TaskMonitoring({woData,rawData,livePanelTypes}:{woData:any[],raw
     // (A3a, 29 Des 2026) kode bertanda "tidak diperlukan" (per kode / '*') bukan pekerjaan -> bukan TO DO/NOT YET. Tanpa tanda = lama.
     if(kodeDikecualikan(selectedPanel.id,proses,kode))return{status:"TIDAK DIPERLUKAN",pct:progressMap[proses]||0};
     const relevantProses=getRelevantProsesForKode(kode,selectedPanel.tipe);
-    const status=computeProsesStatus(progressMap,proses,relevantProses);
+    // (T2) proses mekanik bertanda dianggap 100 HANYA utk status (pct tetap progressMap asli)
+    const status=computeProsesStatus(petaStatusDenganTanda(progressMap,selectedPanel.id,kode,petaDikecualikanGlobal()),proses,relevantProses);
     return{status,pct:progressMap[proses]||0};
   };
 

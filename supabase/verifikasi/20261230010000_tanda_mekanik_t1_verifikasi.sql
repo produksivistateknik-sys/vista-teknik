@@ -109,7 +109,8 @@ select 'TIDAK ADA PANEL CONTOH', null where not exists (select 1 from kandidat);
 -- (7) Cabang lama TIDAK berubah + batal mekanik tanpa syarat relevansi (langsung ke helper; jalankan sebagai pemilik di SQL Editor).
 --     Harapan: 5 baris, kolom panel terisi nama panel contoh: 'seluruh WIRING CONTROL', 'BUSBAR GROUND', 'WIRING CONTROL kode relevan'
 --     (bila panel contoh relevan WIRING CONTROL; bila tidak, baris ini GALAT "tidak relevan" - pakai blok 2 verifikasi A3a),
---     'batal RAKIT kode asing tanpa tanda', 'batal POTONG kode relevan tanpa tanda'. Tanpa contoh: 'TIDAK ADA PANEL CONTOH'.
+--     'batal RAKIT kode asing tanpa tanda', 'batal POTONG kode contoh WIRING CONTROL tanpa tanda'. (kode dipilih menurut WIRING CONTROL; relevansi POTONG-nya tidak diperiksa - batal memang tanpa syarat relevansi).
+--     Tanpa contoh: 'TIDAK ADA PANEL CONTOH'.
 with contoh as (
   select p.id, k.kode from public.panels p
   left join public.work_orders w on w.id = p.wo_id
@@ -128,7 +129,7 @@ select 'WIRING CONTROL kode relevan', (public._pks_cek(c.id, c.kode, 'WIRING CON
 union all
 select 'batal RAKIT kode asing tanpa tanda', (public._pks_cek(c.id, '__T1_TIDAK_ADA__', 'RAKIT', true)).panel_nama from contoh c
 union all
-select 'batal POTONG kode relevan tanpa tanda', (public._pks_cek(c.id, c.kode, 'POTONG', true)).panel_nama from contoh c
+select 'batal POTONG kode contoh WIRING CONTROL tanpa tanda', (public._pks_cek(c.id, c.kode, 'POTONG', true)).panel_nama from contoh c
 union all
 select 'TIDAK ADA PANEL CONTOH', null where not exists (select 1 from contoh);
 

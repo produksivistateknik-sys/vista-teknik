@@ -23,10 +23,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ALL_PROSES } from '../constants/panelTypes'
 import {
-  computeProsesStatus, getCcpAwarePipelineProgressMap, type ProsesStatus, getEffCfgGlobal, getProgressAsOfDate, getQtyProsesAsOfDate, getRelevantProsesForKode,
+  computeProsesStatus, petaStatusDenganTanda, getCcpAwarePipelineProgressMap, type ProsesStatus, getEffCfgGlobal, getProgressAsOfDate, getQtyProsesAsOfDate, getRelevantProsesForKode,
   panelOverallCcpAware, PROSES_QTY_GRANULAR, PROSES_TANPA_MAPPING_KOMPONEN, statusPenandaPanel,
 } from './panelHelpers'
 import { daftarOperatorHarian, namaDariCheckpoint } from './operatorHarian'
+import { petaDikecualikanGlobal } from './kodeDikecualikan'
 import { menitGabungan, type TimerJejak } from './jejakPengerjaan'
 import { hariKerjaDari } from './tanggalWib'
 import { petaShiftHari, kelompokPerShift, type InfoShift, type Shift, type SumberShift } from './shiftSesi'
@@ -91,7 +92,8 @@ export function nilaiSel(o: { panel: any; kode: string; proses: string; tanggal:
   const peta = hariIniDilihat ? getCcpAwarePipelineProgressMap(ccpMap, panel.id, kode, cl)
     : Object.fromEntries(ALL_PROSES.map((pr) => [pr, asOf(cl, pr, tanggal)]))
   const pct = Number(peta[proses]) || 0
-  const statusPipeline = computeProsesStatus(peta, proses, getRelevantProsesForKode(kode, panel.tipe))
+  // (T2) proses mekanik bertanda = 100 HANYA utk status (pct di atas tetap peta asli). Tanda = keadaan SEKARANG (juga utk tanggal lampau).
+  const statusPipeline = computeProsesStatus(petaStatusDenganTanda(peta, panel.id, kode, petaDikecualikanGlobal()), proses, getRelevantProsesForKode(kode, panel.tipe))
   const berjalan = hariIniDilihat && timer.some((t) => !t.selesai)
   const kategori: KategoriAktivitas = berjalan ? 'berjalan'
     : statusPipeline === 'DONE' ? (b >= 100 ? 'lagi' : 'selesai')

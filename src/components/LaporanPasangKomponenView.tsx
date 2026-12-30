@@ -1,7 +1,8 @@
 import { useState, useMemo, useRef } from 'react'
 import { cetakElemenBerkop } from '../lib/cetakBerkop'
 import { downloadFotoSebagaiZip, sanitizeNamaFile, type FotoZipItem } from '../lib/downloadHelpers'
-import { calcPanelProgress, isKomponenRelevant, getEffCfgGlobal, computeProsesStatus, getBestProgressMap, getRelevantProsesForKode, isKomponenTahapPasang } from '../lib/panelHelpers'
+import { calcPanelProgress, isKomponenRelevant, getEffCfgGlobal, computeProsesStatus, getBestProgressMap, getRelevantProsesForKode, isKomponenTahapPasang, petaStatusDenganTanda } from '../lib/panelHelpers'
+import { petaDikecualikanGlobal } from '../lib/kodeDikecualikan'
 import { PipelineStatusFilterTabs, PIPELINE_STATUS_LIST } from './ui/PipelineStatusFilter'
 import { FotoZoomViewer } from './FotoZoomViewer'
 import { ThumbMedia } from './ui/ThumbMedia'
@@ -30,7 +31,8 @@ const RANK_PIPELINE:Record<string,number>={"NOT YET":0,"TO DO":1,"IN PROGRESS":2
 const kodePipelineStatusPk=(panel:any,kode:string,pct:number,isTahap:boolean):string=>{
   if(pct>=100)return"DONE"
   if(pct>0)return"IN PROGRESS"
-  const progressMap=getBestProgressMap(panel.checklist?.[kode])
+  // (T2) peta khusus status (dipakai gerbang RAKIT tahap & computeProsesStatus): proses mekanik bertanda = 100
+  const progressMap=petaStatusDenganTanda(getBestProgressMap(panel.checklist?.[kode]),panel.id,kode,petaDikecualikanGlobal())
   if(isTahap){
     const relevantProses=getRelevantProsesForKode(kode,panel.tipe)
     if(!relevantProses.includes("RAKIT"))return"TO DO"
