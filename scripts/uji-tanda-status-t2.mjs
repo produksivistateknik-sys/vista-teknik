@@ -18,6 +18,7 @@ fs.mkdirSync(CACHE, { recursive: true })
 const argumen = process.argv.slice(2)
 const MUTASI = argumen.includes('--mutasi')
 const basis = argumen.find((x) => !x.startsWith('--')) || '76fba6e'
+if (!/^[\w./-]+$/.test(basis)) { console.log('basis tidak sah (hanya huruf, angka, . / - _): ' + basis); process.exit(2) } // disisipkan ke perintah shell
 const LAMA = path.join(CACHE, 'lama')
 fs.rmSync(LAMA, { recursive: true, force: true }); fs.mkdirSync(LAMA, { recursive: true })
 execSync(`git archive --format=tar ${basis} src | tar -x -C "${LAMA.replace(/\\/g, '/')}"`, { cwd: AKAR, shell: 'bash' })
