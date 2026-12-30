@@ -20,7 +20,7 @@ const AKAR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
 const MODE_MUTASI = argv.includes('--mutasi')
 const basis = argv.find((a) => !a.startsWith('--')) || '12bcf0a'
-if (!/^[\w./-]+$/.test(basis)) { console.error('argumen basis tidak sah: ' + basis); process.exit(2) }
+if (!/^\w[\w./-]*$/.test(basis)) { console.error('argumen basis tidak sah: ' + basis); process.exit(2) }
 const j = (x) => JSON.stringify(x)
 
 const LAMA = path.join(AKAR, 'node_modules', '.cache', 'uji-tanda-semua-proses-t3', 'lama')
