@@ -66,8 +66,10 @@ async function jalankan(B, diam) {
       if (m !== d.peta) refBeda++
       for (const p of PROSES) {
         n++
-        if (L.computeProsesStatus(d.peta, p, d.rel) !== B.computeProsesStatus(m, p, d.rel)) beda++
-        if (L.alasanNotYet(d.peta, p, d.rel) !== B.alasanNotYet(m, p, d.rel)) bedaAlasan++
+        const mp = B.petaStatusDenganTanda(d.peta, d.pid, d.kode, kosong, p)
+        if (mp !== d.peta) refBeda++
+        if (L.computeProsesStatus(d.peta, p, d.rel) !== B.computeProsesStatus(m, p, d.rel) || L.computeProsesStatus(d.peta, p, d.rel) !== B.computeProsesStatus(mp, p, d.rel)) beda++
+        if (L.alasanNotYet(d.peta, p, d.rel) !== B.alasanNotYet(mp, p, d.rel)) bedaAlasan++
       }
     }
     cek(n >= 15000, '(a) jumlah kasus ' + n)
@@ -88,8 +90,9 @@ async function jalankan(B, diam) {
   // (b) kasus
   {
     const T = (rows) => B.KD.bangunPetaDikecualikan(rows.map(([pid, kode, proses]) => ({ panel_id: pid, kode_komponen: kode, proses })))
-    const st = (peta, tanda, proses, rel, pid = 1, kode = 'X') => B.computeProsesStatus(B.petaStatusDenganTanda(peta, pid, kode, tanda), proses, rel)
-    const alasan = (peta, tanda, proses, rel, pid = 1, kode = 'X') => B.alasanNotYet(B.petaStatusDenganTanda(peta, pid, kode, tanda), proses, rel)
+    // sama dgn pemanggil: prosesDihitung = proses yang statusnya dihitung
+    const st = (peta, tanda, proses, rel, pid = 1, kode = 'X') => B.computeProsesStatus(B.petaStatusDenganTanda(peta, pid, kode, tanda, proses), proses, rel)
+    const alasan = (peta, tanda, proses, rel, pid = 1, kode = 'X') => B.alasanNotYet(B.petaStatusDenganTanda(peta, pid, kode, tanda, proses), proses, rel)
     const peta = { POTONG: 100, BENDING: 100, STEL: 0, FINISHING: 0, RENDAM: 0, PAINTING: 0, RAKIT: 0, 'PASANG KOMPONEN': 0, 'WIRING CONTROL': 0 }
     const asli = j(peta)
     const rel = [...MEK, 'PASANG KOMPONEN', 'WIRING CONTROL']
@@ -101,7 +104,9 @@ async function jalankan(B, diam) {
     cek(alasan(peta, T([[1, 'X', 'STEL']]), 'FINISHING', rel) === null, '(b) FINISHING TO DO -> tanpa alasan')
     cek(st(peta, T([[1, 'X', 'RAKIT']]), 'WIRING CONTROL', rel) === 'TO DO' && st(peta, kosong, 'WIRING CONTROL', rel) === 'NOT YET', '(b) WIRING CONTROL: gerbang RAKIT bertanda -> TO DO (tanpa tanda NOT YET)')
     cek(st(peta, T([[1, 'X', 'RAKIT']]), 'PASANG KOMPONEN', rel) === 'TO DO', '(b) RAKIT bertanda -> PASANG KOMPONEN TO DO')
-    cek(st(peta, T([[1, 'X', 'STEL']]), 'STEL', rel) === 'DONE', '(b) proses sendiri bertanda -> status DONE (kartu bertanda ditangani pemanggil)')
+    cek(st(peta, T([[1, 'X', 'STEL']]), 'STEL', rel) === B.computeProsesStatus(peta, 'STEL', rel) && st(peta, T([[1, 'X', 'STEL']]), 'STEL', rel) === 'TO DO', '(b) proses sendiri bertanda -> status dari progres asli (bukan DONE palsu)')
+    cek(st({ ...peta, STEL: 40 }, T([[1, 'X', 'STEL']]), 'STEL', rel) === 'IN PROGRESS', '(b) proses sendiri bertanda 40% -> IN PROGRESS (bukan DONE)')
+    cek(B.computeProsesStatus(B.petaStatusDenganTanda(peta, 1, 'X', T([[1, 'X', 'STEL']])), 'STEL', rel) === 'DONE', '(b) tanpa prosesDihitung: bertanda = 100 (DONE) - pemanggil WAJIB memberi proses')
     cek(st(peta, T([[1, 'X', 'STEL']]), 'FINISHING', rel, 2) === 'NOT YET' && st(peta, T([[1, 'X', 'STEL']]), 'FINISHING', rel, 1, 'Y') === 'NOT YET', '(b) panel / kode lain tidak terpengaruh')
     cek(j(peta) === asli, '(b) peta asli tidak diubah (tanpa efek samping)')
     const m = B.petaStatusDenganTanda(peta, 1, 'X', T([[1, 'X', 'STEL']]))
@@ -116,10 +121,10 @@ async function jalankan(B, diam) {
   if (!diam) {
     const f = (p) => fs.readFileSync(path.join(AKAR, p), 'utf8')
     const TM = f('src/components/TaskMonitoring.tsx'), RH = f('src/components/RencanaHarian.tsx'), AP = f('src/lib/aktivitasPanel.ts'), LP = f('src/components/LaporanPasangKomponenView.tsx')
-    cek(/computeProsesStatus\(petaStatusDenganTanda\(progressMap,selectedPanel\.id,kode,petaDikecualikanGlobal\(\)\),proses,relevantProses\)/.test(TM) && /pct:progressMap\[proses\]\|\|0\};\s*\n\s*\};/.test(TM), '(c) TaskMonitoring: status lewat petaStatusDenganTanda, pct dari peta asli')
-    cek(/const petaStatus=petaStatusDenganTanda\(petaPipeline,t\.panelId,kode,petaDikecualikanGlobal\(\)\);\s*\n\s*const pipelineStatus=computeProsesStatus\(petaStatus,/.test(RH) && RH.includes('title={alasanNotYet(petaStatus,t.proses,relevantProsesKode)||undefined}') && !/computeProsesStatus\(petaPipeline|alasanNotYet\(petaPipeline/.test(RH), '(c) RencanaHarian: status & alasan lewat petaStatus')
-    cek(/computeProsesStatus\(petaStatusDenganTanda\(peta, panel\.id, kode, petaDikecualikanGlobal\(\)\), proses,/.test(AP) && AP.includes('const pct = Number(peta[proses]) || 0'), '(c) aktivitasPanel: status lewat petaStatusDenganTanda, pct dari peta asli')
-    cek(/const progressMap=petaStatusDenganTanda\(getBestProgressMap\(panel\.checklist\?\.\[kode\]\),panel\.id,kode,petaDikecualikanGlobal\(\)\)\s*\n\s*if\(isTahap\)/.test(LP), '(c) LaporanPasangKomponen: gerbang RAKIT tahap & computeProsesStatus lewat petaStatus')
+    cek(/computeProsesStatus\(petaStatusDenganTanda\(progressMap,selectedPanel\.id,kode,petaDikecualikanGlobal\(\),proses\),proses,relevantProses\)/.test(TM) && /pct:progressMap\[proses\]\|\|0\};\s*\n\s*\};/.test(TM), '(c) TaskMonitoring: status lewat petaStatusDenganTanda, pct dari peta asli')
+    cek(/const petaStatus=petaStatusDenganTanda\(petaPipeline,t\.panelId,kode,petaDikecualikanGlobal\(\),t\.proses\);\s*\n\s*const pipelineStatus=computeProsesStatus\(petaStatus,/.test(RH) && RH.includes('title={alasanNotYet(petaStatus,t.proses,relevantProsesKode)||undefined}') && !/computeProsesStatus\(petaPipeline|alasanNotYet\(petaPipeline/.test(RH), '(c) RencanaHarian: status & alasan lewat petaStatus')
+    cek(/computeProsesStatus\(petaStatusDenganTanda\(peta, panel\.id, kode, petaDikecualikanGlobal\(\), proses\), proses,/.test(AP) && AP.includes('const pct = Number(peta[proses]) || 0'), '(c) aktivitasPanel: status lewat petaStatusDenganTanda, pct dari peta asli')
+    cek(/const progressMap=petaStatusDenganTanda\(getBestProgressMap\(panel\.checklist\?\.\[kode\]\),panel\.id,kode,petaDikecualikanGlobal\(\),"PASANG KOMPONEN"\)\s*\n\s*if\(isTahap\)/.test(LP) && /\}\),\[allPanels,versiDikecualikan\]\)/.test(LP), '(c) LaporanPasangKomponen: gerbang RAKIT tahap & computeProsesStatus lewat petaStatus')
     const semua = execSync('git grep -n -E "computeProsesStatus\\(|alasanNotYet\\(" -- src', { cwd: AKAR }).toString().split('\n').filter((l) => l && !/export function|panelHelpers\.ts:|^src\/components\/RencanaHarian\.tsx:\d+:\/\//.test(l))
     // LaporanPasangKomponenView: progressMap di fungsi itu SUDAH peta status (diperiksa di atas)
     const tanpa = semua.filter((l) => !/petaStatus|petaStatusDenganTanda/.test(l) && !(l.startsWith('src/components/LaporanPasangKomponenView.tsx:') && l.includes('return computeProsesStatus(progressMap,"PASANG KOMPONEN"')))
@@ -137,8 +142,9 @@ if (MUTASI) {
     ['nilai 100 jadi 99', 'salin[p]=100;', 'salin[p]=99;'],
     ['selalu menyalin (referensi beda tanpa tanda)', 'let hasil:Record<string,number>|undefined|null=progressMap;', 'let hasil:Record<string,number>|undefined|null=progressMap?{...progressMap}:progressMap;'],
     ['ubah peta asli (efek samping)', 'const salin:Record<string,number>=hasil===progressMap?{...(progressMap||{})}:(hasil as Record<string,number>);', 'const salin:Record<string,number>=(progressMap||{}) as Record<string,number>;'],
-    ['abaikan kode (tanda proses manapun)', 'if(!kodeDikecualikan(panelId,p,kode,petaTanda))continue;', 'if(!kodeDikecualikan(panelId,p,"X",petaTanda))continue;'],
+    ['abaikan kode (tanda proses manapun)', 'if(p===prosesDihitung||!kodeDikecualikan(panelId,p,kode,petaTanda))continue;', 'if(p===prosesDihitung||!kodeDikecualikan(panelId,p,"X",petaTanda))continue;'],
     ['hanya tanda pertama', 'hasil=salin;\n  }', 'hasil=salin;break;\n  }'],
+    ['prosesDihitung diabaikan', 'if(p===prosesDihitung||!kodeDikecualikan(', 'if(!kodeDikecualikan('],
   ]
   for (const [nama, a, b] of MUT) {
     const src = SUMBER.replace(/\r\n/g, '\n')

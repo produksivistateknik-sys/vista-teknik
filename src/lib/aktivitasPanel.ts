@@ -93,7 +93,7 @@ export function nilaiSel(o: { panel: any; kode: string; proses: string; tanggal:
     : Object.fromEntries(ALL_PROSES.map((pr) => [pr, asOf(cl, pr, tanggal)]))
   const pct = Number(peta[proses]) || 0
   // (T2) proses mekanik bertanda = 100 HANYA utk status (pct di atas tetap peta asli). Tanda = keadaan SEKARANG (juga utk tanggal lampau).
-  const statusPipeline = computeProsesStatus(petaStatusDenganTanda(peta, panel.id, kode, petaDikecualikanGlobal()), proses, getRelevantProsesForKode(kode, panel.tipe))
+  const statusPipeline = computeProsesStatus(petaStatusDenganTanda(peta, panel.id, kode, petaDikecualikanGlobal(), proses), proses, getRelevantProsesForKode(kode, panel.tipe))
   const berjalan = hariIniDilihat && timer.some((t) => !t.selesai)
   const kategori: KategoriAktivitas = berjalan ? 'berjalan'
     : statusPipeline === 'DONE' ? (b >= 100 ? 'lagi' : 'selesai')

@@ -3,6 +3,7 @@ import { cetakElemenBerkop } from '../lib/cetakBerkop'
 import { downloadFotoSebagaiZip, sanitizeNamaFile, type FotoZipItem } from '../lib/downloadHelpers'
 import { calcPanelProgress, isKomponenRelevant, getEffCfgGlobal, computeProsesStatus, getBestProgressMap, getRelevantProsesForKode, isKomponenTahapPasang, petaStatusDenganTanda } from '../lib/panelHelpers'
 import { petaDikecualikanGlobal } from '../lib/kodeDikecualikan'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 import { PipelineStatusFilterTabs, PIPELINE_STATUS_LIST } from './ui/PipelineStatusFilter'
 import { FotoZoomViewer } from './FotoZoomViewer'
 import { ThumbMedia } from './ui/ThumbMedia'
@@ -32,7 +33,7 @@ const kodePipelineStatusPk=(panel:any,kode:string,pct:number,isTahap:boolean):st
   if(pct>=100)return"DONE"
   if(pct>0)return"IN PROGRESS"
   // (T2) peta khusus status (dipakai gerbang RAKIT tahap & computeProsesStatus): proses mekanik bertanda = 100
-  const progressMap=petaStatusDenganTanda(getBestProgressMap(panel.checklist?.[kode]),panel.id,kode,petaDikecualikanGlobal())
+  const progressMap=petaStatusDenganTanda(getBestProgressMap(panel.checklist?.[kode]),panel.id,kode,petaDikecualikanGlobal(),"PASANG KOMPONEN")
   if(isTahap){
     const relevantProses=getRelevantProsesForKode(kode,panel.tipe)
     if(!relevantProses.includes("RAKIT"))return"TO DO"
@@ -137,13 +138,15 @@ export function LaporanPasangKomponenView({woData}:{woData:any[]}){
       })
   }
 
+  const versiDikecualikan=useVersiDikecualikan() // (T2) status pipeline membaca tanda (petaStatusDenganTanda) -> hitung ulang saat tanda berubah
   const withStatus=useMemo(()=>allPanels.map((p:any)=>{
     const pct=calcPanelProgress(p)["PASANG KOMPONEN"]||0
     const adaFoto=(p.pasang_komponen_photos||[]).length>0||Object.values(p.checklist||{}).some((cl:any)=>(cl?.fotoPemasangan||[]).length>0)
     const pkStatus=statusPasangKomponen(pct,adaFoto)
     const pipelineStatus=pkStatus==="selesai"?"DONE":panelPipelineStatusPk(p,komponenPanel(p))
     return{...p,_pkPct:pct,_pkStatus:pkStatus,_pipelineStatus:pipelineStatus}
-  }),[allPanels])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- versiDikecualikan = pemicu (peta tanda global dibaca di dalam)
+  }),[allPanels,versiDikecualikan])
 
   const bySearch=withStatus.filter((p:any)=>
     !search||p.nama?.toLowerCase().includes(search.toLowerCase())||p._wo?.wo?.toLowerCase().includes(search.toLowerCase())||p._wo?.proyek?.toLowerCase().includes(search.toLowerCase())

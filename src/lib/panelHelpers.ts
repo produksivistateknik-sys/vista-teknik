@@ -309,11 +309,13 @@ export function alasanNotYet(progressMap:Record<string,number>|undefined|null,pr
 // PROSES_MEKANIK_TANDA) yang ditandai admin "tidak diperlukan / tidak dipakai" utk kode ini dianggap 100 - supaya proses
 // SESUDAHNYA tidak macet NOT YET menunggu pekerjaan yang tidak ada. BUKAN utk progres / persen tampilan. Tidak menghitung
 // relevansi sendiri. Tanpa tanda -> mengembalikan peta YANG SAMA (referensi sama) -> status identik dgn sebelum T2.
+// prosesDihitung = proses yang statusnya dihitung: TIDAK pernah diubah (proses yang bertanda sendiri tetap dihitung dari progres
+// aslinya, bukan DONE palsu - kartu/label bertanda ditangani pemanggil).
 // Admin & operator memakai fungsi yang sama (dijaga npm run cek:cermin).
-export function petaStatusDenganTanda(progressMap:Record<string,number>|undefined|null,panelId:unknown,kode:string,petaTanda:PetaDikecualikan):Record<string,number>|undefined|null{
+export function petaStatusDenganTanda(progressMap:Record<string,number>|undefined|null,panelId:unknown,kode:string,petaTanda:PetaDikecualikan,prosesDihitung?:string):Record<string,number>|undefined|null{
   let hasil:Record<string,number>|undefined|null=progressMap;
   for(const p of PROSES_MEKANIK_TANDA){
-    if(!kodeDikecualikan(panelId,p,kode,petaTanda))continue;
+    if(p===prosesDihitung||!kodeDikecualikan(panelId,p,kode,petaTanda))continue;
     const salin:Record<string,number>=hasil===progressMap?{...(progressMap||{})}:(hasil as Record<string,number>);
     salin[p]=100;
     hasil=salin;

@@ -1220,7 +1220,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                         const relevantProsesKode=panelData?getRelevantProsesForKode(kode,panelData.tipe):undefined;
                         const petaPipeline=getCcpAwarePipelineProgressMap(ccpMap,t.panelId,kode,panelData?.checklist?.[kode]);
                         // (T2) peta khusus status: proses mekanik bertanda = 100 (persen tampilan tetap petaPipeline asli)
-                        const petaStatus=petaStatusDenganTanda(petaPipeline,t.panelId,kode,petaDikecualikanGlobal());
+                        const petaStatus=petaStatusDenganTanda(petaPipeline,t.panelId,kode,petaDikecualikanGlobal(),t.proses);
                         const pipelineStatus=computeProsesStatus(petaStatus,t.proses,relevantProsesKode);
                         if(statusFilter!=="ALL"&&pipelineStatus!==statusFilter)return[];
                         const idxGlobal=ti*100+ki;

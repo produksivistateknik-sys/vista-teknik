@@ -64,7 +64,7 @@ export function TaskMonitoring({woData,rawData,livePanelTypes}:{woData:any[],raw
     if(kodeDikecualikan(selectedPanel.id,proses,kode))return{status:"TIDAK DIPERLUKAN",pct:progressMap[proses]||0};
     const relevantProses=getRelevantProsesForKode(kode,selectedPanel.tipe);
     // (T2) proses mekanik bertanda dianggap 100 HANYA utk status (pct tetap progressMap asli)
-    const status=computeProsesStatus(petaStatusDenganTanda(progressMap,selectedPanel.id,kode,petaDikecualikanGlobal()),proses,relevantProses);
+    const status=computeProsesStatus(petaStatusDenganTanda(progressMap,selectedPanel.id,kode,petaDikecualikanGlobal(),proses),proses,relevantProses);
     return{status,pct:progressMap[proses]||0};
   };
 
