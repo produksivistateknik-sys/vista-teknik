@@ -12,6 +12,9 @@
 
 begin;
 set local lock_timeout = '5s';
+-- tahan tulisan tanda baru (RPC tandai) sampai commit, supaya tidak ada tanda mekanik yang lolos di antara penjaga & commit;
+-- EXCLUSIVE tetap mengizinkan SELECT (trigger simpan progres operator tetap jalan).
+lock table public.panel_komponen_status in exclusive mode;
 
 -- penjaga: berkas T1 memang terpasang & belum ada tanda mekanik aktif -> selain itu batal utuh
 do $$
@@ -165,6 +168,7 @@ do $$ begin
   end if;
 end $$;
 
+notify pgrst, 'reload schema';
 commit;
 
 -- Pemeriksaan akhir (SETELAH commit supaya hasilnya tampil di Supabase SQL Editor).

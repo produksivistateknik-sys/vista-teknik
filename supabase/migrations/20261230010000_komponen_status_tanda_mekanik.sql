@@ -23,6 +23,10 @@
 -- Tanpa satu pun tanda aktif pada 7 proses itu (dipastikan pra-cek di bawah), perilaku database IDENTIK dgn sekarang:
 --   trigger & K17/K18 menghasilkan keputusan yang sama; _pks_cek hanya berubah utk pemanggilan 7 proses mekanik per kode
 --   (dulu selalu ditolak "Proses % belum didukung") dan pesan proses tak didukung (dulu kalimat _pks_kode_resmi).
+-- RISIKO YANG DITERIMA (tinjauan keamanan T1): tanda mekanik kini MELONGGARKAN kunci urutan progres (trigger) per panel x kode.
+--   Tanda hanya bisa dibuat lewat RPC (anon tidak punya INSERT/UPDATE ke panel_komponen_status), tetapi _pks_aktor
+--   (20261221020000) hanya mencocokkan username admin tanpa token sesi - sama dgn semua RPC admin lain. Jejak oleh/waktu tetap
+--   tercatat & tanda bisa dibatalkan. Keputusan user diperlukan sebelum dijalankan (lihat laporan T1).
 -- Tidak ada data yang ditulis oleh berkas ini.
 -- Pra-cek data : supabase/verifikasi/20261230010000_tanda_mekanik_t1_pracek.sql (SEBELUM)
 -- Verifikasi   : supabase/verifikasi/20261230010000_tanda_mekanik_t1_verifikasi.sql (SESUDAH)
@@ -31,6 +35,7 @@
 
 begin;
 set local lock_timeout = '5s';
+set local statement_timeout = '300s'; -- pasca-cek menjalankan K17/K18 lama & baru (except all dua arah) - ukur dulu: pra-cek P8
 
 -- ── pra-cek: prasyarat ada, definisi live = versi yang diharapkan, belum pernah dijalankan, tanpa tanda mekanik ──
 do $$
@@ -455,4 +460,5 @@ begin
   end loop;
 end $$;
 
+notify pgrst, 'reload schema'; -- sama dgn 20261126030000 (lapisan kesehatan diganti)
 commit;

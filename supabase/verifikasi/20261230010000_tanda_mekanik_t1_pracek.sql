@@ -15,7 +15,8 @@ select
            and t.tgenabled <> 'D' and not t.tgisinternal) as trigger_aktif,
   (public._sql_cek_kesehatan('K17') ilike '%from public.urutan_proses where cardinality(pendahulu) > 0%'
    and public._sql_cek_kesehatan('K18') ilike '%cross join public.urutan_proses u%'
-   and public._sql_cek_kesehatan('K17') not ilike '%panel_komponen_status%') as k17_k18_lama,
+   and public._sql_cek_kesehatan('K17') not ilike '%panel_komponen_status%'
+   and public._sql_cek_kesehatan('K18') not ilike '%panel_komponen_status%') as k17_k18_lama,
   to_regprocedure('public._sql_cek_kesehatan_k1_k27(text)') is not null as lapisan_k1_k27,
   to_regprocedure('public._sql_cek_kesehatan_k1_k27b(text)') is not null as lapisan_t1,
   to_regclass('public.panel_komponen_status_aktif_unik') is not null as indeks_unik,
@@ -98,7 +99,7 @@ select '(TIDAK ADA TANDA AKTIF)', 0, 0 where not exists (select 1 from public.pa
 order by 1;
 
 -- (P5) Trigger baru dijalankan dgn hak PEMANGGIL (sama dgn aslinya): peran yang menyimpan progres harus bisa membaca kolom tanda.
---      Harapan: semua kolom true utk anon & authenticated; rls_aktif = true; rls_dipaksa = false; kebijakan_baca = 1.
+--      Harapan: bisa_baca_kolom_tanda = true utk anon, authenticated & service_role (Edge Function); rls_aktif = true; rls_dipaksa = false; kebijakan_baca = 1.
 select r.rolname as peran,
        has_column_privilege(r.rolname, 'public.panel_komponen_status', 'panel_id', 'SELECT')
          and has_column_privilege(r.rolname, 'public.panel_komponen_status', 'kode_komponen', 'SELECT')
@@ -108,7 +109,7 @@ select r.rolname as peran,
        (select count(*) from pg_policies pl where pl.schemaname = 'public' and pl.tablename = 'panel_komponen_status' and pl.cmd = 'SELECT'
           and (pl.roles @> array[r.rolname]::name[] or pl.roles @> array['public']::name[])) as kebijakan_baca
 from pg_roles r cross join pg_class c
-where r.rolname in ('anon', 'authenticated') and c.oid = 'public.panel_komponen_status'::regclass
+where r.rolname in ('anon', 'authenticated', 'service_role') and c.oid = 'public.panel_komponen_status'::regclass
 order by 1;
 
 -- (P6) Beban trigger: jumlah komponen per checklist panel aktif (trigger baru menambah SATU pencarian indeks per komponen yang
@@ -117,3 +118,18 @@ select count(*) as panel_aktif,
        max(jsonb_array_length(coalesce((select jsonb_agg(k) from jsonb_object_keys(case when jsonb_typeof(p.checklist::jsonb) = 'object' then p.checklist::jsonb else '{}'::jsonb end) k), '[]'::jsonb))) as komponen_maks_per_panel
 from public.panels p left join public.work_orders w on w.id = p.wo_id
 where p.deleted_at is null and (w.id is null or w.deleted_at is null);
+
+-- (P7) Isi tabel urutan_proses. Harapan = seed 20261022010000 (harapan kasus uji verifikasi blok 8 dihitung dari urutan ini):
+--      BENDING {POTONG}; STEL {BENDING,POTONG}; FINISHING {STEL,BENDING,POTONG}; RENDAM {FINISHING,STEL,BENDING,POTONG};
+--      PAINTING {RENDAM,FINISHING,STEL,BENDING,POTONG}; RAKIT {PAINTING,RENDAM,...} - mode kunci; POTONG {} kunci;
+--      PASANG KOMPONEN / WIRING CONTROL / WIRING POWER mode peringatan. Bila beda: laporkan dulu sebelum migrasi.
+select proses, pendahulu, mode from public.urutan_proses order by proses;
+
+-- (P8) Lama K17 & K18 SEKARANG (pasca-cek migrasi menjalankan masing-masing 4x; batas statement_timeout migrasi 300 detik).
+--      Harapan: "Execution Time" di baris terakhir hasil masing-masing jauh di bawah 60 detik. Hanya membaca.
+--      Salin teks query hasil blok ini ke kotak baru dengan awalan "explain analyze select count(*) from (" dan akhiran ") x;".
+select kode, public._sql_cek_kesehatan(kode) as query from unnest(array['K17', 'K18']) kode;
+
+-- (P9) Ukuran tabel yang dibaca K17/K18 (informasi).
+select (select count(*) from public.raw_schedule where deleted_at is null) as raw_schedule_aktif,
+       (select count(*) from public.panels where deleted_at is null) as panel_aktif;

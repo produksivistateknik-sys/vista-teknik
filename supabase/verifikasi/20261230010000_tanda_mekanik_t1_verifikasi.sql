@@ -214,8 +214,8 @@ begin
   perform set_config('vista.koreksi_progres', '', true);
 
   -- H. K18 di panel fiktif (progres: POTONG 100, BENDING 100, STEL 0, FINISHING 0, RENDAM 40, PAINTING 80, RAKIT 100;
-  --    bertanda: STEL, PAINTING). Baru: FINISHING>RENDAM? tidak (0 vs STEL dilewati -> BENDING 100), RENDAM>FINISHING 0 (ya),
-  --    RAKIT>RENDAM (PAINTING dilewati, ya). Lama: RENDAM, PAINTING, RAKIT.
+  --    bertanda: STEL, PAINTING). Baru: FINISHING 0 vs BENDING 100 (STEL dilewati) tidak; RENDAM 40 > FINISHING 0 ya;
+  --    RAKIT 100 > RENDAM 40 (PAINTING dilewati) ya. Lama: RENDAM>FINISHING, PAINTING>RENDAM, RAKIT>PAINTING.
   v_harap := '-990001:__T1_UJI__:FINISHING:RENDAM,-990001:__T1_UJI__:RENDAM:RAKIT';
   v_q := replace(public._sql_cek_kesehatan('K18'), 'from public.panels p', 'from pg_temp.vt1_panels p');
   execute format('select string_agg(ref, '','' order by ref) from (%s) x where x.panel_id = -990001', v_q) into v_refs;
