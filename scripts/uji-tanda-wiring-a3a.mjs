@@ -243,6 +243,26 @@ console.log('(f) salinan KOMPONEN_PROSES_MAP di SQL = konstanta TS')
   cek(rb.lastIndexOf('commit;') < rb.lastIndexOf('select pg_get_functiondef'), '(f) rollback: SELECT akhir sesudah commit')
 }
 
+console.log('(f2) T1: salinan KOMPONEN_PROSES_MAP di migrasi 20261230010000 (7 proses mekanik + WIRING + semua) = konstanta TS')
+{
+  const sql = fs.readFileSync(path.join(AKAR, 'supabase/migrations/20261230010000_komponen_status_tanda_mekanik.sql'), 'utf8')
+  const larik = (nama) => { const m = sql.match(new RegExp(nama + ' constant text\\[\\] := array\\[([^\\]]*)\\]')); return m ? [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]).sort() : null }
+  const M = B.KOMPONEN_PROSES_MAP
+  const semua = Object.keys(M).sort()
+  cek(j(larik('c_map_semua')) === j(semua), '(f2) c_map_semua sama')
+  for (const p of ['WIRING CONTROL', 'WIRING POWER', 'POTONG', 'BENDING', 'STEL', 'FINISHING', 'RENDAM', 'PAINTING', 'RAKIT']) {
+    const nama = 'c_map_' + p.toLowerCase().replace(' ', '_')
+    const harap = semua.filter((k) => M[k].includes(p))
+    cek(harap.length > 0 && j(larik(nama)) === j(harap), `(f2) ${nama} sama (${(larik(nama) || []).length} vs ${harap.length})`)
+    cek(new RegExp(`when '${p}' then ${nama}\\b`).test(sql), `(f2) case p_proses memetakan ${p} -> ${nama}`)
+  }
+  // salinan baru = salinan A3a utk 3 larik lama (tidak ada perubahan diam-diam)
+  const sqlA = fs.readFileSync(path.join(AKAR, 'supabase/migrations/20261229010000_komponen_status_cek_wiring.sql'), 'utf8')
+  const larikA = (nama) => { const m = sqlA.match(new RegExp(nama + ' constant text\\[\\] := array\\[([^\\]]*)\\]')); return m ? m[1].replace(/\s+/g, ' ') : null }
+  const larikB = (nama) => { const m = sql.match(new RegExp(nama + ' constant text\\[\\] := array\\[([^\\]]*)\\]')); return m ? m[1].replace(/\s+/g, ' ') : null }
+  for (const n of ['c_map_semua', 'c_map_wiring_control', 'c_map_wiring_power']) cek(larikA(n) && larikA(n) === larikB(n), `(f2) ${n} = teks A3a persis`)
+}
+
 console.log('(g) ekspor Excel: proses tidak berlaku = N/A')
 {
   const barisLama = (w, p) => { const pd = L.calcPanelProgress(p); return [w.wo, w.proyek, p.nama || p.name, p.tipe, Object.values(p.checklist || {}).reduce((a, c) => a + (c.qty || 0), 0), L.panelOverall(p) + '%', ...ALL.map((pr) => (pd[pr] || 0) + '%')] }
