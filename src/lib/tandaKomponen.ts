@@ -9,7 +9,7 @@
 //   (server _pks_aktor memeriksa akun; lihat bagian Keamanan di desain).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { aktorAdmin } from './inventaris'
-import { KODE_SELURUH_PROSES, PROSES_BOLEH_SEMUA, KODE_BUSBAR_RESMI, kodeDikecualikan, prosesDikecualikan, type PetaDikecualikan } from './kodeDikecualikan'
+import { KODE_SELURUH_PROSES, PROSES_BOLEH_SEMUA, KODE_BUSBAR_RESMI, PROSES_MEKANIK_TANDA, kodeDikecualikan, prosesDikecualikan, type PetaDikecualikan } from './kodeDikecualikan'
 import { isKomponenRelevant, getBestProgress, getCcpAwareValue } from './panelHelpers'
 import { GLOBAL_LIVE_PANEL_TYPES } from './globalState'
 
@@ -17,14 +17,27 @@ import { GLOBAL_LIVE_PANEL_TYPES } from './globalState'
 export const fiturTidakDiperlukanAktif = (): boolean => import.meta.env?.VITE_FITUR_TIDAK_DIPERLUKAN === '1'
 export const bolehTandaiTidakDiperlukan = (user: any, fiturAktif: boolean = fiturTidakDiperlukanAktif()): boolean =>
   fiturAktif === true && user?.divisi === 'admin'
+// (T3, 30 Des 2026) flag build KEDUA VITE_FITUR_TANDA_SEMUA_PROSES === '1' (default MATI): tanda per kode utk 7 proses mekanik
+// (POTONG..RAKIT, PROSES_MEKANIK_TANDA; server _pks_cek migrasi 20261230010000). Berlaku HANYA bila gerbang lama juga terbuka
+// (flag VITE_FITUR_TIDAK_DIPERLUKAN + divisi persis 'admin'). Flag lama saja (tanpa flag ini) = perilaku persis sebelum T3:
+// proses mekanik TIDAK pernah jadi sasaran. Kontrol aplikasi, bukan batas keamanan (server memeriksa akun & sasaran sendiri).
+export const fiturTandaSemuaProsesAktif = (): boolean => import.meta.env?.VITE_FITUR_TANDA_SEMUA_PROSES === '1'
+export const bolehTandaiSemuaProses = (user: any, fiturLama: boolean = fiturTidakDiperlukanAktif(),
+  fiturBaru: boolean = fiturTandaSemuaProsesAktif()): boolean => fiturBaru === true && bolehTandaiTidakDiperlukan(user, fiturLama)
+// Proses yang bisa ditandai PER KODE dgn aturan komponen BOM (jenis bukan BUSBAR, BOM live, relevan, qty > 0). semuaProses = hasil
+// bolehTandaiSemuaProses (default false = hanya WIRING, sama dgn sebelum T3).
+export const prosesKomponenBisaDitandai = (proses: string, semuaProses: boolean = false): boolean =>
+  PROSES_WIRING.includes(proses) || (semuaProses === true && PROSES_MEKANIK_TANDA.includes(proses))
 // (A3b) WIRING per komponen - aturan SAMA dgn server _pks_cek (migrasi 20261229010000, cabang tandai/pratinjau): jenis bukan BUSBAR,
 // kode = komponen BOM LIVE jenis itu (livePanelTypes = bom_master + panel_wp_meta; jenis tanpa BOM live -> false, server menolak),
 // isKomponenRelevant (termasuk cadangan KOMPONEN_PROSES_MAP), qty > 0 dibaca seperti _angka_progres (angka murni).
 export const PROSES_WIRING: readonly string[] = ['WIRING CONTROL', 'WIRING POWER']
 export const qtyAngka = (v: unknown): number =>
   typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : typeof v === 'string' && /^-?[0-9]+(\.[0-9]+)?$/.test(v) ? Number(v) : 0
-export const kodeWiringBisaDitandai = (panel: any, kode: string, proses: string, livePanelTypes: any = GLOBAL_LIVE_PANEL_TYPES): boolean => {
-  if (!PROSES_WIRING.includes(proses) || typeof kode !== 'string' || kode.trim() === '' || kode === KODE_SELURUH_PROSES) return false
+// (T3) semuaProses = true -> 7 proses mekanik ikut (syarat SAMA: cabang v_mekanik _pks_cek 20261230010000 = cabang WIRING).
+export const kodeWiringBisaDitandai = (panel: any, kode: string, proses: string, livePanelTypes: any = GLOBAL_LIVE_PANEL_TYPES,
+  semuaProses: boolean = false): boolean => {
+  if (!prosesKomponenBisaDitandai(proses, semuaProses) || typeof kode !== 'string' || kode.trim() === '' || kode === KODE_SELURUH_PROSES) return false
   if (!panel || typeof panel.tipe !== 'string' || panel.tipe === 'BUSBAR') return false
   const cfg = livePanelTypes?.[panel.tipe]
   if (!(cfg?.wps?.length > 0) || !cfg.wps.some((w: any) => (w.items || []).some((it: any) => it.kode === kode))) return false
@@ -33,12 +46,13 @@ export const kodeWiringBisaDitandai = (panel: any, kode: string, proses: string,
 }
 // Sasaran yang diberi titik masuk: '*' utk BUSBAR/WIRING CONTROL/WIRING POWER; per kode: 9 kode BUSBAR resmi, dan (A3b) komponen
 // WIRING yang lolos kodeWiringBisaDitandai (butuh panel; tanpa panel -> false). Server tetap memeriksa sendiri.
-export const sasaranDidukung = (kode: string, proses: string, panel?: any, livePanelTypes?: any): boolean =>
+// (T3) semuaProses (hasil bolehTandaiSemuaProses) -> per kode juga 7 proses mekanik; '*' mekanik TETAP tidak didukung.
+export const sasaranDidukung = (kode: string, proses: string, panel?: any, livePanelTypes?: any, semuaProses: boolean = false): boolean =>
   kode === KODE_SELURUH_PROSES ? PROSES_BOLEH_SEMUA.includes(proses)
     : proses === 'BUSBAR' ? KODE_BUSBAR_RESMI.includes(kode)
-    : PROSES_WIRING.includes(proses) && panel != null && kodeWiringBisaDitandai(panel, kode, proses, livePanelTypes)
+    : prosesKomponenBisaDitandai(proses, semuaProses) && panel != null && kodeWiringBisaDitandai(panel, kode, proses, livePanelTypes, semuaProses)
 
-// (A3b) Teks dampak dialog utk tanda per komponen WIRING. Rumus progres SAMA dgn calcPanelProgressCcpAware (rata-rata
+// (A3b) Teks dampak dialog utk tanda per komponen WIRING; (T3) juga proses mekanik per kode (rumus sama, tanpa '*'). Rumus progres SAMA dgn calcPanelProgressCcpAware (rata-rata
 // getCcpAwareValue komponen relevan-aktif yang tidak bertanda). cfg = konfigurasi jenis panel yang dipakai Detail Progress.
 export function hitungWiringPanel(panel: any, proses: string, cfg: any, ccpMap: Record<string, number> = {}, peta?: PetaDikecualikan) {
   const aktif = (cfg?.wps || []).flatMap((w: any) => w.items || []).filter((it: any) => (panel?.checklist?.[it.kode]?.qty || 0) > 0)

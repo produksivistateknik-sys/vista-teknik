@@ -422,7 +422,7 @@ export function buatPrioritasMingguIni(woAktif: any[], raw: any[], hariIni: stri
     const ada = Object.entries(r.schedule || {}).some(([t, es]: [string, any]) => dalam(t) && (es || []).some((e: any) => {
       if (r.proses === 'QC TEST' || r.proses === 'PACKING') return statusPenandaPanel(p, r.proses) !== 'DONE'
       if (r.proses === 'NAMEPLATE' || r.proses === 'YELLOWMARK') return (Number(p[`${r.proses.toLowerCase()}_progress`]) || 0) < 100
-      return (e?.komponen || []).some((k: string) => k && !k.startsWith('__wiring_') && !e?.digeserKe?.[k] && (Number(cl[k]?.qty) || 0) > 0 && (r.proses === 'WIRING CONTROL' || r.proses === 'WIRING POWER' || (penandaMain?.get(`${p.tipe}|${k}`) ?? true)) && (Number(cl[k]?.progress?.[r.proses]) || 0) < 100 && !kodeDikecualikan(id, r.proses, k)) // (A1.1) bertanda tidak diperlukan -> bukan pekerjaan
+      return (e?.komponen || []).some((k: string) => k && !k.startsWith('__wiring_') && !e?.digeserKe?.[k] && (Number(cl[k]?.qty) || 0) > 0 && (r.proses === 'WIRING CONTROL' || r.proses === 'WIRING POWER' || (penandaMain?.get(`${p.tipe}|${k}`) ?? true)) && (Number(cl[k]?.progress?.[r.proses]) || 0) < 100 && !kodeDikecualikan(id, r.proses, k)) // (A1.1) bertanda tidak diperlukan -> bukan pekerjaan; (T3) per proses r.proses = juga 7 proses mekanik per kode
     }))
     if (ada) aktif.add(id)
   })

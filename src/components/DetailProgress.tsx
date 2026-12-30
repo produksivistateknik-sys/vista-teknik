@@ -6,7 +6,7 @@ import { useCcpMap } from '../lib/componentProcessProgress'
 import { ringkasPerTanggal, formatOperator, fmtTanggalPendek } from '../lib/operatorProgres'
 import { BUSBAR_TAHAP_LABEL } from '../lib/panelHelpers'
 import { prosesDikecualikan, busbarSemuaDitandai, kodeBertandaSendiri, statusTandaGlobal, semuaKodeRelevanDitandai, KODE_SELURUH_PROSES, PROSES_BOLEH_SEMUA } from '../lib/kodeDikecualikan'
-import { fiturTidakDiperlukanAktif, bolehTandaiTidakDiperlukan, sasaranDidukung, labelStatus, rilisKeHp, dampakTandaWiring, PROSES_WIRING, type Banner, type ModeAlur, type Sasaran } from '../lib/tandaKomponen'
+import { fiturTidakDiperlukanAktif, bolehTandaiTidakDiperlukan, bolehTandaiSemuaProses, sasaranDidukung, labelStatus, rilisKeHp, dampakTandaWiring, PROSES_WIRING, type Banner, type ModeAlur, type Sasaran } from '../lib/tandaKomponen'
 import { muatKodeDikecualikanTerurut } from '../lib/muatKodeDikecualikan'
 import { DialogTandaKomponen, BannerTanda, type InfoTambahan } from './DialogTandaKomponen'
 import { supabase } from '../lib/supabase'
@@ -141,6 +141,8 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
   // Penghitungan progres TIDAK diubah (sisi baca A1). renhar & pekerja = data yang sudah dimuat App (tanpa query baru).
   const fiturTanda=fiturTidakDiperlukanAktif();
   const bisaTandai=bolehTandaiTidakDiperlukan(user,fiturTanda);
+  // (T3) flag kedua VITE_FITUR_TANDA_SEMUA_PROSES: proses mekanik per kode ikut jadi sasaran (default mati = sama dgn sebelum T3)
+  const tandaSemuaProses=bolehTandaiSemuaProses(user,fiturTanda);
   const [dialogTanda,setDialogTanda]=useState<{key:number,mode:ModeAlur,sasaran:Sasaran,statusAktif:string|null,info:InfoTambahan}|null>(null);
   const [bannerTanda,setBannerTanda]=useState<Banner|null>(null);
   const urutanDialogTanda=useRef(0); // key dialog baru tiap dibuka (alur bersih)
@@ -206,8 +208,9 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
       const n=ALL_PROSES.filter(pr=>isProsesApplicableForPanel(p,pr)).length;
       dampak=isProsesApplicableForPanel(p,proses)?`Proses ${proses} tidak dihitung di panel ini: ${n} -> ${n-1} dari ${ALL_PROSES.length} proses.`
         :`Proses ${proses} saat ini sudah tidak dihitung di panel ini (${n} dari ${ALL_PROSES.length} proses dihitung).`;
-    }else if(PROSES_WIRING.includes(proses)){
-      // (A3b) per komponen WIRING - rumus sama dgn calcPanelProgressCcpAware (lib/tandaKomponen dampakTandaWiring)
+    }else if(proses!=="BUSBAR"){
+      // (A3b) per komponen WIRING; (T3) semua proses per komponen (mekanik) - rumus sama dgn calcPanelProgressCcpAware
+      // (lib/tandaKomponen dampakTandaWiring): "Komponen yang dihitung untuk <PROSES>: N -> N-1 ..."
       dampak=dampakTandaWiring(p,proses,kode,mode,getEffCfg(p.tipe),ccpMap);
     }else{
       const daftar=getPanelBusbarKomponen(p,rawData);
@@ -485,7 +488,7 @@ export function DetailProgress({woData,rawData,livePanelTypes,user,renhar,pekerj
                             const namaPanel=String(p.nama||"").trim()||("#"+p.id);
                             const aksiSel=!selWiring||tercakupSemua?null:tandaSel?(()=>{const t=teksStatus(statusTandaGlobal(p.id,pr,it.kode));
                               return <>{labelTanda(t,false)}{bisaTandai&&tombolTanda("Batalkan",`Batalkan tanda "${t}" ${it.kode} ${pr} - ${namaPanel}`,()=>bukaTanda(p,"batal",it.kode,pr),false,true)}</>;})()
-                              :bisaTandai&&sasaranDidukung(it.kode,pr,p,livePanelTypes)?tombolTanda("⊘",`Tandai ${it.kode} ${pr} tidak diperlukan - ${namaPanel}`,()=>bukaTanda(p,"tandai",it.kode,pr),false):null;
+                              :bisaTandai&&sasaranDidukung(it.kode,pr,p,livePanelTypes,tandaSemuaProses)?tombolTanda("⊘",`Tandai ${it.kode} ${pr} tidak diperlukan - ${namaPanel}`,()=>bukaTanda(p,"tandai",it.kode,pr),false):null;
                             const pct=relevant?ccpAwarePct(p.id,it.kode,pr,cl?.progress?.[pr]??cl?.qtyProses?.[pr]??0):undefined;
                             // (25 Nov 2026, Tahap 4.1) + WIRING CONTROL/POWER (buka kembali, mode persen) - hanya bila relevan utk komponen ini
                             const bisaKoreksi=!redup&&koreksi.bolehKoreksi&&(PROSES_BISA_DIKOREKSI.includes(pr)||(PROSES_KOREKSI_PERSEN.includes(pr)&&relevant))&&Number(qty)>0;
