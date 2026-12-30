@@ -137,7 +137,7 @@ export function SystemTab({user,activityLog,activityLogSiap,muatActivityLog,peke
           }
         }}
         style={{display:"flex",alignItems:"center",gap:8,padding:"8px 16px",
-          background:"#16a34a",color:"#fff",border:"none",borderRadius:8,
+          background:"#15803d",color:"#fff",border:"none",borderRadius:8,
           cursor:"pointer",fontSize:12,fontWeight:700}}>
           📥 Backup ke Excel
         </button>

@@ -1,16 +1,17 @@
 // EKSPOR EXCEL PROCESS TIME PER JENIS PANEL (30 Des 2026). Database > Kapasitas Pekerjaan > Process Time, tombol "Export Excel".
 // Pola SAMA dgn lib/rekapTahunanExcel.ts: .xlsx disusun langsung (OOXML) dgn JSZip yang sudah ada - edisi komunitas SheetJS tidak
 // bisa menulis warna/freeze. Gaya (warna header #1E3A5F, belang #F4F7FB, garis #D5DCE6, font Calibri) disalin dari berkas itu.
-// Isi = SELURUH data jenis panel aktif yang sudah dimuat layar (kombinasi komponen x proses = combosList KapasitasPekerjaanTab),
-// tidak ikut kotak cari / filter pekerjaan. Tanpa query.
-//   1. "Process Time"        : komponen x proses (menit/pcs, angka 0.0) + Total mnt/pcs = rumus SUM per baris.
-//   2. "Data"                : format panjang, satu baris per komponen x proses (yang relevan), AutoFilter.
+// Isi = SELURUH data jenis panel aktif (kombinasi komponen x proses = susunKomboProcessTime, helper yang sama dgn layar), dimuat
+// ulang lewat loader layar sesaat sebelum ekspor; tidak ikut kotak cari / filter pekerjaan.
+//   1. "Process Time"        : satu baris per baris BOM (kode ganda tetap terpisah) x proses (menit/pcs, format 0.0#) + Total mnt/pcs
+//                             = IF(COUNT(..)=0,"",SUM(..)) per baris (semua proses kosong -> Total kosong).
+//   2. "Data"                : format panjang, SEMUA baris komponen x proses seperti layar (tanpa hapus duplikat), AutoFilter.
 //   3. "Ringkasan per Proses": Jumlah Komponen (COUNTIFS menit > 0), Total (SUMIFS), Rata-rata (Total / Jumlah) - membaca sheet Data.
 // SEL KOSONG: kombinasi tanpa baris fcs_process_time, menit 0, atau proses tidak relevan -> sel KOSONG (bukan 0; keputusan user).
 // susunWorkbookProcessTime = fungsi MURNI (data -> model workbook, diuji scripts/uji-excel-process-time.mjs); buatBerkasProcessTime
 // menulis model itu ke .xlsx.
 
-export type KomboProcessTime = { kode_komponen: string; nama_komponen: string; tipe_panel: string; wp: string; jenis_pekerjaan: string; menit_per_pcs: number | string | null; id?: number | null }
+export type KomboProcessTime = { kode_komponen: string; nama_komponen: string; tipe_panel: string; wp: string; jenis_pekerjaan: string; menit_per_pcs: number | string | null; id?: number | null; bom_id?: number | string | null }
 export type InputProcessTime = { jenis: string; combos: KomboProcessTime[]; prosesUrut: readonly string[]; waktuMs: number }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -45,7 +46,7 @@ const FONT = {
 const ISI = { header: 'FF1E3A5F', belang: 'FFF4F7FB', total: 'FFE8EEF7' }
 const GARIS_TIPIS = '<color rgb="FFD5DCE6"/>'
 const GARIS_TABEL = `<border><left style="thin">${GARIS_TIPIS}</left><right style="thin">${GARIS_TIPIS}</right><top style="thin">${GARIS_TIPIS}</top><bottom style="thin">${GARIS_TIPIS}</bottom><diagonal/></border>`
-const FMT_SATU_DESIMAL = 164 /* 0.0 */, FMT_BULAT = 1 /* 0 bawaan Excel */
+const FMT_SATU_DESIMAL = 164 /* 0.0# (4 -> 4.0, 1.25 -> 1.25) */, FMT_BULAT = 1 /* 0 bawaan Excel */
 type DefGaya = { font?: keyof typeof FONT; isi?: keyof typeof ISI; garis?: boolean; fmt?: number; rata?: 'tengah' | 'kiri' | 'kanan' }
 const DEF_GAYA = {
   biasa: {}, judul: { font: 'judul' }, ket: { font: 'ket' },
@@ -72,7 +73,7 @@ function susunGaya(): { xml: string; id: Record<NamaGaya, number> } {
     id[nama] = xfs.push(`<xf numFmtId="${g.fmt ?? 0}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${terap}${rata ? `>${rata}</xf>` : '/>'}`) - 1
   }
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="${FMT_SATU_DESIMAL}" formatCode="0.0"/></numFmts><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="${FMT_SATU_DESIMAL}" formatCode="0.0#"/></numFmts><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
   return { xml, id }
 }
 
@@ -84,7 +85,7 @@ export type SheetProcessTime = {
   bekuBaris: number; bekuKolom: number
   filter?: string                   // rentang AutoFilter, mis. A1:F120
 }
-export type WorkbookProcessTime = { sheets: SheetProcessTime[]; jumlahKomponen: number; proses: string[] }
+export type WorkbookProcessTime = { sheets: SheetProcessTime[]; jumlahKomponen: number; jumlahBarisProses: number; proses: string[] }
 
 const BARIS_HEADER_PT = 4 // judul, keterangan, kosong, header
 /** Lebar kolom sesuai isi terpanjang (teks; angka dihitung 7), batas 8..60. */
@@ -100,17 +101,46 @@ function lebarSesuaiIsi(baris: Sel[][], dari: number, kolom: number): number[] {
   })
 }
 
+/** Kombinasi komponen x proses yang tampil di layar Process Time - SATU sumber utk layar (useMemo combosList) & ekspor
+ *  (CLAUDE.md B.1). Satu entri per baris bom_master x proses relevan; menit dari baris fcs_process_time pertama yang cocok
+ *  (kode+tipe+proses), 0 bila belum ada. `relevan` = isKomponenRelevant (disuntikkan supaya fungsi ini tetap murni). */
+export type BarisBomPT = { id?: number | string | null; kode_komponen: string; nama_komponen: string; tipe_panel: string; wp: string }
+export type BarisProcessTimeDb = { id: number; kode_komponen: string; tipe_panel: string; jenis_pekerjaan: string; menit_per_pcs: number | string | null }
+export function susunKomboProcessTime(bomList: BarisBomPT[], processList: BarisProcessTimeDb[], prosesUrut: readonly string[], relevan: (kode: string, tipe: string, proses: string) => boolean): KomboProcessTime[] {
+  const combos: KomboProcessTime[] = []
+  ;(bomList || []).forEach((b, i) => {
+    prosesUrut.forEach((proses: string) => {
+      if (!relevan(b.kode_komponen, b.tipe_panel, proses)) return
+      const existing = (processList || []).find((p) => p.kode_komponen === b.kode_komponen && p.tipe_panel === b.tipe_panel && p.jenis_pekerjaan === proses)
+      combos.push({
+        id: existing ? existing.id : null,
+        kode_komponen: b.kode_komponen,
+        nama_komponen: b.nama_komponen,
+        tipe_panel: b.tipe_panel,
+        wp: b.wp,
+        jenis_pekerjaan: proses,
+        menit_per_pcs: existing ? Number(existing.menit_per_pcs) : 0,
+        bom_id: b.id ?? `#${i}`,
+      })
+    })
+  })
+  return combos
+}
+
 /** FUNGSI MURNI: data layar Process Time (satu jenis panel) -> model workbook 3 sheet. */
 export function susunWorkbookProcessTime(o: InputProcessTime): WorkbookProcessTime {
   const combos = (o.combos || []).filter(k => k && k.tipe_panel === o.jenis)
-  // komponen: urutan kemunculan (= urutan Master BOM di layar); proses: urutan layar, hanya yang punya kombinasi (layar menyembunyikan grup kosong)
-  const komponen: { kode: string; nama: string; wp: string }[] = [], posKomp = new Map<string, number>()
+  // Baris sheet Process Time = satu per baris BOM (kode ganda di BOM TIDAK digabung - tampil sebagai baris terpisah, sama dgn layar);
+  // urutan kemunculan (= urutan Master BOM di layar). Proses: urutan layar, hanya yang punya kombinasi (layar menyembunyikan grup kosong).
+  const barisKomp: { kunci: string; kode: string; nama: string; wp: string }[] = [], posBaris = new Map<string, number>()
   const nilai = new Map<string, number | null>()
-  for (const k of combos) {
-    if (!posKomp.has(k.kode_komponen)) { posKomp.set(k.kode_komponen, komponen.length); komponen.push({ kode: k.kode_komponen, nama: k.nama_komponen ?? '', wp: k.wp ?? '' }) }
-    const kunci = `${k.kode_komponen}\u0000${k.jenis_pekerjaan}`
+  combos.forEach((k) => {
+    const kunciBaris = k.bom_id != null ? `b${k.bom_id}` : `k${k.kode_komponen}\u0000${k.wp ?? ''}\u0000${k.nama_komponen ?? ''}`
+    if (!posBaris.has(kunciBaris)) { posBaris.set(kunciBaris, barisKomp.length); barisKomp.push({ kunci: kunciBaris, kode: k.kode_komponen, nama: k.nama_komponen ?? '', wp: k.wp ?? '' }) }
+    const kunci = `${kunciBaris}\u0000${k.jenis_pekerjaan}`
     if (!nilai.has(kunci)) nilai.set(kunci, nilaiMenit(k))
-  }
+  })
+  const jumlahKomponen = new Set(combos.map(k => k.kode_komponen)).size // komponen unik (kode)
   const ada = new Set(combos.map(k => k.jenis_pekerjaan))
   const proses = [...(o.prosesUrut || []).filter(p => ada.has(p)), ...[...ada].filter(p => !(o.prosesUrut || []).includes(p))]
   const { tgl, jam } = partWib(o.waktuMs)
@@ -120,28 +150,30 @@ export function susunWorkbookProcessTime(o: InputProcessTime): WorkbookProcessTi
   const kolTotal = 3 + proses.length + 1, hurufAwal = kolomHuruf(4), hurufAkhir = kolomHuruf(3 + proses.length)
   const pt: Sel[][] = [
     [{ v: `PROCESS TIME - ${o.jenis}`, s: 'judul' }],
-    [{ v: `Diekspor: ${d}/${m}/${y} ${jam} WIB | ${komponen.length} komponen`, s: 'ket' }],
+    [{ v: `Diekspor: ${d}/${m}/${y} ${jam} WIB | ${jumlahKomponen} komponen | ${combos.length} baris proses`, s: 'ket' }],
     [],
     [{ v: 'Kode', s: 'header' }, { v: 'Nama Komponen', s: 'header' }, { v: 'WP', s: 'header' }, ...proses.map(p => ({ v: p, s: 'header' as NamaGaya })), { v: 'Total mnt/pcs', s: 'header' }],
   ]
-  komponen.forEach((kp, i) => {
+  barisKomp.forEach((kp, i) => {
     const r = BARIS_HEADER_PT + i + 1
-    const angka = proses.map(p => nilai.get(`${kp.kode}\u0000${p}`) ?? null)
-    const jumlah = angka.reduce<number>((a, x) => a + (x ?? 0), 0)
+    const angka = proses.map(p => nilai.get(`${kp.kunci}\u0000${p}`) ?? null)
+    const terisi = angka.filter((x): x is number => x != null)
+    const jumlah = terisi.reduce((a, x) => a + x, 0)
+    const rentang = `${hurufAwal}${r}:${hurufAkhir}${r}`
     pt.push([
       { v: kp.kode, s: 'kode' }, { v: kp.nama, s: 'teks' }, { v: kp.wp, s: 'teks' },
       ...angka.map(x => ({ v: x, s: 'angka' as NamaGaya })),
-      proses.length ? { f: `SUM(${hurufAwal}${r}:${hurufAkhir}${r})`, v: Math.round(jumlah * 1e9) / 1e9, s: 'total' } : { v: null, s: 'total' },
+      // semua proses kosong -> Total kosong (bukan 0)
+      proses.length ? { f: `IF(COUNT(${rentang})=0,"",SUM(${rentang}))`, v: terisi.length ? Math.round(jumlah * 1e9) / 1e9 : null, s: 'total' } : { v: null, s: 'total' },
     ])
   })
   const lebarPt = lebarSesuaiIsi(pt, BARIS_HEADER_PT - 1, kolTotal).map((w, j) => j >= 3 ? Math.max(w, 10) : w)
 
-  // 2. Data (urutan layar: per proses, lalu per komponen)
+  // 2. Data: SEMUA baris seperti layar (per proses urutan layar, lalu urutan kombinasi), tanpa menghapus duplikat
   const data: Sel[][] = [['Jenis Panel', 'Proses', 'Kode', 'Nama Komponen', 'WP', 'Menit/Pcs'].map(v => ({ v, s: 'header' as NamaGaya }))]
-  for (const p of proses) for (const kp of komponen) {
-    const kunci = `${kp.kode}\u0000${p}`
-    if (!nilai.has(kunci)) continue // proses tidak relevan utk komponen ini (tidak ada di layar)
-    data.push([{ v: o.jenis, s: 'teks' }, { v: p, s: 'teks' }, { v: kp.kode, s: 'kode' }, { v: kp.nama, s: 'teks' }, { v: kp.wp, s: 'teks' }, { v: nilai.get(kunci) ?? null, s: 'angka' }])
+  for (const p of proses) for (const k of combos) {
+    if (k.jenis_pekerjaan !== p) continue
+    data.push([{ v: o.jenis, s: 'teks' }, { v: p, s: 'teks' }, { v: k.kode_komponen, s: 'kode' }, { v: k.nama_komponen ?? '', s: 'teks' }, { v: k.wp ?? '', s: 'teks' }, { v: nilaiMenit(k), s: 'angka' }])
   }
   const akhirData = Math.max(2, data.length)
 
@@ -161,7 +193,7 @@ export function susunWorkbookProcessTime(o: InputProcessTime): WorkbookProcessTi
   })
 
   return {
-    jumlahKomponen: komponen.length, proses,
+    jumlahKomponen, jumlahBarisProses: combos.length, proses,
     sheets: [
       { nama: 'Process Time', baris: pt, lebar: lebarPt, tabelDari: BARIS_HEADER_PT - 1, bekuBaris: BARIS_HEADER_PT, bekuKolom: 2 },
       { nama: 'Data', baris: data, lebar: lebarSesuaiIsi(data, 0, 6), tabelDari: 0, bekuBaris: 1, bekuKolom: 0, filter: `A1:F${Math.max(1, data.length)}` },
