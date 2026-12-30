@@ -1,8 +1,9 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { fetchAllPaged } from '../lib/fetchAllPaged'
 import { PANEL_TYPES, ALL_PROSES } from '../constants/panelTypes'
 import { isKomponenRelevant } from '../lib/panelHelpers'
+import { susunKomboProcessTime, type BarisBomPT, type BarisProcessTimeDb } from '../lib/processTimeExcel'
 import { muatProsesRelevanGlobal } from '../lib/prosesRelevan'
 import { Lbl, Inp, Sel, Btn } from './ui/Primitives'
 import { simpanChecklistSelisih } from "../lib/checklistMerge";
@@ -370,6 +371,14 @@ export function KapasitasPekerjaanTab(){
   const [filterTipe,setFilterTipe]=useState("FS");
   const [filterPekerjaan,setFilterPekerjaan]=useState("ALL");
   const [search,setSearch]=useState("");
+  // (30 Des 2026) Export Excel Process Time per jenis panel - lib/processTimeExcel (JSZip dimuat saat diklik)
+  const [eksporPT,setEksporPT]=useState<{jalan:boolean;pesan?:string;galat?:boolean;jenis?:string;tahap?:"simpan"|"muat"|"berkas"}>({jalan:false});
+  // Simpanan menit/pcs (ketik/tempel di tabel) yang masih berjalan - Export menunggu semuanya selesai dulu.
+  const simpanPTRef=useRef<Set<Promise<void>>>(new Set());
+  const lacakSimpanPT=(p:PromiseLike<unknown>)=>{
+    const j:Promise<void>=Promise.resolve(p).then(()=>{},()=>{}).finally(()=>{simpanPTRef.current.delete(j);});
+    simpanPTRef.current.add(j);
+  };
 
   const HARI_LABEL:any={1:"Sen",2:"Sel",3:"Rab",4:"Kam",5:"Jum",6:"Sab",7:"Min"};
   const ALL_TIPE=panelTypeList.length>0?panelTypeList.map((t:any)=>t.tipe_panel):["FS","F3B","WM_MS","WM_POLY"];
@@ -391,11 +400,12 @@ export function KapasitasPekerjaanTab(){
     return pa.num-pb.num;
   };
 
-  const fetchBom=async()=>{
+  // opsi.diam (30 Des 2026, Export Excel Process Time): tanpa alert, mengembalikan daftar terurut / null bila gagal.
+  const fetchBom=async(opsi:{diam?:boolean}={}):Promise<BarisBomPT[]|null>=>{
     // (15 Okt 2026) semua halaman + cek error; gagal = daftar BOM lama tetap (tidak diganti data setengah).
     let data:any[];
     try{data=await fetchAllPaged((dari,sampai)=>supabase.from("bom_master").select("*").order("id").range(dari,sampai));}
-    catch(err:any){console.error("[Kapasitas] gagal muat bom_master:",err);alert("Gagal memuat Master Data BOM: "+(err?.message||err));return;}
+    catch(err:any){console.error("[Kapasitas] gagal muat bom_master:",err);if(!opsi.diam)alert("Gagal memuat Master Data BOM: "+(err?.message||err));return null;}
     const sorted=data.slice().sort((a:any,b:any)=>{
       if(a.tipe_panel!==b.tipe_panel)return a.tipe_panel.localeCompare(b.tipe_panel);
       if(a.wp!==b.wp)return String(a.wp).localeCompare(String(b.wp));
@@ -404,6 +414,7 @@ export function KapasitasPekerjaanTab(){
       return naturalKodeSort(a.kode_komponen,b.kode_komponen);
     });
     setBomList(sorted);
+    return sorted;
   };
 
   const nextUrutanUntukTipeWp=(tipe:string,wp:string)=>{
@@ -600,14 +611,18 @@ export function KapasitasPekerjaanTab(){
     setOverrideList(prev=>prev.filter((o:any)=>o.id!==id));
   };
 
-  const fetchAll=async()=>{
-    setLoading(true);
+  // opsi.diam (30 Des 2026, Export Excel): tanpa layar "Memuat data..." & tanpa alert; mengembalikan daftar / null bila gagal.
+  const fetchAll=async(opsi:{diam?:boolean}={}):Promise<BarisProcessTimeDb[]|null>=>{
+    if(!opsi.diam)setLoading(true);
     // (15 Okt 2026) semua halaman (urutan sama + id sbg pemutus seri) + cek error; gagal = daftar lama tetap.
+    let hasil:BarisProcessTimeDb[]|null=null;
     try{
       const p=await fetchAllPaged((dari,sampai)=>supabase.from("fcs_process_time").select("*").order("tipe_panel").order("wp").order("kode_komponen").order("id").range(dari,sampai));
       setProcessList(p);
-    }catch(err:any){console.error("[Kapasitas] gagal muat process time:",err);alert("Gagal memuat daftar waktu proses: "+(err?.message||err));}
-    setLoading(false);
+      hasil=p;
+    }catch(err:any){console.error("[Kapasitas] gagal muat process time:",err);if(!opsi.diam)alert("Gagal memuat daftar waktu proses: "+(err?.message||err));}
+    if(!opsi.diam)setLoading(false);
+    return hasil;
   };
 
   const saveProcess=async()=>{
@@ -648,25 +663,41 @@ export function KapasitasPekerjaanTab(){
     setProcessList(prev=>prev.filter(p=>p.id!==id));
   };
 
-  const combosList=useMemo(()=>{
-    const combos:any[]=[];
-    bomList.forEach((b:any)=>{
-      ALL_PROSES.forEach((proses:string)=>{
-        if(!isKomponenRelevant(b.kode_komponen,b.tipe_panel,proses))return;
-        const existing=processList.find((p:any)=>p.kode_komponen===b.kode_komponen&&p.tipe_panel===b.tipe_panel&&p.jenis_pekerjaan===proses);
-        combos.push({
-          id:existing?existing.id:null,
-          kode_komponen:b.kode_komponen,
-          nama_komponen:b.nama_komponen,
-          tipe_panel:b.tipe_panel,
-          wp:b.wp,
-          jenis_pekerjaan:proses,
-          menit_per_pcs:existing?Number(existing.menit_per_pcs):0,
-        });
-      });
-    });
-    return combos;
-  },[processList,bomList]);
+  // (30 Des 2026) kombinasi layar = helper bersama dgn Export Excel (lib/processTimeExcel susunKomboProcessTime, CLAUDE.md B.1)
+  const combosList=useMemo(()=>susunKomboProcessTime(bomList,processList,ALL_PROSES,isKomponenRelevant) as any[],[processList,bomList]);
+
+  // Export Excel: SELURUH kombinasi jenis panel aktif (tidak ikut kotak cari / filter pekerjaan), dari data yang DIMUAT ULANG
+  // (loader layar, mode diam) setelah simpanan menit/pcs yang berjalan selesai. Input menit memakai key id+nilai supaya ikut
+  // terpasang ulang dgn nilai segar setelah muat ulang (defaultValue tidak berubah sendiri - nilai basi bisa menimpa editan user lain).
+  const eksporExcelProcessTime=async()=>{
+    if(eksporPT.jalan)return;
+    const jenis=filterTipe;
+    setEksporPT({jalan:true,jenis,tahap:"simpan"});
+    try{
+      // 1. tunggu simpanan menit/pcs yang masih berjalan (termasuk yang mulai selama menunggu)
+      while(simpanPTRef.current.size)await Promise.all([...simpanPTRef.current]);
+      // 2. muat ulang lewat loader layar (dipaginasi + cek error); gagal -> tidak ada berkas
+      setEksporPT({jalan:true,jenis,tahap:"muat"});
+      const[ptDb,bomDb]=await Promise.all([fetchAll({diam:true}),fetchBom({diam:true})]);
+      if(!ptDb||!bomDb){setEksporPT({jalan:false,galat:true,jenis,pesan:"Data gagal dimuat, Excel tidak dibuat."});return;}
+      const combosJenis=susunKomboProcessTime(bomDb,ptDb,ALL_PROSES,isKomponenRelevant).filter(p=>p.tipe_panel===jenis);
+      if(combosJenis.length===0){setEksporPT({jalan:false,galat:true,jenis,pesan:`Jenis panel ${jenis} belum punya komponen dengan proses - tidak ada yang diekspor.`});return;}
+      setEksporPT({jalan:true,jenis,tahap:"berkas"});
+      const{susunWorkbookProcessTime,buatBerkasProcessTime,namaBerkasProcessTime}=await import("../lib/processTimeExcel");
+      const waktuMs=Date.now();
+      const wb=susunWorkbookProcessTime({jenis,combos:combosJenis,prosesUrut:ALL_PROSES,waktuMs});
+      const blob=await buatBerkasProcessTime(wb,"blob");
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement("a");
+      a.href=url;a.download=namaBerkasProcessTime(jenis,waktuMs);
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+      setEksporPT({jalan:false,jenis,pesan:`Excel diunduh: ${wb.jumlahKomponen} komponen, ${wb.jumlahBarisProses} baris proses.`});
+    }catch(e){
+      console.error("[Process Time] gagal membuat Excel:",e);
+      setEksporPT({jalan:false,galat:true,jenis,pesan:"Gagal membuat Excel: "+(e instanceof Error?e.message:String(e))});
+    }
+  };
 
   const filteredProcess=combosList.filter((p:any)=>{
     const matchTipe=filterTipe==="ALL"||p.tipe_panel===filterTipe;
@@ -730,8 +761,12 @@ export function KapasitasPekerjaanTab(){
               {ALL_PROSES.map(p=><option key={p} value={p}>{p}</option>)}
             </select>
             <span style={{fontSize:11,color:"#94a3b8",marginLeft:"auto"}}>{filteredProcess.length} komponen</span>
+            <button onClick={()=>void eksporExcelProcessTime()} disabled={eksporPT.jalan} title={`Unduh seluruh process time jenis panel ${filterTipe} (tidak ikut kotak cari / filter pekerjaan)`}
+              style={{height:30,padding:"0 14px",borderRadius:8,border:"none",background:eksporPT.jalan?"#64748b":"#15803d",color:"#fff",fontSize:11,fontWeight:700,cursor:eksporPT.jalan?"wait":"pointer",fontFamily:"inherit"}}>{!eksporPT.jalan?"📥 Export Excel":eksporPT.tahap==="simpan"?"Menunggu simpanan…":eksporPT.tahap==="muat"?"Memuat data…":"Menyiapkan Excel…"}</button>
             <button onClick={()=>{setEditProc(null);setProcForm({kode_komponen:"",nama_komponen:"",tipe_panel:filterTipe,wp:"WP1",jenis_pekerjaan:"POTONG",menit_per_pcs:0});setShowAddProc(true);}}
               style={{padding:"6px 14px",borderRadius:8,border:"none",background:"#1d4ed8",color:"#fff",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>+ Tambah Komponen</button>
+            {/* pesan Export di baris sendiri (melipat) - tidak mendorong tombol turun */}
+            {eksporPT.pesan&&eksporPT.jenis===filterTipe&&<span role="status" style={{flexBasis:"100%",textAlign:"right" as const,overflowWrap:"anywhere" as const,fontSize:11,fontWeight:600,color:eksporPT.galat?"#b91c1c":"#15803d"}}>{eksporPT.pesan}</span>}
           </div>
 
           {/* Grouped by Jenis Pekerjaan */}
@@ -780,21 +815,21 @@ export function KapasitasPekerjaanTab(){
                               <span style={{background:"#f1f5f9",color:"#475569",borderRadius:20,padding:"1px 8px",fontSize:10,fontWeight:700}}>{p.wp}</span>
                             </td>
                             <td style={{...td,textAlign:"center" as const}}>
-                              <input type="number" defaultValue={p.menit_per_pcs}
+                              <input type="number" key={`${p.id??"baru"}_${p.menit_per_pcs}`} defaultValue={p.menit_per_pcs}
                                 onBlur={(e:any)=>{
                                   const val=Number(e.target.value)||0;
                                   if(val===p.menit_per_pcs)return;
                                   if(p.id){
-                                    supabase.from("fcs_process_time").update({menit_per_pcs:val}).eq("id",p.id).then(()=>{
+                                    lacakSimpanPT(supabase.from("fcs_process_time").update({menit_per_pcs:val}).eq("id",p.id).then(()=>{
                                       setProcessList(prev=>prev.map((x:any)=>x.id===p.id?{...x,menit_per_pcs:val}:x));
-                                    });
+                                    }));
                                   } else {
-                                    supabase.from("fcs_process_time").insert({
+                                    lacakSimpanPT(supabase.from("fcs_process_time").insert({
                                       kode_komponen:p.kode_komponen,nama_komponen:p.nama_komponen,tipe_panel:p.tipe_panel,
                                       wp:p.wp,jenis_pekerjaan:p.jenis_pekerjaan,menit_per_pcs:val,
                                     }).select().single().then(({data,error}:any)=>{
                                       if(!error&&data)setProcessList(prev=>[...prev,data]);
-                                    });
+                                    }));
                                   }
                                 }}
                                 onPaste={(e:any)=>{
@@ -807,16 +842,16 @@ export function KapasitasPekerjaanTab(){
                                     if(!targetRow)return;
                                     const val=parseFloat(v)||0;
                                     if(targetRow.id){
-                                      supabase.from("fcs_process_time").update({menit_per_pcs:val}).eq("id",targetRow.id).then(()=>{
+                                      lacakSimpanPT(supabase.from("fcs_process_time").update({menit_per_pcs:val}).eq("id",targetRow.id).then(()=>{
                                         setProcessList(prev=>prev.map((x:any)=>x.id===targetRow.id?{...x,menit_per_pcs:val}:x));
-                                      });
+                                      }));
                                     } else {
-                                      supabase.from("fcs_process_time").insert({
+                                      lacakSimpanPT(supabase.from("fcs_process_time").insert({
                                         kode_komponen:targetRow.kode_komponen,nama_komponen:targetRow.nama_komponen,tipe_panel:targetRow.tipe_panel,
                                         wp:targetRow.wp,jenis_pekerjaan:targetRow.jenis_pekerjaan,menit_per_pcs:val,
                                       }).select().single().then(({data,error}:any)=>{
                                         if(!error&&data)setProcessList(prev=>[...prev,data]);
-                                      });
+                                      }));
                                     }
                                   });
                                 }}
