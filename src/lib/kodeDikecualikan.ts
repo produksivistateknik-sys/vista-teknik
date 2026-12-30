@@ -16,6 +16,10 @@ export type PetaDikecualikan = Map<string, Set<string>>
 
 export const KODE_SELURUH_PROSES = '*'
 export const PROSES_BOLEH_SEMUA: readonly string[] = ['BUSBAR', 'WIRING CONTROL', 'WIRING POWER']
+// (T1, 30 Des 2026) 7 proses mekanik yang bisa ditandai PER KODE (bukan '*'). WAJIB sama dgn c_mekanik di _pks_cek, larik di trigger
+// panels_validate_urutan_progres & query K17/K18 (migrasi 20261230010000; dicek scripts/uji-tanda-mekanik-t1.mjs). Dipakai urutan proses
+// (lib/urutanProses.ts): proses ini yang bertanda dilewati, sama dgn trigger & K17.
+export const PROSES_MEKANIK_TANDA: readonly string[] = ['POTONG', 'BENDING', 'STEL', 'FINISHING', 'RENDAM', 'PAINTING', 'RAKIT']
 // (A2, 28 Des 2026) 9 kode BUSBAR resmi yang boleh ditandai per kode = _pks_kode_resmi('BUSBAR') di RPC 20261221020000 (ubah bersamaan).
 // Hanya dipakai menu "Tidak diperlukan" Detail Progress utk menentukan kode yang diberi tombol tandai (server tetap memeriksa sendiri).
 export const KODE_BUSBAR_RESMI: readonly string[] = ['H-BUS', 'LINE', 'INCOMING', 'OUTGOING', 'NETRAL', 'GROUND', 'COUPLER', 'BUSDUCT', 'COUPLE-AN']

@@ -450,7 +450,7 @@ function RawScheduleAccordionInti({ woData, rawData, setRawData, updateRaw, refe
   const pelanggaranSemua = useMemo<PelanggaranUrutan[]>(() => {
     try { return cariPelanggaranUrutan(rawData, konteksUrutan) } catch (e) { console.error('[urutan proses] gagal menghitung tanda merah:', e); return [] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawData, panelById, versiAturanUrutan])
+  }, [rawData, panelById, versiAturanUrutan, versiDikecualikan]) // (T1) tanda proses mekanik ikut menentukan pelanggaran urutan
   const tandaUrutan = useMemo(() => petaTandaUrutan(pelanggaranSemua), [pelanggaranSemua])
   // Modal edit sel menyimpan lewat updateRaw - jadwal baru dicek dulu. Batal -> tampilan optimistis modal dikembalikan.
   const updateRawCekUrutan = updateRaw ? async (id: number, data: any) => {

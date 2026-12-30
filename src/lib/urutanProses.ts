@@ -23,6 +23,7 @@
 import { useSyncExternalStore } from 'react'
 import { supabase as supabaseAsli } from './supabase'
 import { laporError } from './laporError'
+import { PROSES_MEKANIK_TANDA, kodeDikecualikan } from './kodeDikecualikan'
 
 export type AturanUrutan = { proses: string; pendahulu: string[]; mode: 'kunci' | 'peringatan' }
 let ATURAN: AturanUrutan[] = []
@@ -59,7 +60,15 @@ export const kunciPelanggaran = (p: PelanggaranUrutan) => `${p.panelId}|${p.kode
 export type KonteksUrutan = {
   panelById: (id: number) => { tipe?: string; checklist?: any; nama?: string } | undefined
   prosesRelevan: (kode: string, tipe: string) => string[] // getRelevantProsesForKode
+  // (T1, 30 Des 2026) proses mekanik bertanda "tidak diperlukan" utk panel x kode -> dilewati (bukan pekerjaan), sama dgn trigger
+  // panels_validate_urutan_progres & K17 (migrasi 20261230010000). Opsional: bawaan = bertandaUrutanBawaan (peta tanda global).
+  bertanda?: (panelId: number, kode: string, proses: string) => boolean
 }
+
+// Bawaan: HANYA 7 proses mekanik (PROSES_MEKANIK_TANDA) yang tandanya berpengaruh pada urutan; tanda BUSBAR/WIRING tidak.
+// Tanpa tanda pada 7 proses itu -> selalu false -> hasil sama persis dgn sebelum T1.
+export const bertandaUrutanBawaan = (panelId: number, kode: string, proses: string): boolean =>
+  PROSES_MEKANIK_TANDA.includes(proses) && kodeDikecualikan(panelId, proses, kode)
 
 // Pendahulu `proses`: kandidat pertama di aturan yang relevan utk kode ini & lolos `syarat` (mis. terjadwal).
 export function pendahuluProses(proses: string, relevan: string[], syarat: (p: string) => boolean = () => true): string | null {
@@ -93,12 +102,14 @@ export function cariPelanggaranUrutan(rows: any[], ctx: KonteksUrutan, hanyaPane
   const komponen = new Set<string>()
   for (const key of mulai.keys()) { const i = key.lastIndexOf('|'); komponen.add(key.slice(0, i)) }
   const hasil: PelanggaranUrutan[] = []
+  const bertanda = ctx.bertanda ?? bertandaUrutanBawaan
   for (const pk of komponen) {
     const j = pk.indexOf('|'); const panelId = Number(pk.slice(0, j)); const kode = pk.slice(j + 1)
     const panel = ctx.panelById(panelId)
     const cl = panel?.checklist?.[kode]
     if (!panel || !cl || !(Number(cl.qty) > 0)) continue
-    const relevan = ctx.prosesRelevan(kode, panel.tipe || '').filter(p => prosesDiurutkan().includes(p))
+    // (T1) proses bertanda dibuang dari daftar relevan: tidak dicek sendiri & dilewati sbg pendahulu (kandidat berikutnya dipakai)
+    const relevan = ctx.prosesRelevan(kode, panel.tipe || '').filter(p => prosesDiurutkan().includes(p) && !bertanda(panelId, kode, p))
     for (const x of relevan) {
       const tglX = mulai.get(`${panelId}|${kode}|${x}`)
       if (!tglX) continue

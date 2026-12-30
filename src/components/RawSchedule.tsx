@@ -34,6 +34,7 @@ import { useTambahPanelRaw } from './ModalTambahPanelRaw'
 import { useRiwayatQty } from './RiwayatQty'
 import { useNotifAvailable } from './NotifAvailable'
 import { useKartuHari, statusKomponen, statusTugas } from './KartuHari'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 import { useRawPanelOrder, fetchPanelOrderMap, zonaDari, cmpPanelDalamZona, bandingkanBarisRaw, hitungTargetDrop, tetanggaSekarang, hitungKeyPindah, simpanPindahPanel, ZONA_URUTAN, type Zona, type TargetDrop, type TargetPindah } from '../lib/rawPanelOrder'
 
 // Handle geser urutan panel (⠿) di sel PANEL - @dnd-kit (pointer events), SENGAJA bukan HTML5
@@ -1522,10 +1523,11 @@ export function RawSchedule({woData,rawData,setRawData,renhar,setRenhar,pekerja,
   },[woData]);
   // Tanda merah urutan proses (21 Okt 2026) - lihat konteksUrutan di atas.
   const versiAturanUrutan=useVersiAturanUrutan();
+  const versiTandaUrutan=useVersiDikecualikan(); // (T1) tanda proses mekanik ikut menentukan pelanggaran urutan
   const pelanggaranUrutan=useMemo<PelanggaranUrutan[]>(()=>{
     try{return cariPelanggaranUrutan(rawData,{panelById:(id:number)=>panelById.get(id),prosesRelevan:getRelevantProsesForKode});}
     catch(e){console.error("[urutan proses] gagal menghitung tanda merah:",e);return[];}
-  },[rawData,panelById,versiAturanUrutan]);
+  },[rawData,panelById,versiAturanUrutan,versiTandaUrutan]);
   const tandaUrutan=useMemo(()=>petaTandaUrutan(pelanggaranUrutan),[pelanggaranUrutan]);
   // JADWAL DOBEL (13 Nov 2026, lapis 2): kode yang total porsi aktifnya > qty di baris prosesnya (lib/porsiJadwal - satu sumber
   // dgn Raw per WP). Di-cache per objek data (petaPorsiLebihBaris), bukan dihitung per render sel.
