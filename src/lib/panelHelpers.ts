@@ -305,14 +305,21 @@ export function alasanNotYet(progressMap:Record<string,number>|undefined|null,pr
   return `Tunggu ${sebelum} minimal ${PROSES_STATUS_GATE_PCT}% (sekarang ${Math.round(progressMap?.[sebelum]||0)}%)`;
 }
 
-// (T2, 30 Des 2026) Peta progres KHUSUS penghitung status (computeProsesStatus / alasanNotYet): proses mekanik (POTONG..RAKIT,
-// PROSES_MEKANIK_TANDA) yang ditandai admin "tidak diperlukan / tidak dipakai" utk kode ini dianggap 100 - supaya proses
-// SESUDAHNYA tidak macet NOT YET menunggu pekerjaan yang tidak ada. BUKAN utk progres / persen tampilan. Tidak menghitung
-// relevansi sendiri. Tanpa tanda -> mengembalikan peta YANG SAMA (referensi sama) -> status identik dgn sebelum T2.
-// prosesDihitung = proses yang statusnya dihitung: TIDAK pernah diubah (proses yang bertanda sendiri tetap dihitung dari progres
-// aslinya, bukan DONE palsu - kartu/label bertanda ditangani pemanggil).
-// Admin & operator memakai fungsi yang sama (dijaga npm run cek:cermin).
+// (T2/T2b, 30 Des 2026) Status proses tidak macet NOT YET karena proses mekanik (POTONG..RAKIT, PROSES_MEKANIK_TANDA) yang
+// ditandai admin "tidak diperlukan / tidak dipakai" utk kode ini. DUA fungsi, dipakai BERSAMA oleh setiap pemanggil
+// computeProsesStatus / alasanNotYet (keduanya tidak diubah): petaStatusDenganTanda (peta) + relevanStatusDenganTanda (daftar).
+// Aturan menurut prosesDihitung (proses yang statusnya dihitung):
+//  - proses KUNCI trigger (POTONG..RAKIT): pendahulu bertanda DIBUANG dari daftar gerbang -> gerbang = pendahulu relevan
+//    terdekat yang tidak bertanda (= v_awal trigger panels_validate_urutan_progres migrasi 20261230010000 & getUrutanCap
+//    vista-pekerja); tidak ada pendahulu tersisa = tanpa gerbang. Peta TIDAK diubah.
+//  - proses lain (PASANG KOMPONEN, WIRING CONTROL/POWER = mode 'peringatan'; atau prosesDihitung tidak diberikan): proses
+//    mekanik bertanda DIANGGAP 100 di peta (pintasan WIRING -> RAKIT tetap). Daftar TIDAK diubah.
+//  - prosesDihitung sendiri tidak pernah diubah (proses bertanda dihitung dari progres aslinya, bukan DONE palsu).
+// BUKAN utk progres / persen tampilan. Tidak menghitung relevansi sendiri (relevantProses dari pemanggil). Tanpa tanda ->
+// mengembalikan peta / daftar YANG SAMA (referensi sama) -> status identik dgn sebelum T2. Admin & operator memakai fungsi
+// yang sama (dijaga npm run cek:cermin).
 export function petaStatusDenganTanda(progressMap:Record<string,number>|undefined|null,panelId:unknown,kode:string,petaTanda:PetaDikecualikan,prosesDihitung?:string):Record<string,number>|undefined|null{
+  if(prosesDihitung!==undefined&&PROSES_MEKANIK_TANDA.includes(prosesDihitung))return progressMap;
   let hasil:Record<string,number>|undefined|null=progressMap;
   for(const p of PROSES_MEKANIK_TANDA){
     if(p===prosesDihitung||!kodeDikecualikan(panelId,p,kode,petaTanda))continue;
@@ -321,6 +328,14 @@ export function petaStatusDenganTanda(progressMap:Record<string,number>|undefine
     hasil=salin;
   }
   return hasil;
+}
+export function relevanStatusDenganTanda(relevantProses:string[]|undefined,panelId:unknown,kode:string,petaTanda:PetaDikecualikan,prosesDihitung:string):string[]|undefined{
+  if(!PROSES_MEKANIK_TANDA.includes(prosesDihitung))return relevantProses;
+  const buang=PROSES_MEKANIK_TANDA.filter(p=>p!==prosesDihitung&&kodeDikecualikan(panelId,p,kode,petaTanda));
+  if(buang.length===0)return relevantProses;
+  const dasar=(relevantProses&&relevantProses.length>0)?relevantProses:ALL_PROSES;
+  const hasil=dasar.filter(p=>!buang.includes(p));
+  return hasil.length>0?hasil:[prosesDihitung];
 }
 
 // QC TEST & PACKING = PENANDA PER PANEL (6 Okt 2026, bug Task Monitoring vs Detail Progres) -

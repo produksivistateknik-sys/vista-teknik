@@ -7,7 +7,7 @@ import { daftarOperatorHarian, namaDariCheckpoint, LABEL_STATUS_OPERATOR, labelM
 import { useTimerHariRencana } from '../hooks/useTimerHariRencana'
 import { lengkapiPersenTerakhir } from "../lib/busbarHistori";
 import { tanggalWibDari } from "../lib/tanggalWib";
-import { getProgressAsOfDate, getQtyProsesAsOfDate, computeProsesStatus, alasanNotYet, petaStatusDenganTanda, getRelevantProsesForKode, getCcpAwarePipelineProgressMap, PROSES_QTY_GRANULAR, formatBusbarTahapTooltip, BUSBAR_TAHAP_LABEL, BUSBAR_TAHAP_URUTAN, type ProsesStatus } from '../lib/panelHelpers'
+import { getProgressAsOfDate, getQtyProsesAsOfDate, computeProsesStatus, alasanNotYet, petaStatusDenganTanda, relevanStatusDenganTanda, getRelevantProsesForKode, getCcpAwarePipelineProgressMap, PROSES_QTY_GRANULAR, formatBusbarTahapTooltip, BUSBAR_TAHAP_LABEL, BUSBAR_TAHAP_URUTAN, type ProsesStatus } from '../lib/panelHelpers'
 import { useCcpMap } from '../lib/componentProcessProgress'
 import { fetchWiringHariKerjaMap, hitungProyeksiWiring } from '../services/fcsService'
 import { markRenharDirty } from '../lib/globalState'
@@ -1221,7 +1221,8 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                         const petaPipeline=getCcpAwarePipelineProgressMap(ccpMap,t.panelId,kode,panelData?.checklist?.[kode]);
                         // (T2) peta khusus status: proses mekanik bertanda = 100 (persen tampilan tetap petaPipeline asli)
                         const petaStatus=petaStatusDenganTanda(petaPipeline,t.panelId,kode,petaDikecualikanGlobal(),t.proses);
-                        const pipelineStatus=computeProsesStatus(petaStatus,t.proses,relevantProsesKode);
+                        const relevanStatus=relevanStatusDenganTanda(relevantProsesKode,t.panelId,kode,petaDikecualikanGlobal(),t.proses); // (T2b) pendahulu mekanik bertanda dibuang dari gerbang
+                        const pipelineStatus=computeProsesStatus(petaStatus,t.proses,relevanStatus);
                         if(statusFilter!=="ALL"&&pipelineStatus!==statusFilter)return[];
                         const idxGlobal=ti*100+ki;
                         const rBg=idxGlobal%2===0?"#fff":"#f8fafc";
@@ -1447,7 +1448,7 @@ Minta operator menekan Selesai dulu, lalu Tarik lagi.`);return;}
                                 // Done di tanggal lain). Daripada bingungin, tampilin netral aja di sini.
                                 <span style={{fontSize:11,color:"#cbd5e1"}}>–</span>
                               ):(
-                                <span className={"vkb-rh-pil vkb-rh-"+KELAS_KACA_PIPELINE[pipelineStatus]} title={alasanNotYet(petaStatus,t.proses,relevantProsesKode)||undefined} style={{background:STATUS_PIPELINE_STYLE[pipelineStatus].bg,color:STATUS_PIPELINE_STYLE[pipelineStatus].color,border:`1px solid ${STATUS_PIPELINE_STYLE[pipelineStatus].border}`,borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700,whiteSpace:"nowrap" as const}}>
+                                <span className={"vkb-rh-pil vkb-rh-"+KELAS_KACA_PIPELINE[pipelineStatus]} title={alasanNotYet(petaStatus,t.proses,relevanStatus)||undefined} style={{background:STATUS_PIPELINE_STYLE[pipelineStatus].bg,color:STATUS_PIPELINE_STYLE[pipelineStatus].color,border:`1px solid ${STATUS_PIPELINE_STYLE[pipelineStatus].border}`,borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:700,whiteSpace:"nowrap" as const}}>
                                   {STATUS_PIPELINE_LABEL[pipelineStatus]}
                                 </span>
                               )}

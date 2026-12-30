@@ -1,7 +1,9 @@
 import { useState, useMemo, useRef } from 'react'
 import { cetakElemenBerkop } from '../lib/cetakBerkop'
 import { downloadFotoSebagaiZip, sanitizeNamaFile, type FotoZipItem } from '../lib/downloadHelpers'
-import { getEffCfgGlobal, getBestProgressMap, getRelevantProsesForKode, isKomponenTahapPasang } from '../lib/panelHelpers'
+import { getEffCfgGlobal, getBestProgressMap, getRelevantProsesForKode, isKomponenTahapPasang, petaStatusDenganTanda } from '../lib/panelHelpers'
+import { petaDikecualikanGlobal } from '../lib/kodeDikecualikan'
+import { useVersiDikecualikan } from '../hooks/useVersiDikecualikan'
 import { PipelineStatusFilterTabs, PIPELINE_STATUS_LIST } from './ui/PipelineStatusFilter'
 import { FotoZoomViewer } from './FotoZoomViewer'
 import { ThumbMedia } from './ui/ThumbMedia'
@@ -27,7 +29,8 @@ const RANK_PIPELINE_WK:Record<string,number>={"NOT YET":0,"TO DO":1,"IN PROGRESS
 const kodePipelineStatusWk=(panel:any,kode:string,pct:number):string=>{
   if(pct>=100)return"DONE"
   if(pct>0)return"IN PROGRESS"
-  const progressMap=getBestProgressMap(panel.checklist?.[kode])
+  // (T2b) tahap WIRING milik PASANG KOMPONEN (mode 'peringatan'): RAKIT bertanda admin dianggap 100 utk gerbang ini
+  const progressMap=petaStatusDenganTanda(getBestProgressMap(panel.checklist?.[kode]),panel.id,kode,petaDikecualikanGlobal(),"PASANG KOMPONEN")
   const relevantProses=getRelevantProsesForKode(kode,panel.tipe)
   if(!relevantProses.includes("RAKIT"))return"TO DO"
   return(progressMap?.["RAKIT"]||0)>0?"TO DO":"NOT YET"
@@ -121,13 +124,15 @@ export function LaporanWiringKomponenView({woData}:{woData:any[]}){
     return list
   },[woData])
 
+  const versiDikecualikan=useVersiDikecualikan() // (T2b) gerbang RAKIT membaca tanda -> hitung ulang saat tanda berubah
   const withStatus=useMemo(()=>allPanels.map((p:any)=>{
     const totalFoto=p._wkKomponen.reduce((s:number,k:any)=>s+k.foto.length,0)
     const pctRata=Math.round(p._wkKomponen.reduce((s:number,k:any)=>s+k.pct,0)/p._wkKomponen.length)
     const wkStatus=statusWiringKomponen(pctRata,totalFoto)
     const pipelineStatus=wkStatus==="selesai"?"DONE":panelPipelineStatusWk(p,p._wkKomponen)
     return{...p,_wkPct:pctRata,_wkStatus:wkStatus,_pipelineStatus:pipelineStatus}
-  }),[allPanels])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- versiDikecualikan = pemicu (peta tanda global dibaca di dalam)
+  }),[allPanels,versiDikecualikan])
 
   const bySearch=withStatus.filter((p:any)=>
     !search||p.nama?.toLowerCase().includes(search.toLowerCase())||p._wo?.wo?.toLowerCase().includes(search.toLowerCase())||p._wo?.proyek?.toLowerCase().includes(search.toLowerCase())
