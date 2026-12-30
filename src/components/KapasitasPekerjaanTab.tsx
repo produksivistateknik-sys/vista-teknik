@@ -370,6 +370,8 @@ export function KapasitasPekerjaanTab(){
   const [filterTipe,setFilterTipe]=useState("FS");
   const [filterPekerjaan,setFilterPekerjaan]=useState("ALL");
   const [search,setSearch]=useState("");
+  // (30 Des 2026) Export Excel Process Time per jenis panel - lib/processTimeExcel (modul & JSZip dimuat saat diklik)
+  const [eksporPT,setEksporPT]=useState<{jalan:boolean;pesan?:string;galat?:boolean;jenis?:string}>({jalan:false});
 
   const HARI_LABEL:any={1:"Sen",2:"Sel",3:"Rab",4:"Kam",5:"Jum",6:"Sab",7:"Min"};
   const ALL_TIPE=panelTypeList.length>0?panelTypeList.map((t:any)=>t.tipe_panel):["FS","F3B","WM_MS","WM_POLY"];
@@ -668,6 +670,30 @@ export function KapasitasPekerjaanTab(){
     return combos;
   },[processList,bomList]);
 
+  // Export Excel: SELURUH kombinasi jenis panel aktif (tidak ikut kotak cari / filter pekerjaan), data yang sudah dimuat layar.
+  const eksporExcelProcessTime=async()=>{
+    if(eksporPT.jalan)return;
+    const jenis=filterTipe;
+    const combosJenis=combosList.filter(p=>p.tipe_panel===jenis);
+    if(combosJenis.length===0){setEksporPT({jalan:false,galat:true,jenis,pesan:`Jenis panel ${jenis} belum punya komponen dengan proses - tidak ada yang diekspor.`});return;}
+    setEksporPT({jalan:true,jenis});
+    try{
+      const{susunWorkbookProcessTime,buatBerkasProcessTime,namaBerkasProcessTime}=await import("../lib/processTimeExcel");
+      const waktuMs=Date.now();
+      const wb=susunWorkbookProcessTime({jenis,combos:combosJenis,prosesUrut:ALL_PROSES,waktuMs});
+      const blob=await buatBerkasProcessTime(wb,"blob");
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement("a");
+      a.href=url;a.download=namaBerkasProcessTime(jenis,waktuMs);
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+      setEksporPT({jalan:false,jenis,pesan:`Excel diunduh: ${wb.jumlahKomponen} komponen, ${wb.proses.length} proses.`});
+    }catch(e){
+      console.error("[Process Time] gagal membuat Excel:",e);
+      setEksporPT({jalan:false,galat:true,jenis,pesan:"Gagal membuat Excel: "+(e instanceof Error?e.message:String(e))});
+    }
+  };
+
   const filteredProcess=combosList.filter((p:any)=>{
     const matchTipe=filterTipe==="ALL"||p.tipe_panel===filterTipe;
     const matchPek=filterPekerjaan==="ALL"||p.jenis_pekerjaan===filterPekerjaan;
@@ -730,6 +756,9 @@ export function KapasitasPekerjaanTab(){
               {ALL_PROSES.map(p=><option key={p} value={p}>{p}</option>)}
             </select>
             <span style={{fontSize:11,color:"#94a3b8",marginLeft:"auto"}}>{filteredProcess.length} komponen</span>
+            {eksporPT.pesan&&eksporPT.jenis===filterTipe&&<span role="status" style={{fontSize:11,fontWeight:600,color:eksporPT.galat?"#b91c1c":"#15803d"}}>{eksporPT.pesan}</span>}
+            <button onClick={()=>void eksporExcelProcessTime()} disabled={eksporPT.jalan} title={`Unduh seluruh process time jenis panel ${filterTipe} (tidak ikut kotak cari / filter pekerjaan)`}
+              style={{padding:"6px 14px",borderRadius:8,border:"none",background:eksporPT.jalan?"#94a3b8":"#16a34a",color:"#fff",fontSize:11,fontWeight:700,cursor:eksporPT.jalan?"wait":"pointer",fontFamily:"inherit"}}>{eksporPT.jalan?"Menyiapkan Excel…":"📥 Export Excel"}</button>
             <button onClick={()=>{setEditProc(null);setProcForm({kode_komponen:"",nama_komponen:"",tipe_panel:filterTipe,wp:"WP1",jenis_pekerjaan:"POTONG",menit_per_pcs:0});setShowAddProc(true);}}
               style={{padding:"6px 14px",borderRadius:8,border:"none",background:"#1d4ed8",color:"#fff",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>+ Tambah Komponen</button>
           </div>
